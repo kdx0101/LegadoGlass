@@ -108,11 +108,12 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     Box(Modifier.fillMaxSize().background(Ink.copy(.15f))
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
             indication = null, onClick = close))
-    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding().padding(horizontal = 14.dp,vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()
+        .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-        GlassPane(Modifier.weight(1f).height(52.dp),27.dp,dark = isSystemInDarkTheme()) {
+        GlassPane(Modifier.weight(1f).height(46.dp),23.dp,dark = isSystemInDarkTheme()) {
             Row(Modifier.fillMaxSize().padding(start = 15.dp,end = 6.dp),verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_search),null,Modifier.size(22.dp),tint = Ink)
+                Icon(painterResource(R.drawable.ic_search),null,Modifier.size(20.dp),tint = Ink)
                 BasicTextField(query, { query = it },Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(requester),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
                     singleLine = true, cursorBrush = SolidColor(Jade),
