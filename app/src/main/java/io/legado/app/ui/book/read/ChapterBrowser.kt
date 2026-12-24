@@ -10,8 +10,11 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import io.legado.app.R
@@ -19,6 +22,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.isLocal
+import io.legado.app.help.config.AppConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.main.InkPanel
 import io.legado.app.ui.main.LakeArt
@@ -27,6 +31,7 @@ import kotlinx.coroutines.*
 @Composable
 internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> Unit, select: (Int, Int?) -> Unit) {
     val book = ReadBook.book ?: return
+    val showWords = remember { AppConfig.tocCountWords }
     val ink = LocalContentColor.current
     val jade = MaterialTheme.colorScheme.primary
     val paper = if (state.night) Color(0xff102021) else Color(0xfff4f8f7)
@@ -113,14 +118,31 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
                                 .clickable { select(chapter.index, null) }.heightIn(min = 51.dp)
                                 .padding(end = 15.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.width(4.dp).height(27.dp).background(if (chosen) jade else Color.Transparent, CircleShape))
-                                Text(chapter.title, Modifier.weight(1f).padding(horizontal = 12.dp),
-                                    color = if (chosen) jade else ink, fontSize = 16.sp,
-                                    fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (chosen) Text("在读", Modifier.background(jade, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
-                                    fontSize = 12.sp, color = paper)
-                                else Icon(painterResource(if (cached) R.drawable.ic_check else R.drawable.ic_outline_cloud_24),
-                                    if (cached) "已缓存" else "未缓存", Modifier.size(18.dp), tint = ink.copy(.44f))
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(chapter.title, Modifier.weight(1f).padding(end = 10.dp),
+                                            color = if (chosen) jade else ink, fontSize = 16.sp,
+                                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        if (chosen) Text("在读", Modifier.background(jade, CircleShape)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 12.sp, color = paper)
+                                        else Icon(painterResource(if (cached) R.drawable.ic_check else R.drawable.ic_outline_cloud_24),
+                                            if (cached) "已缓存" else "未缓存", Modifier.size(18.dp), tint = ink.copy(.44f))
+                                    }
+                                    if (!chapter.isVolume) {
+                                        val words = if (showWords) chapter.wordCount.orEmpty().trim() else ""
+                                        // 书源可能将分卷与发布时间合并在 tag 中，保留原始格式。
+                                        val tag = chapter.tag.orEmpty().trim()
+                                        if (words.isNotEmpty() || tag.isNotEmpty()) {
+                                            Text(buildAnnotatedString {
+                                                withStyle(SpanStyle(color = jade)) { append(words) }
+                                                if (words.isNotEmpty() && tag.isNotEmpty()) append("  ·  ")
+                                                append(tag)
+                                            }, Modifier.padding(top = 4.dp), fontSize = 12.sp, lineHeight = 17.sp,
+                                                color = ink.copy(.69f))
+                                        }
+                                    }
+                                }
                             }
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = jade.copy(.1f))
                         }
