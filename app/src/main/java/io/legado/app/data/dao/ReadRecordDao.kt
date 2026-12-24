@@ -7,6 +7,9 @@ import io.legado.app.data.entities.ReadRecordShow
 @Dao
 interface ReadRecordDao {
 
+    @Query("select distinct bookName from readRecord where readTime > 0")
+    fun watchedTitles(): kotlinx.coroutines.flow.Flow<List<String>>
+
     @get:Query("select * from readRecord")
     val all: List<ReadRecord>
 

@@ -1,15 +1,15 @@
 package io.legado.app.ui.main
 
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -40,11 +40,7 @@ private val statusField = Regex("""(?:书籍状态|连载状态|作品状态|状
 private val categoryField = Regex("""(?:书籍分类|作品分类|分类)\s*[:：]\s*([\p{L}]{2,10})""")
 private val tagBreak = Regex("""[,，、|/\s·]+""")
 
-internal fun Book.shelfReadCount(): Int =
-    if (durChapterIndex <= 0 && durChapterPos == 0 && durChapterTitle.isNullOrBlank()) 0
-    else (durChapterIndex + 1).coerceIn(0, totalChapterNum.coerceAtLeast(0))
-
-internal class ShelfEntry(val book: Book) {
+internal class ShelfEntry(val book: Book, recorded: Boolean) {
     private val tags = book.kind.orEmpty().split(tagBreak).filter { it.isNotBlank() }
     private val state = tags.firstOrNull { it in listOf("连载","连载中","已完结","已完本","完结","完本") }
         ?: statusField.find(book.intro.orEmpty())?.groupValues?.get(1)
@@ -56,63 +52,58 @@ internal class ShelfEntry(val book: Book) {
         state?.let { if (ongoing) "连载中" else "已完结" }
     ).distinct()
     val total = book.totalChapterNum.coerceAtLeast(0)
-    val read = book.shelfReadCount()
-    val unread = total - read
-    val hasUpdates = !book.isLocal && book.simulatedTotalChapterNum() > read
+    // Loading the directory also fills durChapterTitle for unopened books.
+    val read = if (recorded || book.durChapterIndex > 0 || book.durChapterPos > 0)
+        (book.durChapterIndex + 1).coerceIn(0, total) else 0
+    val unread = (book.simulatedTotalChapterNum() - read).coerceAtLeast(0)
+    val progress = if (total == 0) 0f else read.toFloat() / total
+    val percent = when {
+        read == 0 -> "待读"
+        progress < .01f -> "<1%"
+        else -> "${(progress * 100).toInt()}%"
+    }
+    val hasUpdates = !book.isLocal && unread > 0 && book.lastCheckCount in 1 until total &&
+        book.latestChapterTime > book.durChapterTime
     val latest = book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) }
 }
 
 internal fun List<ShelfEntry>.shelfFilter(filter: Int) = when (filter) {
-    1 -> filter { it.hasUpdates }
+    1 -> filter { it.unread > 0 }
     2 -> filter { it.ongoing }
     3 -> filter { it.completed }
     else -> this
 }
 
 @Composable
-internal fun ShelfCarousel(host: MainActivity, books: List<Book>, room: Dp, modifier: Modifier) {
-    // Book equality ignores changed progress and source metadata.
-    val entries = books.map(::ShelfEntry)
-    var filter by rememberSaveable { mutableIntStateOf(0) }
-    val visible = entries.shelfFilter(filter)
-    val dark = isSystemInDarkTheme()
-    val accent = if (dark) Jade else Color(0xff388588)
-    val updates = entries.count { it.hasUpdates }
+internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visible: List<ShelfEntry>,
+    room: Dp, modifier: Modifier, filter: Int, choose: (Int) -> Unit, order: Int, sort: (Int) -> Unit, focusUrl: String?, focus: (String) -> Unit) {
     Column(modifier.fillMaxWidth()) {
-        Text("共 ${books.size} 本 · " + if (updates > 0) "有更新" else "暂无更新",
-            Modifier.padding(start = 22.dp),color = Ink.copy(.76f),fontSize = 14.sp,lineHeight = 20.sp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 21.dp, end = 21.dp, top = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("全部 ${books.size}", "未读更新", "连载中").forEachIndexed { n, label ->
-                val active = n == filter
-                val fill by animateColorAsState(if (active) accent else Paper.copy(.84f),label = "filter")
-                Text(label,Modifier.clip(CircleShape).background(fill)
-                    .border(1.dp,Color.White.copy(if (active || dark) .18f else .83f),CircleShape)
-                    .selectable(active,role = Role.Tab) { filter = n }
-                    .padding(horizontal = 14.dp,vertical = 7.dp),
-                    color = if (active) Paper else Ink.copy(.84f),fontSize = 14.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,lineHeight = 19.sp)
-            }
+        ShelfSummary(entries)
+        Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.64f),CircleShape)) {
+            ShelfControls(entries.size,filter,choose,order,sort)
         }
-        if (visible.isEmpty()) {
-            GlassPane(Modifier.padding(22.dp).fillMaxWidth(),24.dp,dark = dark) {
-                Column(Modifier.padding(22.dp)) {
-                    Text(if (filter == 2) "暂无标记为连载中的书籍" else "暂无未读更新",color = Ink)
-                    TextButton({ filter = 0 }) { Text("查看全部书籍",color = Jade) }
-                }
-            }
-        } else key(filter) {
-            ShelfPages(host,visible,room,accent)
+        if (visible.isNotEmpty()) key(filter,order,visible.size) {
+            ShelfPages(host,visible,room,if (isSystemInDarkTheme()) Jade else Color(0xff388588),focusUrl,focus)
         }
     }
 }
 
 @Composable
-private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, accent: Color) {
-    val pager = rememberPagerState(pageCount = { items.size })
+private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, accent: Color,
+    focusUrl: String?, focus: (String) -> Unit) {
+    // Start at a multiple of the real count. A singleton never scrolls.
+    val count = items.size
+    val middle = if (count == 1) 0 else (100000 / count).coerceAtLeast(1) * count
+    val initial = remember { items.indexOfFirst { it.book.bookUrl == focusUrl }.coerceAtLeast(0) }
+    val pager = rememberPagerState(initialPage = middle + initial, pageCount = { middle * 2 + count })
     val scope = rememberCoroutineScope()
-    val index = pager.currentPage.coerceIn(items.indices)
+    val index = pager.currentPage % count
     val selected = items[index]
+    LaunchedEffect(pager.settledPage) {
+        focus(items[pager.settledPage % count].book.bookUrl)
+        if (count > 1 && (pager.settledPage == 0 || pager.settledPage == pager.pageCount - 1))
+            pager.scrollToPage(middle + index)
+    }
     var tocBook by rememberSaveable { mutableStateOf<String?>(null) }
     val toc = rememberLauncherForActivityResult(TocActivityResult()) { result ->
         val target = items.firstOrNull { it.book.bookUrl == tocBook }?.book
@@ -132,10 +123,18 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = minOf(maxWidth * .51f, 272.dp, ((room - 528.dp) * (5f/7f)).coerceAtLeast(142.dp))
         val shift = (maxWidth - width * .89f) * (if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f)
-        HorizontalPager(state = pager, key = { items[it].book.bookUrl },
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            // A blurred copy follows the actual cover palette, including offline artwork.
+            androidx.compose.animation.Crossfade(selected.book, Modifier.align(Alignment.Center),
+                label = "cover wash") { cover ->
+                Jacket(cover.name,cover.author,cover.getDisplayCover(),cover.origin,
+                    Modifier.width(width * 1.1f).blur(46.dp,BlurredEdgeTreatment.Unbounded).alpha(.13f))
+            }
+        }
+        HorizontalPager(state = pager,
             contentPadding = PaddingValues(top = 20.dp,bottom = 15.dp),
             beyondViewportPageCount = 2, modifier = Modifier.fillMaxWidth()) { page ->
-            val entry = items[page]
+            val entry = items[page % count]
             val book = entry.book
             val distance = page - pager.currentPage - pager.currentPageOffsetFraction
             val tilt = distance.coerceIn(-1f,1f)
@@ -146,11 +145,11 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                 val shape = RoundedCornerShape(11.dp)
                 Box(Modifier.width(width).graphicsLayer {
                     cameraDistance = 12f * density
-                    rotationY = -tilt * 37f
+                    rotationY = -tilt * 42f
                     scaleX = 1f - .19f * depth
                     scaleY = scaleX
-                    alpha = 1f - .23f * depth
-                }.shadow(18.dp,shape,clip = false,ambientColor = Color(0x88412e24),spotColor = Color(0x99412e24))
+                    alpha = 1f - .20f * depth
+                }.then(if (depth > .55f) Modifier.blur(.8.dp) else Modifier).shadow(18.dp,shape,clip = false,ambientColor = Color(0x88412e24),spotColor = Color(0x99412e24))
                     .shadow(5.dp,shape).background(Paper).combinedClickable(
                         onLongClick = { details(book) },
                         onClick = {
@@ -164,7 +163,12 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                             layer.record { this@drawWithContent.drawContent() }
                             drawLayer(layer)
                         })
-                    if (entry.unread > 0 && page == index) {
+                    Spacer(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                        0f to Color.Black.copy(.28f), .018f to Color.White.copy(.28f),
+                        .04f to Color.Black.copy(.19f), .065f to Color.Transparent,
+                        .975f to Color.Transparent, 1f to Color.White.copy(.18f)
+                    )).border(.7.dp, Color.White.copy(.28f),shape))
+                    if (entry.unread > 0 && page == pager.currentPage) {
                         GlassPane(Modifier.align(Alignment.TopEnd).padding(9.dp),16.dp,layer,true) {
                             Row(Modifier.background(Color.Black.copy(.24f)).padding(horizontal = 9.dp,vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -187,16 +191,27 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
         LazyRow(Modifier.widthIn(max = 196.dp).clearAndSetSemantics {},state = dots,
             verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items(items.size) { i ->
-                val length by animateDpAsState(if (index == i) 24.dp else 7.dp,label = "position")
-                Spacer(Modifier.size(length,7.dp).background(if (index == i) accent else Ink.copy(.21f),CircleShape))
+                val offset = pager.currentPageOffsetFraction
+                val neighbour = (index + (if (offset < 0) count - 1 else 1)) % count
+                val weight = when (i) {
+                    index -> 1f - abs(offset)
+                    neighbour -> abs(offset)
+                    else -> 0f
+                }
+                val length = (7f + 17f * weight).dp
+                Spacer(Modifier.size(length,7.dp).background(lerp(Ink.copy(.21f),accent,weight),CircleShape))
             }
         }
         Text("${index + 1} / ${items.size}",Modifier.padding(start = 11.dp),color = Ink.copy(.64f),fontSize = 14.sp)
     }
-    ShelfCard(selected,accent,details = { details(selected.book) },
-        read = { host.startActivityForBook(selected.book) },
-        chapters = { tocBook = selected.book.bookUrl; toc.launch(selected.book.bookUrl) },
-        change = { host.chooseShelfSource(selected.book) })
+    Box(Modifier.graphicsLayer {
+        alpha = 1f - abs(pager.currentPageOffsetFraction) * 1.6f
+    }) {
+        ShelfCard(selected,accent,details = { details(selected.book) },
+            read = { host.startActivityForBook(selected.book) },
+            chapters = { tocBook = selected.book.bookUrl; toc.launch(selected.book.bookUrl) },
+            change = { host.chooseShelfSource(selected.book) })
+    }
 }
 
 @Composable
@@ -218,15 +233,17 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, details: () -> Unit, rea
                         fontSize = 12.sp,lineHeight = 17.sp)
                 }
             }
-            val progress = if (entry.total == 0) 0f else entry.read.toFloat() / entry.total
+            val progress = entry.progress
             Box(Modifier.padding(top = 15.dp).fillMaxWidth().height(6.dp).clip(CircleShape)
                 .background(accent.copy(.14f)).progressSemantics(progress)) {
                 if (progress > 0f) Spacer(Modifier.widthIn(min = 5.dp).fillMaxWidth(progress)
                     .fillMaxHeight().background(accent,CircleShape))
             }
             Row(Modifier.padding(top = 6.dp).fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (entry.read == 0) "尚未阅读" else "已读 第${entry.read}章",
-                    fontSize = 13.sp,color = Ink.copy(.72f))
+                val chapter = book.durChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) } ?: "第${entry.read}章"
+                Text(if (entry.read == 0) "待读" else "读至 $chapter",
+                    Modifier.weight(1f).padding(end = 8.dp),maxLines = 1,overflow = TextOverflow.Ellipsis,
+                    fontSize = 13.sp,color = Ink.copy(.78f))
                 Text(if (entry.total == 0) "暂无目录" else if (entry.unread == 0) "已读完" else "${entry.unread}章未读",
                     fontSize = 13.sp,color = Ink.copy(.72f))
             }
@@ -243,10 +260,14 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, details: () -> Unit, rea
             Row(Modifier.fillMaxWidth().padding(top = 14.dp),horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                 @Composable fun RowScope.action(name: String, primary: Boolean = false, invoke: () -> Unit) {
                     val shape = RoundedCornerShape(12.dp)
-                    Box(Modifier.weight(if (primary) 2.35f else 1f).heightIn(min = 45.dp).clip(shape)
+                    val interaction = remember { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val scale by animateFloatAsState(if (pressed) .94f else 1f,
+                        androidx.compose.animation.core.spring(.62f,650f),label = "press")
+                    Box(Modifier.scale(scale).weight(if (primary) 2.35f else 1f).heightIn(min = 45.dp).clip(shape)
                         .background(if (primary) accent else Color.Transparent)
                         .border(1.dp,if (primary) Color.Transparent else accent.copy(.34f),shape)
-                        .clickable(role = Role.Button,onClick = invoke).padding(vertical = 8.dp),
+                        .clickable(interactionSource = interaction,indication = null,role = Role.Button,onClick = invoke).padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center) {
                         Text(name,color = if (primary) Paper else Ink.copy(.8f),fontSize = 16.sp,
                             fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal)

@@ -19,7 +19,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.*
-import io.legado.app.data.entities.Book
 
 internal fun Modifier.shelfFade(top: Dp, bottom: Dp, paper: Color) = drawWithCache {
     val fade = Brush.verticalGradient(
@@ -44,27 +43,28 @@ private fun ListTag(label: String, accent: Boolean = false) {
 }
 
 @Composable
-internal fun ShelfListRow(book: Book, first: Boolean, last: Boolean, current: Boolean, action: Modifier) {
-    val entry = ShelfEntry(book)
+internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, current: Boolean, action: Modifier) {
+    val book = entry.book
     val top = if (first) 19.dp else 0.dp
     val bottom = if (last) 19.dp else 0.dp
-    val unread = book.unread
+    val unread = entry.unread
     val dark = isSystemInDarkTheme()
-    val secondary = Ink.copy(.72f)
+    val secondary = Ink.copy(.76f)
     val surface = if (dark) Color(0xff192b2c) else Color.White
     // Contiguous lazy rows share one surface, including when only a window of the list is composed.
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)
         .padding(top = if (first) 7.dp else 0.dp)
-        .clip(RoundedCornerShape(top,top,bottom,bottom)).background(surface).then(action)
+        .clip(RoundedCornerShape(top,top,bottom,bottom)).background(surface)
+        .background(if (current) Jade.copy(.075f) else Color.Transparent).then(action)
         .padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(62.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.Top) {
                     Text(book.name,Modifier.weight(1f).padding(end = 7.dp),color = Ink,
-                        fontWeight = FontWeight.SemiBold,fontSize = 16.sp,lineHeight = 21.sp,
+                        fontWeight = FontWeight.Bold,fontSize = 17.sp,lineHeight = 22.sp,
                         style = androidx.compose.material3.LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
                         maxLines = 2,overflow = TextOverflow.Ellipsis)
                     if (unread > 0) Row(Modifier.background(Jade.copy(.11f), CircleShape)
@@ -84,21 +84,32 @@ internal fun ShelfListRow(book: Book, first: Boolean, last: Boolean, current: Bo
                         if (entry.completed) ListTag("完结") else if (entry.ongoing) ListTag("连载中")
                         if (current && entry.read > 0) ListTag("在读",true)
                     }
-                    Text(if (entry.read == 0) "待读" else "已读 ${(book.progress*100).toInt()}%",
+                    Text(if (entry.read == 0) "待读" else "已读 ${entry.percent}",
                         color = secondary,fontSize = 12.sp,maxLines = 1)
                 }
                 val info = listOfNotNull(
                     entry.labels.firstOrNull { it != "已完结" && it != "连载中" },
-                    if (entry.read > 0) "读至第${entry.read}章" else null,
+                    book.wordCount?.trim()?.takeIf { it.any(Char::isDigit) }?.let { if (it.endsWith("字")) it else "${it}字" },
                     if (entry.total > 0) "共${entry.total}章" else null
                 )
                 if (info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
                     fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                if (entry.read > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("读至第${entry.read}章",color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
+                    ReadTrack(entry,Modifier.padding(start = 9.dp).weight(1f).height(4.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ListTag("最新",true)
                     Text(entry.latest ?: "暂无章节信息",Modifier.weight(1f).padding(start = 7.dp),
-                        color = Ink.copy(.9f),fontSize = 13.sp,lineHeight = 18.sp,
+                        color = Ink,fontSize = 13.5.sp,lineHeight = 19.sp,
                         maxLines = 1,overflow = TextOverflow.Ellipsis)
+                }
+                if (entry.hasUpdates) {
+                    val stamp = androidx.compose.runtime.remember(book.latestChapterTime) {
+                        java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.CHINA)
+                            .format(java.util.Date(book.latestChapterTime))
+                    }
+                    Text("$stamp 检测到新增 ${book.lastCheckCount} 章",color = Jade,fontSize = 12.sp)
                 }
             }
         }

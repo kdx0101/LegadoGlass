@@ -8,7 +8,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isWebFile
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -130,7 +129,7 @@ internal fun LakeHome(host: MainActivity) {
                     exitTransition = { fadeOut(tween(130)) }) {
                     composable("shelf") {
                         var managing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        Shelf(host, books, grid, searching, { managing = true })
+                        Shelf(host, all, grid, searching, { managing = true })
                         if (managing) ShelfManager(host, books) { managing = false }
                     }
                     composable("discover") { LakeDiscover(host,searching,{ searching = false }) { nav.navigate("sources") } }
@@ -154,7 +153,7 @@ internal fun LakeHome(host: MainActivity) {
                                 "发现" to R.drawable.ic_bottom_explore_e, "设置" to R.drawable.ic_settings).forEachIndexed { i, (label,icon) ->
                                 val selected = page == pages[i] || (i == 2 && page !in pages)
                                 val tint by androidx.compose.animation.animateColorAsState(if (selected) Jade else Ink,label = "ink")
-                                val highlight by animateFloatAsState(if (selected) .105f else 0f,label = "selection")
+                                val highlight by animateFloatAsState(if (selected) .15f else 0f,label = "selection")
                                 val scale by animateFloatAsState(if (selected) 1.08f else 1f, spring(), label = "tab")
                                 Column(Modifier.weight(1f).fillMaxHeight().padding(5.dp).clip(RoundedCornerShape(29.dp))
                                     .background(Jade.copy(highlight)).clickable {
@@ -197,7 +196,14 @@ internal fun LakeArt(modifier: Modifier, carousel: Boolean = false, grid: Boolea
             0f to Color.Transparent, .24f to Color.Transparent, .46f to base.copy(.24f),
             .57f to base.copy(.76f), .68f to base
         ) else Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Transparent, 1f to base)
-        onDrawWithContent { drawContent(); drawRect(fade) }
+        val mist = Brush.radialGradient(listOf(base.copy(.74f),Color.Transparent),
+            center = androidx.compose.ui.geometry.Offset(size.width * .15f, size.height * .37f),
+            radius = size.width * .48f)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fade)
+            if (carousel || grid) drawRect(mist)
+        }
     },contentScale = ContentScale.FillBounds, alpha = if (night) .24f else 1f)
 }
 
@@ -234,8 +240,12 @@ internal fun Jacket(name: String, author: String, cover: String?, origin: String
 }
 
 @Composable
-internal fun ShelfCover(book: Book, modifier: Modifier, grid: Boolean = false) {
-    Box(modifier) {
+internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean) {
+    val book = entry.book
+    val shape = RoundedCornerShape(10.dp)
+    Box(modifier.shadow(10.dp,shape,clip = false,ambientColor = Color(0x66324441),
+        spotColor = Color(0x80324441)).shadow(3.dp,shape)
+        .border(if (current) 2.dp else .6.dp, if (current) Jade.copy(.75f) else Color.White.copy(.38f),shape)) {
         val layer = rememberGraphicsLayer()
         var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         Jacket(book.name,book.author,book.getDisplayCover(),book.origin,
@@ -244,8 +254,8 @@ internal fun ShelfCover(book: Book, modifier: Modifier, grid: Boolean = false) {
                 .drawWithContent {
                     layer.record { this@drawWithContent.drawContent() }
                     drawLayer(layer)
-                }, ratio = if (grid) .75f else 5f/7f)
-        val unread = (book.simulatedTotalChapterNum() - book.shelfReadCount()).coerceAtLeast(0)
+                }, ratio = .76f)
+        val unread = entry.unread
         if (unread > 0) {
             GlassPane(Modifier.align(Alignment.TopEnd).padding(6.dp)
                 .clearAndSetSemantics { contentDescription = "未读 $unread 章" },
@@ -263,7 +273,8 @@ internal fun ShelfCover(book: Book, modifier: Modifier, grid: Boolean = false) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Shelf(host: MainActivity, books: List<Book>, grid: LazyGridState, searching: Boolean, manage: () -> Unit) {
+private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, searching: Boolean, manage: () -> Unit) {
+    val books = library.books
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val prefs = remember(host) { host.getSharedPreferences("lake_shelf", android.content.Context.MODE_PRIVATE) }
@@ -271,16 +282,26 @@ private fun Shelf(host: MainActivity, books: List<Book>, grid: LazyGridState, se
         val previous = if (prefs.getBoolean("list_mode",false)) "list" else "grid"
         mutableStateOf(prefs.getString("layout",previous))
     }
+    var focusUrl by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var choosingLayout by remember { mutableStateOf(false) }
     val listMode = mode == "list"
     val carousel = mode == "carousel" && books.isNotEmpty()
     val standard = !carousel && books.isNotEmpty()
-    var filter by androidx.compose.runtime.saveable.rememberSaveable(listMode) { mutableIntStateOf(0) }
-    val sortKey = if (listMode) "list_sort" else "grid_sort"
-    var sort by remember(prefs,sortKey) { mutableIntStateOf(prefs.getInt(sortKey,0).coerceIn(0,3)) }
-    val entries = if (standard) books.map(::ShelfEntry) else emptyList()
-    val displayed = if (standard) entries.shelfFilter(filter).map { it.book }.sortedForGrid(sort) else books
+    var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    var sort by remember(prefs) { mutableIntStateOf(prefs.getInt("shelf_sort",
+        prefs.getInt(if (listMode) "list_sort" else "grid_sort",0)).coerceIn(0,3)) }
+    val sortShelf: (Int) -> Unit = {
+        sort = it
+        prefs.edit().putInt("shelf_sort", it).apply()
+    }
+    val history by remember { appDb.readRecordDao.watchedTitles().map { it.toSet() } }
+        .collectAsStateWithLifecycle(emptySet())
     val lastUrl = prefs.getString(ReadBookActivity.LAST_READER_BOOK,null)
-    val recent = books.firstOrNull { it.bookUrl == lastUrl } ?: entries.firstOrNull { it.read > 0 }?.book
+    val entries = remember(library,history,lastUrl) {
+        books.map { ShelfEntry(it, it.name in history || it.bookUrl == lastUrl) }
+    }
+    val displayed = remember(entries,filter,sort) { entries.shelfFilter(filter).sortedForShelf(sort) }
+    val recent = entries.firstOrNull { it.book.bookUrl == lastUrl } ?: entries.firstOrNull { it.read > 0 }
     val count = if (listMode) 1 else 3
     val screen = LocalConfiguration.current.screenHeightDp.dp
     val room = screen - top - bottom
@@ -297,52 +318,48 @@ private fun Shelf(host: MainActivity, books: List<Book>, grid: LazyGridState, se
                     verticalAlignment = Alignment.CenterVertically) {
                     LakeTitle("书架")
                     Spacer(Modifier.weight(1f))
-                    val next = when (mode) {
-                        "list" -> Triple("carousel", R.drawable.ic_shelf_depth, "切换到 3D 书架")
-                        "carousel" -> Triple("grid", R.drawable.ic_shelf_grid, "切换到三列网格")
-                        else -> Triple("list", R.drawable.ic_shelf_list, "切换到列表")
-                    }
-                    Bubble(next.second,next.third) {
-                        mode = next.first
-                        prefs.edit().putString("layout",mode).apply()
+                    val layouts = listOf(
+                        Triple("grid", R.drawable.ic_shelf_grid, "九宫格"),
+                        Triple("list", R.drawable.ic_shelf_list, "列表"),
+                        Triple("carousel", R.drawable.ic_shelf_depth, "3D 轮播")
+                    )
+                    Bubble(layouts.firstOrNull { it.first == mode }?.second ?: R.drawable.ic_shelf_grid,
+                        "切换书架布局") { choosingLayout = true }
+                    if (choosingLayout) InkSheet({ choosingLayout = false }) {
+                        Text("书架布局",Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                            fontWeight = FontWeight.Bold,fontSize = 19.sp,color = Ink)
+                        layouts.forEach { (layout,icon,label) ->
+                            val active = layout == mode
+                            Row(Modifier.fillMaxWidth().clickable {
+                                if (carousel && layout != mode) {
+                                    val target = displayed.indexOfFirst { it.book.bookUrl == focusUrl }
+                                    if (target >= (if (layout == "list") 3 else 6)) grid.requestScrollToItem(target + 1)
+                                }
+                                mode = layout
+                                prefs.edit().putString("layout",layout).apply()
+                                choosingLayout = false
+                            }.padding(horizontal = 22.dp, vertical = 15.dp),verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painterResource(icon),null,Modifier.size(21.dp),tint = if (active) Jade else Ink)
+                                Text(label,Modifier.weight(1f).padding(start = 14.dp),fontSize = 16.sp,color = if (active) Jade else Ink)
+                                InkCheck(active)
+                            }
+                        }
                     }
                     Spacer(Modifier.width(10.dp))
                     Bubble(R.drawable.ic_more,"书架管理",manage)
                 }
-                val book = books.firstOrNull()
-                if (carousel) ShelfCarousel(host,books,room,Modifier.padding(top = top + 58.dp))
+                if (carousel) ShelfCarousel(host,entries,displayed,room,Modifier.padding(top = top + 58.dp),filter,{ filter = it },sort,sortShelf,focusUrl) { focusUrl = it }
                 else if (standard) {
-                    ShelfHeader(host,entries,recent ?: books.first(),listMode,top,filter,{ filter = it },sort) {
-                        sort = it
-                        prefs.edit().putInt(sortKey,it).apply()
-                    }
+                    ShelfHeader(host,entries,recent ?: entries.first(),top,filter,{ filter = it },sort,sortShelf)
                 } else GlassPane(Modifier.padding(start = 18.dp,end = 18.dp,top = top + 174.dp,bottom = 20.dp)
                     .fillMaxWidth(), 26.dp, dark = dark) {
-                    Row(Modifier.fillMaxWidth().clickable {
-                        if (book == null) importFile() else host.startActivityForBook(book)
-                    }.padding(14.dp).heightIn(min = 84.dp),verticalAlignment = Alignment.CenterVertically) {
-                        if (book != null) {
-                            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(63.dp))
-                            Spacer(Modifier.width(14.dp))
-                        }
+                    Row(Modifier.fillMaxWidth().clickable { importFile() }.padding(14.dp)
+                        .heightIn(min = 84.dp),verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(book?.name ?: "导入第一本书",color = Ink,fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold,lineHeight = 25.sp,
-                                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
-                            Text(if (book == null) "支持本地 TXT 和 EPUB" else book.durChapterTitle ?: "开始阅读",
-                                color = Ink.copy(alpha = .72f),fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                            if (book != null) {
-                                val progress = if (book.durChapterTitle.isNullOrBlank() && book.durChapterPos == 0) 0f
-                                    else ((book.durChapterIndex+1f)/book.totalChapterNum.coerceAtLeast(1)).coerceIn(0f,1f)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    LinearProgressIndicator(progress = { progress },modifier = Modifier.weight(1f),color = Jade)
-                                    Text("  ${(100*progress).toInt()}%", color = Ink, fontSize = 12.sp)
-                                }
-                            }
+                            Text("导入第一本书",color = Ink,fontSize = 19.sp,fontWeight = FontWeight.Bold)
+                            Text("支持本地 TXT 和 EPUB",color = Ink.copy(.72f),fontSize = 14.sp)
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Icon(painterResource(if(book == null) R.drawable.ic_add else R.drawable.ic_arrow_right),
-                            null, Modifier.size(24.dp),tint = Ink)
+                        Icon(painterResource(R.drawable.ic_add),null,Modifier.size(24.dp),tint = Jade)
                     }
                 }
             }
@@ -371,13 +388,14 @@ private fun Shelf(host: MainActivity, books: List<Book>, grid: LazyGridState, se
                 }) { Text("试读《山海来信》",color = Jade) }
             }
         }
-        if (standard && displayed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (books.isNotEmpty() && displayed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(when (filter) { 2 -> "暂无标记为连载中的书籍"; 3 -> "暂无已完结的书籍"; else -> "暂无未读更新" },color = Ink)
+                Text(when (filter) { 2 -> "暂无标记为连载中的书籍"; 3 -> "暂无已完结的书籍"; else -> "暂无未读章节" },color = Ink)
                 TextButton({ filter = 0 }) { Text("查看全部书籍",color = Jade) }
             }
         }
-        if (!carousel) itemsIndexed(displayed,key = { _, book -> "book:" + book.bookUrl }) { index,book ->
+        if (!carousel) itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
+            val book = entry.book
             val action = Modifier.combinedClickable(
                 onClick = { host.startActivityForBook(book) },
                 onLongClick = { host.startActivity<BookInfoActivity> {
@@ -387,9 +405,9 @@ private fun Shelf(host: MainActivity, books: List<Book>, grid: LazyGridState, se
                 } }
             )
             if (listMode) {
-                ShelfListRow(book, index == 0, index == displayed.lastIndex,
-                    recent?.bookUrl == book.bookUrl, action)
-            } else GridBook(book, Modifier.fillMaxWidth().padding(horizontal = 14.dp,vertical = 6.dp).then(action))
+                ShelfListRow(entry, index == 0, index == displayed.lastIndex,
+                    recent?.book?.bookUrl == book.bookUrl, action)
+            } else GridBook(entry, recent === entry, Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 4.dp).then(action))
         }
     }
 }
