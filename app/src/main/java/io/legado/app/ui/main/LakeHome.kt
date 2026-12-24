@@ -12,6 +12,8 @@ import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isWebFile
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.pullToRefresh
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
@@ -129,7 +131,7 @@ internal fun LakeHome(host: MainActivity) {
                     exitTransition = { fadeOut(tween(130)) }) {
                     composable("shelf") {
                         var managing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                        Shelf(host, all, grid, searching, { managing = true })
+                        Shelf(host, all, grid, searching, updates, { managing = true })
                         if (managing) ShelfManager(host, books) { managing = false }
                     }
                     composable("discover") { LakeDiscover(host,searching,{ searching = false }) { nav.navigate("sources") } }
@@ -276,7 +278,8 @@ internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, searching: Boolean, manage: () -> Unit) {
+private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, searching: Boolean,
+                  updates: MainViewModel, manage: () -> Unit) {
     val books = library.books
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -310,107 +313,148 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val room = screen - top - bottom
     val dark = isSystemInDarkTheme()
     fun importFile() = host.startActivity<ImportBookActivity>()
-    LazyVerticalGrid(GridCells.Fixed(count), state = grid,
-        modifier = Modifier.fillMaxSize().background(if (standard && !dark) GridPaper else Paper)
-            .then(if (standard) Modifier.shelfFade(top,bottom, if (dark) Paper else GridPaper) else Modifier),
-        contentPadding = PaddingValues(bottom = bottom + if (carousel) 94.dp else 104.dp)) {
-        item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
-            Box(Modifier.fillMaxWidth()) {
-                LakeArt(Modifier.fillMaxWidth().height(top + if (carousel) 244.dp else if (standard) 202.dp else 210.dp),carousel = carousel,grid = standard)
-                if (!searching) Row(Modifier.padding(start = 23.dp, end = 20.dp, top = top + 15.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    LakeTitle("书架")
-                    Spacer(Modifier.weight(1f))
-                    val layouts = listOf(
-                        Triple("grid", R.drawable.ic_shelf_grid, "九宫格"),
-                        Triple("list", R.drawable.ic_shelf_list, "列表"),
-                        Triple("carousel", R.drawable.ic_shelf_depth, "3D 轮播")
-                    )
-                    Bubble(layouts.firstOrNull { it.first == mode }?.second ?: R.drawable.ic_shelf_grid,
-                        "切换书架布局") { choosingLayout = true }
-                    if (choosingLayout) InkSheet({ choosingLayout = false }) {
-                        Text("书架布局",Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
-                            fontWeight = FontWeight.Bold,fontSize = 19.sp,color = Ink)
-                        layouts.forEach { (layout,icon,label) ->
-                            val active = layout == mode
-                            Row(Modifier.fillMaxWidth().clickable {
-                                if (carousel && layout != mode) {
-                                    val target = displayed.indexOfFirst { it.book.bookUrl == focusUrl }
-                                    if (target >= (if (layout == "list") 3 else 6)) grid.requestScrollToItem(target + 1)
+    val refresh by updates.shelfRefresh.collectAsStateWithLifecycle()
+    ShelfPull(refresh, top, !searching, { updates.refreshOngoing(entries) }) {
+        LazyVerticalGrid(GridCells.Fixed(count), state = grid,
+            modifier = Modifier.fillMaxSize().background(if (standard && !dark) GridPaper else Paper)
+                .then(if (standard) Modifier.shelfFade(top,bottom, if (dark) Paper else GridPaper) else Modifier),
+            contentPadding = PaddingValues(bottom = bottom + if (carousel) 94.dp else 104.dp)) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
+                Box(Modifier.fillMaxWidth()) {
+                    LakeArt(Modifier.fillMaxWidth().height(top + if (carousel) 244.dp else if (standard) 202.dp else 210.dp),carousel = carousel,grid = standard)
+                    if (!searching) Row(Modifier.padding(start = 23.dp, end = 20.dp, top = top + 15.dp).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        LakeTitle("书架")
+                        Spacer(Modifier.weight(1f))
+                        val layouts = listOf(
+                            Triple("grid", R.drawable.ic_shelf_grid, "九宫格"),
+                            Triple("list", R.drawable.ic_shelf_list, "列表"),
+                            Triple("carousel", R.drawable.ic_shelf_depth, "3D 轮播")
+                        )
+                        Bubble(layouts.firstOrNull { it.first == mode }?.second ?: R.drawable.ic_shelf_grid,
+                            "切换书架布局") { choosingLayout = true }
+                        if (choosingLayout) InkSheet({ choosingLayout = false }) {
+                            Text("书架布局",Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
+                                fontWeight = FontWeight.Bold,fontSize = 19.sp,color = Ink)
+                            layouts.forEach { (layout,icon,label) ->
+                                val active = layout == mode
+                                Row(Modifier.fillMaxWidth().clickable {
+                                    if (carousel && layout != mode) {
+                                        val target = displayed.indexOfFirst { it.book.bookUrl == focusUrl }
+                                        if (target >= (if (layout == "list") 3 else 6)) grid.requestScrollToItem(target + 1)
+                                    }
+                                    mode = layout
+                                    prefs.edit().putString("layout",layout).apply()
+                                    choosingLayout = false
+                                }.padding(horizontal = 22.dp, vertical = 15.dp),verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(painterResource(icon),null,Modifier.size(21.dp),tint = if (active) Jade else Ink)
+                                    Text(label,Modifier.weight(1f).padding(start = 14.dp),fontSize = 16.sp,color = if (active) Jade else Ink)
+                                    InkCheck(active)
                                 }
-                                mode = layout
-                                prefs.edit().putString("layout",layout).apply()
-                                choosingLayout = false
-                            }.padding(horizontal = 22.dp, vertical = 15.dp),verticalAlignment = Alignment.CenterVertically) {
-                                Icon(painterResource(icon),null,Modifier.size(21.dp),tint = if (active) Jade else Ink)
-                                Text(label,Modifier.weight(1f).padding(start = 14.dp),fontSize = 16.sp,color = if (active) Jade else Ink)
-                                InkCheck(active)
                             }
                         }
+                        Spacer(Modifier.width(10.dp))
+                        Bubble(R.drawable.ic_more,"书架管理",manage)
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Bubble(R.drawable.ic_more,"书架管理",manage)
-                }
-                if (carousel) ShelfCarousel(host,entries,displayed,room,Modifier.padding(top = top + 58.dp),filter,{ filter = it },sort,sortShelf,focusUrl) { focusUrl = it }
-                else if (standard) {
-                    ShelfHeader(host,entries,recent ?: entries.first(),top,filter,{ filter = it },sort,sortShelf)
-                } else GlassPane(Modifier.padding(start = 18.dp,end = 18.dp,top = top + 174.dp,bottom = 20.dp)
-                    .fillMaxWidth(), 26.dp, dark = dark) {
-                    Row(Modifier.fillMaxWidth().clickable { importFile() }.padding(14.dp)
-                        .heightIn(min = 84.dp),verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("导入第一本书",color = Ink,fontSize = 19.sp,fontWeight = FontWeight.Bold)
-                            Text("支持本地 TXT 和 EPUB",color = Ink.copy(.72f),fontSize = 14.sp)
-                        }
-                        Icon(painterResource(R.drawable.ic_add),null,Modifier.size(24.dp),tint = Jade)
-                    }
-                }
-            }
-        }
-        if (books.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            val scope = rememberCoroutineScope()
-            var loading by remember { mutableStateOf(false) }
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                TextButton(enabled = !loading, onClick = {
-                    loading = true
-                    scope.launch {
-                        try {
-                            val sample = withContext(Dispatchers.IO) {
-                                val f = File(host.filesDir, "山海来信.txt")
-                                if (!f.exists()) host.assets.open("lake-preview.txt").use { input ->
-                                    f.outputStream().use { output -> input.copyTo(output) }
-                                }
-                                val uri = Uri.fromFile(f)
-                                appDb.bookDao.getBook(uri.toString()) ?: LocalBook.importFile(uri)
+                    if (carousel) ShelfCarousel(host,entries,displayed,room,Modifier.padding(top = top + 58.dp),filter,{ filter = it },sort,sortShelf,focusUrl) { focusUrl = it }
+                    else if (standard) {
+                        ShelfHeader(host,entries,recent ?: entries.first(),top,filter,{ filter = it },sort,sortShelf)
+                    } else GlassPane(Modifier.padding(start = 18.dp,end = 18.dp,top = top + 174.dp,bottom = 20.dp)
+                        .fillMaxWidth(), 26.dp, dark = dark) {
+                        Row(Modifier.fillMaxWidth().clickable { importFile() }.padding(14.dp)
+                            .heightIn(min = 84.dp),verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("导入第一本书",color = Ink,fontSize = 19.sp,fontWeight = FontWeight.Bold)
+                                Text("支持本地 TXT 和 EPUB",color = Ink.copy(.72f),fontSize = 14.sp)
                             }
-                            host.startActivityForBook(sample)
-                        } catch (e: java.io.IOException) {
-                            android.widget.Toast.makeText(host,"试读文件打开失败",0).show()
-                        } finally { loading = false }
+                            Icon(painterResource(R.drawable.ic_add),null,Modifier.size(24.dp),tint = Jade)
+                        }
                     }
-                }) { Text("试读《山海来信》",color = Jade) }
+                }
+            }
+            if (books.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                val scope = rememberCoroutineScope()
+                var loading by remember { mutableStateOf(false) }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TextButton(enabled = !loading, onClick = {
+                        loading = true
+                        scope.launch {
+                            try {
+                                val sample = withContext(Dispatchers.IO) {
+                                    val f = File(host.filesDir, "山海来信.txt")
+                                    if (!f.exists()) host.assets.open("lake-preview.txt").use { input ->
+                                        f.outputStream().use { output -> input.copyTo(output) }
+                                    }
+                                    val uri = Uri.fromFile(f)
+                                    appDb.bookDao.getBook(uri.toString()) ?: LocalBook.importFile(uri)
+                                }
+                                host.startActivityForBook(sample)
+                            } catch (e: java.io.IOException) {
+                                android.widget.Toast.makeText(host,"试读文件打开失败",0).show()
+                            } finally { loading = false }
+                        }
+                    }) { Text("试读《山海来信》",color = Jade) }
+                }
+            }
+            if (books.isNotEmpty() && displayed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(when (filter) { 2 -> "暂无标记为连载中的书籍"; 3 -> "暂无已完结的书籍"; else -> "暂无未读章节" },color = Ink)
+                    TextButton({ filter = 0 }) { Text("查看全部书籍",color = Jade) }
+                }
+            }
+            if (!carousel) itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
+                val book = entry.book
+                val action = Modifier.combinedClickable(
+                    onClick = { host.startActivityForBook(book) },
+                    onLongClick = { host.startActivity<BookInfoActivity> {
+                        putExtra("name",book.name)
+                        putExtra("author",book.author)
+                        putExtra("bookUrl",book.bookUrl)
+                    } }
+                )
+                if (listMode) {
+                    ShelfListRow(entry, index == 0, index == displayed.lastIndex,
+                        recent?.book?.bookUrl == book.bookUrl, action)
+                } else GridBook(entry, recent === entry, Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 4.dp).then(action))
             }
         }
-        if (books.isNotEmpty() && displayed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(when (filter) { 2 -> "暂无标记为连载中的书籍"; 3 -> "暂无已完结的书籍"; else -> "暂无未读章节" },color = Ink)
-                TextButton({ filter = 0 }) { Text("查看全部书籍",color = Jade) }
-            }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShelfPull(refresh: MainViewModel.ShelfRefresh, top: Dp, enabled: Boolean,
+                      check: () -> Unit, content: @Composable () -> Unit) {
+    val pull = rememberPullToRefreshState()
+    Box(Modifier.fillMaxSize().pullToRefresh(
+        isRefreshing = refresh.running, state = pull, enabled = enabled, onRefresh = check
+    )) {
+        content()
+        val distance = pull.distanceFraction
+        val dragging = !pull.isAnimating && !refresh.running && distance > 0f
+        val message = when {
+            dragging && distance >= 1f -> "松开检查连载"
+            dragging -> "下拉检查连载"
+            else -> refresh.message
         }
-        if (!carousel) itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
-            val book = entry.book
-            val action = Modifier.combinedClickable(
-                onClick = { host.startActivityForBook(book) },
-                onLongClick = { host.startActivity<BookInfoActivity> {
-                    putExtra("name",book.name)
-                    putExtra("author",book.author)
-                    putExtra("bookUrl",book.bookUrl)
-                } }
-            )
-            if (listMode) {
-                ShelfListRow(entry, index == 0, index == displayed.lastIndex,
-                    recent?.book?.bookUrl == book.bookUrl, action)
-            } else GridBook(entry, recent === entry, Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 4.dp).then(action))
+        if (enabled && message.isNotEmpty()) {
+            val fraction = if (dragging) distance.coerceIn(0f, 1f) else 1f
+            GlassPane(Modifier.align(Alignment.TopCenter).padding(start = 86.dp,end = 126.dp,top = top + 16.dp)
+                .graphicsLayer {
+                    alpha = fraction
+                    translationY = (fraction - 1f) * 24.dp.toPx()
+                }, 23.dp, dark = isSystemInDarkTheme()) {
+                Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (refresh.running) CircularProgressIndicator(Modifier.size(16.dp),
+                        color = Jade, strokeWidth = 2.dp)
+                    else if (dragging) CircularProgressIndicator(progress = { fraction },
+                        modifier = Modifier.size(16.dp),color = Jade,strokeWidth = 2.dp)
+                    Text(message,fontSize = 13.sp,lineHeight = 18.sp,color = Ink,textAlign = TextAlign.Center,
+                        fontWeight = FontWeight.Medium)
+                }
+            }
         }
     }
 }

@@ -17,6 +17,8 @@ import io.legado.app.help.DefaultData
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.addType
 import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.book.isWebFile
 import io.legado.app.help.book.isUpError
 import io.legado.app.help.book.removeType
 import io.legado.app.help.book.sync
@@ -28,6 +30,13 @@ import io.legado.app.service.CacheBookService
 import io.legado.app.utils.onEachParallel
 import io.legado.app.utils.postEvent
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -146,36 +155,100 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    private suspend fun updateToc(bookUrl: String) {
-        val book = appDb.bookDao.getBook(bookUrl) ?: return
+    internal data class ShelfRefresh(val running: Boolean = false, val message: String = "")
+    private val refreshState = MutableStateFlow(ShelfRefresh())
+    internal val shelfRefresh = refreshState.asStateFlow()
+    private var manualCheck: Job? = null
+
+    internal fun refreshOngoing(entries: List<ShelfEntry>) {
+        if (refreshState.value.running) return
+        val urls = entries.filter { it.ongoing && !it.book.isLocal && !it.book.isWebFile && it.book.canUpdate }
+            .map { it.book.bookUrl }.distinct()
+        manualCheck?.cancel()
+        manualCheck = viewModelScope.launch {
+            var added = 0
+            var updated = 0
+            var failed = 0
+            urls.forEachIndexed { i, url ->
+                refreshState.value = ShelfRefresh(true, "检查连载  ${i + 1} / ${urls.size}")
+                val delta = try {
+                    withTimeoutOrNull(45000L) {
+                        withContext(Dispatchers.IO) { updateToc(url, manual = true) }
+                    }
+                } catch (e: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    AppLog.put("检查连载失败", e)
+                    null
+                }
+                if (delta == null) failed++
+                else if (delta > 0) {
+                    updated++
+                    added += delta
+                }
+            }
+            val result = when {
+                urls.isEmpty() -> "暂无可检查的连载书籍"
+                failed == urls.size -> "${urls.size} 本检查失败，请稍后重试"
+                updated > 0 -> "$updated 本更新 · 新增 $added 章"
+                else -> "已检查 ${urls.size - failed} 本 · 暂无更新"
+            }
+            val partial = if (failed in 1 until urls.size) "\n$failed 本失败" else ""
+            refreshState.value = ShelfRefresh(message = result + partial)
+            delay(3200)
+            refreshState.value = ShelfRefresh()
+        }
+    }
+
+    // Serialize manual and automatic checks for the same title without retaining book URLs.
+    private val tocLocks = Array(32) { Mutex() }
+    private suspend fun updateToc(bookUrl: String, manual: Boolean = false): Int? =
+        tocLocks[bookUrl.hashCode() and 31].withLock { loadToc(bookUrl, manual) }
+
+    private suspend fun loadToc(bookUrl: String, manual: Boolean): Int? {
+        val book = appDb.bookDao.getBook(bookUrl) ?: return null
+        if (manual && (book.isNotShelf || !book.canUpdate || book.isLocal)) return null
         val source = appDb.bookSourceDao.getBookSource(book.origin)
         if (source == null) {
             if (!book.isUpError) {
                 book.addType(BookType.updateError)
                 appDb.bookDao.update(book)
             }
-            return
+            return null
         }
-        kotlin.runCatching {
+        return kotlin.runCatching {
             val oldBook = book.copy()
             if (book.tocUrl.isBlank()) {
                 WebBook.getBookInfoAwait(source, book)
             } else {
-                WebBook.runPreUpdateJs(source, book)
+                val prepared = WebBook.runPreUpdateJs(source, book)
+                if (manual) prepared.getOrThrow()
             }
             val toc = WebBook.getChapterListAwait(source, book).getOrThrow()
-            book.sync(oldBook)
-            book.removeType(BookType.updateError)
-            if (book.bookUrl == bookUrl) {
-                appDb.bookDao.update(book)
-            } else {
-                appDb.bookDao.replace(oldBook, book)
-                BookHelp.updateCacheFolder(oldBook, book)
+            check(toc.isNotEmpty() && (!manual || toc.size >= oldBook.totalChapterNum)) {
+                "目录为空或章节减少，已保留原目录"
             }
-            appDb.bookChapterDao.delByBook(bookUrl)
-            appDb.bookChapterDao.insert(*toc.toTypedArray())
+            currentCoroutineContext().ensureActive()
+            appDb.runInTransaction {
+                val current = checkNotNull(appDb.bookDao.getBook(bookUrl))
+                check(!current.isNotShelf && current.origin == oldBook.origin)
+                book.sync(oldBook)
+                if (manual) check(toc.size >= current.totalChapterNum)
+                if (toc.size == current.totalChapterNum) {
+                    book.lastCheckCount = current.lastCheckCount
+                    book.latestChapterTime = current.latestChapterTime
+                }
+                book.group = current.group
+                book.order = current.order
+                book.removeType(BookType.updateError)
+                if (book.bookUrl == bookUrl) appDb.bookDao.update(book)
+                else appDb.bookDao.replace(oldBook, book)
+                appDb.bookChapterDao.delByBook(bookUrl)
+                appDb.bookChapterDao.insert(*toc.toTypedArray())
+            }
+            if (book.bookUrl != bookUrl) BookHelp.updateCacheFolder(oldBook, book)
             ReadBook.onChapterListUpdated(book)
-            addDownload(source, book)
+            if (!manual) addDownload(source, book)
+            if (oldBook.totalChapterNum == 0) 0 else (toc.size - oldBook.totalChapterNum).coerceAtLeast(0)
         }.onFailure {
             currentCoroutineContext().ensureActive()
             AppLog.put("${book.name} 更新目录失败\n${it.localizedMessage}", it)
@@ -184,7 +257,7 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
                 book.addType(BookType.updateError)
                 appDb.bookDao.update(book)
             }
-        }
+        }.getOrNull()
     }
 
     fun postUpBooksLiveData(reset: Boolean = false) {
