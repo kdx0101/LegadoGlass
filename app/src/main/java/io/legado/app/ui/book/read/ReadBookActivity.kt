@@ -139,7 +139,7 @@ import kotlinx.coroutines.withContext
 /**
  * 阅读界面
  */
-class ReadBookActivity : BaseReadBookActivity(),
+class ReadBookActivity : BaseReadBookActivity(), io.legado.app.ui.font.FontSelectDialog.CallBack,
     View.OnTouchListener,
     ReadView.CallBack,
     TextActionMenu.CallBack,
@@ -1505,6 +1505,18 @@ class ReadBookActivity : BaseReadBookActivity(),
     }
 
     /* 进度条跳转到指定章节 */
+    fun chooseReaderFont() {
+        showDialogFragment<io.legado.app.ui.font.FontSelectDialog>()
+    }
+
+    override val curFontPath get() = ReadBookConfig.textFont
+
+    override fun selectFont(path: String) {
+        ReadBookConfig.textFont = path
+        postEvent(EventBus.UP_CONFIG, arrayListOf(2, 8, 5))
+        ReadBookConfig.save()
+    }
+
     override fun skipToChapter(index: Int) {
         ReadBook.saveCurrentBookProgress() //退出章节跳转恢复此时进度
         viewModel.openChapter(index)

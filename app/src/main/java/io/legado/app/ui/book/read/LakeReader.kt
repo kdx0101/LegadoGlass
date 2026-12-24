@@ -18,12 +18,8 @@ import io.legado.app.R
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.constant.EventBus
 import io.legado.app.utils.postEvent
-import io.legado.app.data.appDb
-import io.legado.app.data.entities.BookChapter
+import io.legado.app.model.ReadBook
 import io.legado.app.ui.main.InkPanel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 internal data class Position(val url: String = "", val index: Int = 0, val count: Int = 0,
@@ -54,14 +50,18 @@ private fun InkSlider(value: Float, max: Int, modifier: Modifier, enabled: Boole
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Unit,
-    jump: (Int) -> Unit, brightness: (Int) -> Unit, actions: (Int) -> Unit) {
+    jump: (Int, Int?) -> Unit, brightness: (Int) -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
     val ink = if (state.night) Color(0xffebf6f4) else Color(0xff16292a)
     val jade = if (state.night) Color(0xff80daca) else Color(0xff007268)
     var panel by remember(state.url) { mutableIntStateOf(-1) }
     var sliding by remember(state.url,state.index,state.max) { mutableStateOf<Float?>(null) }
     val current = sliding ?: state.page.toFloat()
-    MaterialTheme(colorScheme = if (state.night) darkColorScheme(primary = jade,onSurface = ink)
-        else lightColorScheme(primary = jade,onSurface = ink)) {
+    if (panel == 2) DisposableEffect(Unit) {
+        preview(true)
+        onDispose { preview(false) }
+    }
+    MaterialTheme(colorScheme = if (state.night) darkColorScheme(primary = jade,onSurface = ink, surface = Color(0xff304b4b))
+        else lightColorScheme(primary = jade,onSurface = ink, surface = Color.White)) {
         CompositionLocalProvider(LocalContentColor provides ink) {
             InkPanel(state.night,Modifier.padding(12.dp).fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 12.dp,vertical = 10.dp)) {
@@ -85,6 +85,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             Icon(painterResource(R.drawable.ic_arrow_right),"下一章",Modifier.size(26.dp))
                         }
                     }
+                    HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = jade.copy(.12f))
                     Row {
                         listOf("目录","亮度","排版","更多").forEachIndexed { n, name ->
                             Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable {
@@ -93,7 +94,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                 Box(Modifier.height(27.dp),contentAlignment = Alignment.Center) {
                                     when(n) {
                                         2 -> Text("Aa",fontSize = 20.sp,fontWeight = FontWeight.Medium)
-                                        3 -> Text("•••",fontSize = 17.sp)
+                                        3 -> Icon(painterResource(R.drawable.ic_more), null, Modifier.size(23.dp))
                                         else -> Icon(painterResource(if(n==0) R.drawable.ic_toc else R.drawable.ic_brightness),
                                             null,Modifier.size(23.dp))
                                     }
@@ -104,11 +105,16 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     }
                 }
             }
-            if (panel >= 0) {
+            if (panel == 0) {
+                ChapterBrowser(state, dismiss = { panel = -1 }, manage = { panel = -1; actions(0) }) { index, pos ->
+                    panel = -1
+                    jump(index, pos)
+                }
+            } else if (panel > 0) {
                 fun close() { panel = -1 }
                 fun open(n: Int) { close(); actions(n) }
                 ModalBottomSheet(onDismissRequest = { close() },containerColor = Color.Transparent,
-                    scrimColor = Color(0xff0d2428).copy(.27f),dragHandle = null,
+                    scrimColor = Color(0xff0d2428).copy(if (panel == 2) .04f else .24f),dragHandle = null,
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     InkPanel(state.night,Modifier.fillMaxWidth().padding(12.dp)) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp,vertical = 12.dp)) {
@@ -117,17 +123,13 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(listOf("章节目录","阅读亮度","阅读排版","阅读工具")[panel],
                                     Modifier.weight(1f),fontSize = 21.sp,fontWeight = FontWeight.Bold)
-                                if (panel == 0) TextButton({ open(0) }) { Text("搜索与书签") }
-                                if (panel == 2) TextButton({ open(2) }) { Text("字体与配色") }
-                                IconButton({ close() }) {
+                                if (panel == 2) Text("完成", Modifier.clip(CircleShape).background(jade.copy(.12f))
+                                    .clickable { close() }.padding(horizontal = 17.dp, vertical = 9.dp), color = jade)
+                                else IconButton({ close() }) {
                                     Icon(painterResource(R.drawable.ic_baseline_close),"关闭",Modifier.size(20.dp))
                                 }
                             }
                             when(panel) {
-                                0 -> ChapterRows(state) { index ->
-                                    close()
-                                    if (index != state.index) jump(index)
-                                }
                                 1 -> {
                                     var light by remember(state.light) { mutableFloatStateOf(state.light.toFloat()) }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -142,9 +144,19 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                     }
                                     TextButton({ open(6) }) { Text(if(state.nightTheme) "切换日间模式" else "切换夜间模式") }
                                 }
-                                2 -> TypographyPanel()
+                                2 -> TypographyPanel(::open)
                                 3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                                    listOf(4 to "全文搜索",5 to "自动翻页",7 to "替换规则",3 to "更多设置").forEach { (id,label) ->
+                                    val tools = buildList {
+                                        add(4 to "全文搜索")
+                                        if (!ReadBook.isLocalBook) {
+                                            add(8 to "书源操作")
+                                            add(9 to "章节原文")
+                                        }
+                                        add(5 to "自动翻页")
+                                        add(7 to "替换规则")
+                                        add(3 to "更多设置")
+                                    }
+                                    tools.forEach { (id,label) ->
                                         Row(Modifier.fillMaxWidth().clickable { open(id) }.padding(vertical = 13.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Text(label,Modifier.weight(1f))
@@ -162,87 +174,144 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
 }
 
 @Composable
-private fun ChapterRows(state: Position, select: (Int) -> Unit) {
-    val chapters by produceState<List<BookChapter>?>(null,state.url,state.count) {
-        value = withContext(Dispatchers.IO) { appDb.bookChapterDao.getChapterList(state.url) }
-    }
-    val rows = chapters
+internal fun ReaderTabs(names: List<String>, selected: Int, modifier: Modifier, select: (Int) -> Unit) {
     val jade = MaterialTheme.colorScheme.primary
-    val ink = LocalContentColor.current
-    if (rows == null) LinearProgressIndicator()
-    else if (rows.isEmpty()) Text("暂无章节",Modifier.padding(20.dp))
-    else {
-        val active = remember(rows,state.index) { rows.indexOfFirst { it.index == state.index }.coerceAtLeast(0) }
-        val list = rememberLazyListState((active-2).coerceAtLeast(0))
-        val scope = rememberCoroutineScope()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("共 ${rows.size} 章",Modifier.weight(1f),color = ink.copy(.65f),fontSize = 14.sp)
-            TextButton({ scope.launch { list.scrollToItem((active-2).coerceAtLeast(0)) } }) { Text("定位当前章") }
-        }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp),state = list) {
-            items(rows) { chapter ->
-                val chosen = chapter.index == state.index
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
-                    .background(if(chosen) jade.copy(.13f) else Color.Transparent)
-                    .clickable { select(chapter.index) }.padding(horizontal = 12.dp,vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(chapter.title,Modifier.weight(1f),maxLines = 2,overflow = TextOverflow.Ellipsis,
-                        fontSize = 15.sp,color = if(chosen) jade else ink)
-                    if(chosen) Text("在读",color = jade,fontSize = 12.sp)
-                }
-            }
+    Row(modifier.clip(CircleShape).background(jade.copy(.08f)).padding(4.dp)) {
+        names.forEachIndexed { i, label ->
+            val active = i == selected
+            Text(label, Modifier.weight(1f).clip(CircleShape)
+                .background(if (active) MaterialTheme.colorScheme.surface else Color.Transparent)
+                .clickable { select(i) }.padding(vertical = 9.dp), fontSize = 14.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                color = if (active) jade else LocalContentColor.current,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
         }
     }
 }
 
+private fun refreshStyle() {
+    postEvent(EventBus.UP_CONFIG, arrayListOf(8, 5))
+    ReadBookConfig.save()
+}
+
 @Composable
-private fun TypographyPanel() {
-    var choice by remember { mutableIntStateOf(ReadBookConfig.styleSelect) }
+private fun TypographyPanel(open: (Int) -> Unit) {
+    var tab by remember { mutableIntStateOf(0) }
     val jade = MaterialTheme.colorScheme.primary
+    var revision by remember { mutableIntStateOf(0) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        val configs = ReadBookConfig.configList
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp),contentPadding = PaddingValues(vertical = 8.dp)) {
-            itemsIndexed(configs) { i, config ->
-                val paper = runCatching { Color(android.graphics.Color.parseColor(config.curBgStr())) }
-                    .getOrDefault(MaterialTheme.colorScheme.surface)
-                Box(Modifier.size(54.dp,44.dp).clip(RoundedCornerShape(14.dp)).background(paper)
-                    .border(if (choice == i) 2.dp else 1.dp,if(choice == i) jade else jade.copy(.2f),RoundedCornerShape(14.dp))
-                    .clickable {
-                        if (choice != i) {
-                            choice = i
-                            ReadBookConfig.styleSelect = i
-                            postEvent(EventBus.UP_CONFIG,arrayListOf(1,2,8,5))
-                            postEvent(EventBus.UPDATE_READ_ACTION_BAR,true)
-                            ReadBookConfig.save()
+        ReaderTabs(listOf("字体排版", "背景配色", "翻页方式"), tab, Modifier.fillMaxWidth()) { tab = it }
+        Spacer(Modifier.height(8.dp))
+        when (tab) {
+            0 -> key(revision) {
+                Row(Modifier.fillMaxWidth().clickable { open(10) }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Aa  ", color = jade, fontSize = 19.sp)
+                    Text("正文字体", Modifier.weight(1f))
+                    Text(ReadBookConfig.textFont.substringAfterLast('/').ifBlank { "系统默认" },
+                        Modifier.widthIn(max = 142.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = jade)
+                    Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(20.dp))
+                }
+                HorizontalDivider(color = jade.copy(.12f))
+                StyleControl("字号", ReadBookConfig.textSize, 5..60) { ReadBookConfig.textSize = it }
+                StyleControl("字距", (ReadBookConfig.letterSpacing * 100).roundToInt(), -50..50,
+                    { (it / 100f).toString() }) { ReadBookConfig.letterSpacing = it / 100f }
+                StyleControl("行距", ReadBookConfig.lineSpacingExtra, 0..48) { ReadBookConfig.lineSpacingExtra = it }
+                StyleControl("段距", ReadBookConfig.paragraphSpacing, 0..50) { ReadBookConfig.paragraphSpacing = it }
+                HorizontalDivider(color = jade.copy(.12f))
+                var weight by remember { mutableIntStateOf(ReadBookConfig.textBold) }
+                Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("字重", Modifier.weight(1f))
+                    val values = listOf(2, 0, 1)
+                    ReaderTabs(listOf("细体", "常规", "粗体"), values.indexOf(weight), Modifier.fillMaxWidth(.65f)) {
+                        weight = values[it]
+                        ReadBookConfig.textBold = weight
+                        refreshStyle()
+                    }
+                }
+                StyleControl("缩进", ReadBookConfig.paragraphIndent.length, 0..4) {
+                    ReadBookConfig.paragraphIndent = "　".repeat(it)
+                }
+                TextButton({
+                    val defaults = ReadBookConfig.Config()
+                    with(ReadBookConfig) {
+                        textFont = defaults.textFont
+                        textBold = defaults.textBold
+                        textSize = defaults.textSize
+                        letterSpacing = defaults.letterSpacing
+                        lineSpacingExtra = defaults.lineSpacingExtra
+                        paragraphSpacing = defaults.paragraphSpacing
+                        paragraphIndent = defaults.paragraphIndent
+                    }
+                    revision++
+                    refreshStyle()
+                }, Modifier.align(Alignment.CenterHorizontally)) { Text("恢复默认") }
+            }
+            1 -> {
+                var choice by remember { mutableIntStateOf(ReadBookConfig.styleSelect) }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+                    itemsIndexed(ReadBookConfig.configList) { i, config ->
+                        val paper = runCatching { Color(android.graphics.Color.parseColor(config.curBgStr())) }
+                            .getOrDefault(MaterialTheme.colorScheme.surface)
+                        val shape = RoundedCornerShape(14.dp)
+                        Box(Modifier.size(62.dp, 78.dp).clip(shape).background(paper)
+                            .border(if (choice == i) 2.dp else 1.dp, if (choice == i) jade else jade.copy(.2f), shape)
+                            .clickable {
+                                choice = i
+                                ReadBookConfig.styleSelect = i
+                                postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 8, 5))
+                                postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+                                ReadBookConfig.save()
+                            }, contentAlignment = Alignment.Center) {
+                            Text(if (config.curBgType() == 0) "文" else "图 ${i+1}", color = Color(config.curTextColor()))
                         }
-                    },contentAlignment = Alignment.Center) {
-                    Text(if(config.curBgType() == 0) "文" else "图 ${i+1}",color = Color(config.curTextColor()),fontSize = 17.sp)
+                    }
+                }
+                TextButton({ open(2) }) { Text("自定义配色与边距") }
+            }
+            2 -> {
+                var anim by remember { mutableIntStateOf(ReadBook.book?.getPageAnim() ?: ReadBookConfig.pageAnim) }
+                listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { i, label ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        anim = i
+                        ReadBook.book?.setPageAnim(-1)
+                        ReadBookConfig.pageAnim = i
+                        postEvent(EventBus.UP_CONFIG, arrayListOf(12, 5))
+                        ReadBookConfig.save()
+                    }.padding(14.dp)) {
+                        Text(label, Modifier.weight(1f))
+                        if (anim == i) Icon(painterResource(R.drawable.ic_check), "已选择", Modifier.size(20.dp), tint = jade)
+                    }
                 }
             }
-        }
-        key(choice) {
-            StyleControl("字号",ReadBookConfig.textSize,10..54) { ReadBookConfig.textSize = it }
-            StyleControl("行距",ReadBookConfig.lineSpacingExtra,0..48) { ReadBookConfig.lineSpacingExtra = it }
-            StyleControl("段距",ReadBookConfig.paragraphSpacing,0..50) { ReadBookConfig.paragraphSpacing = it }
         }
     }
 }
 
 @Composable
-private fun StyleControl(title: String, initial: Int, range: IntRange, applySetting: (Int) -> Unit) {
-    var current by remember { mutableIntStateOf(initial) }
+private fun StyleControl(title: String, initial: Int, range: IntRange,
+                         label: (Int) -> String = { it.toString() }, applySetting: (Int) -> Unit) {
+    var current by remember { mutableIntStateOf(initial.coerceIn(range)) }
+    val jade = MaterialTheme.colorScheme.primary
     fun save(value: Int) {
         current = value.coerceIn(range)
         applySetting(current)
-        postEvent(EventBus.UP_CONFIG,arrayListOf(8,5))
-        ReadBookConfig.save()
+        refreshStyle()
     }
-    Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-        Text(title,fontSize = 15.sp)
-        IconButton({ save(current-1) },enabled = current > range.first) { Text("−",fontSize = 20.sp) }
-        InkSlider((current-range.first).toFloat(),range.last-range.first,Modifier.weight(1f),
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 15.sp)
+        IconButton({ save(current-1) }, enabled = current > range.first) { AdjustGlyph("−") }
+        InkSlider((current-range.first).toFloat(), range.last-range.first, Modifier.weight(1f),
             change = { current = range.first + it.roundToInt() }) { save(current) }
-        IconButton({ save(current+1) },enabled = current < range.last) { Text("＋",fontSize = 20.sp) }
-        Text(current.toString(),color = MaterialTheme.colorScheme.primary,fontSize = 14.sp,modifier = Modifier.width(24.dp))
+        IconButton({ save(current+1) }, enabled = current < range.last) { AdjustGlyph("＋") }
+        Text(label(current), color = jade, fontSize = 14.sp, modifier = Modifier.width(42.dp))
+    }
+}
+
+@Composable
+private fun AdjustGlyph(symbol: String) {
+    val jade = MaterialTheme.colorScheme.primary
+    Box(Modifier.size(29.dp).background(jade.copy(.10f), CircleShape), contentAlignment = Alignment.Center) {
+        Text(symbol, fontSize = 18.sp, color = jade)
     }
 }

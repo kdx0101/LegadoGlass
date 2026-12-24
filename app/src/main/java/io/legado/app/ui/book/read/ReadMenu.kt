@@ -186,13 +186,17 @@ class ReadMenu @JvmOverloads constructor(
                         if (AppConfig.progressBarBehavior == "chapter" || binding.seekReadPage.max == 0) callBack.skipToChapter(pos)
                         else ReadBook.skipToPage(pos)
                     },
-                    jump = { index -> runMenuOut { callBack.skipToChapter(index) } },
+                    jump = { index, pos -> runMenuOut {
+                        if (pos != null) ReadBook.openChapter(index, pos)
+                        else if (index != ReadBook.durChapterIndex) callBack.skipToChapter(index)
+                    } },
                     brightness = { level ->
                         AppConfig.readBrightness = level
                         binding.seekBrightness.progress = level
                         setScreenBrightness(level.toFloat())
                         refreshDock()
                     },
+                    preview = { binding.readerHeader.alpha = if (it) 0f else 1f },
                     actions = { n ->
                         when(n) {
                             0 -> binding.llCatalog.performClick()
@@ -204,6 +208,9 @@ class ReadMenu @JvmOverloads constructor(
                             5 -> binding.fabAutoPage.performClick()
                             6 -> binding.fabNightTheme.performClick()
                             7 -> binding.fabReplaceRule.performClick()
+                            8 -> binding.tvSourceAction.performClick()
+                            9 -> binding.tvChapterName.performClick()
+                            10 -> runMenuOut { (activity as? ReadBookActivity)?.chooseReaderFont() }
                             2 -> binding.llFont.performClick()
                             else -> binding.llSetting.performClick()
                         }
@@ -270,11 +277,7 @@ class ReadMenu @JvmOverloads constructor(
         seekBrightness.post {
             seekBrightness.progress = AppConfig.readBrightness
         }
-        if (AppConfig.showReadTitleBarAddition) {
-            titleBarAddition.visible()
-        } else {
-            titleBarAddition.gone()
-        }
+        titleBarAddition.gone()
         val dark = !ColorUtils.isColorLight(bgColor)
         val ink = if (dark) 0xffe5f4f1.toInt() else 0xff142b2c.toInt()
         val jade = if (dark) 0xff89dfcf.toInt() else 0xff00695f.toInt()
@@ -284,6 +287,8 @@ class ReadMenu @JvmOverloads constructor(
         titleBar.toolbar.setTitleTextAppearance(context,androidx.appcompat.R.style.TextAppearance_AppCompat_Medium)
         titleBar.setTextColor(ink)
         titleBar.setColorFilter(ink)
+        titleBar.toolbar.setSubtitleTextColor(jade)
+        titleBar.toolbar.minimumHeight = 72f.dpToPx().toInt()
         tvChapterName.setTextColor(jade)
         tvSourceAction.setTextColor(jade)
         tvSourceAction.background = GradientDrawable().apply {
@@ -580,6 +585,8 @@ class ReadMenu @JvmOverloads constructor(
 
     fun upBookView() {
         binding.titleBar.title = ReadBook.book?.name
+        binding.titleBar.toolbar.subtitle = ReadBook.curTextChapter?.title
+            ?.takeIf { AppConfig.showReadTitleBarAddition }
         ReadBook.curTextChapter?.let {
             binding.tvChapterName.text = it.title
             binding.tvChapterName.visible()
