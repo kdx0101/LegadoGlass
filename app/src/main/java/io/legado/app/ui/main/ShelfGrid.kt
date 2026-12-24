@@ -12,6 +12,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
@@ -99,6 +101,20 @@ private fun RecentCard(entry: ShelfEntry, open: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier) {
+    val dark = isSystemInDarkTheme()
+    val fill = if (dark) Color(0xff194a4b) else Color(0xffd2f4ef)
+    val ink = if (dark) Color(0xffbaf9ee) else Color(0xff155957)
+    Text("更新 +$count", modifier
+        .clearAndSetSemantics { contentDescription = "新增 $count 章" }
+        .background(fill.copy(.97f),CircleShape)
+        .border(.7.dp,ink.copy(.16f),CircleShape)
+        .padding(horizontal = 7.dp,vertical = 3.dp),
+        fontSize = 11.sp,lineHeight = 15.sp,fontWeight = FontWeight.SemiBold,
+        color = ink,maxLines = 1,style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
 }
 
 @Composable

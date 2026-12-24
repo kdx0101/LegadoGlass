@@ -255,6 +255,9 @@ internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean)
                     layer.record { this@drawWithContent.drawContent() }
                     drawLayer(layer)
                 }, ratio = .76f)
+        if (entry.hasUpdates) {
+            ChapterUpdateBadge(entry.updateCount, Modifier.align(Alignment.BottomStart).padding(6.dp))
+        }
         val unread = entry.unread
         if (unread > 0) {
             GlassPane(Modifier.align(Alignment.TopEnd).padding(6.dp)
@@ -309,7 +312,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     fun importFile() = host.startActivity<ImportBookActivity>()
     LazyVerticalGrid(GridCells.Fixed(count), state = grid,
         modifier = Modifier.fillMaxSize().background(if (standard && !dark) GridPaper else Paper)
-            .then(if (listMode) Modifier.shelfFade(top,bottom, if (dark) Paper else GridPaper) else Modifier),
+            .then(if (standard) Modifier.shelfFade(top,bottom, if (dark) Paper else GridPaper) else Modifier),
         contentPadding = PaddingValues(bottom = bottom + if (carousel) 94.dp else 104.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
             Box(Modifier.fillMaxWidth()) {

@@ -26,8 +26,9 @@ internal fun Modifier.shelfFade(top: Dp, bottom: Dp, paper: Color) = drawWithCac
         startY = (size.height - (bottom + 102.dp).toPx()).coerceAtLeast(0f),
         endY = size.height
     )
-    val status = Brush.verticalGradient(0f to paper, .72f to paper.copy(.95f), 1f to paper.copy(0f),
-        endY = (top + 9.dp).toPx())
+    // Keep scrolling text fully hidden behind the system icons, then fade below the inset.
+    val status = Brush.verticalGradient(listOf(paper, paper.copy(0f)),
+        startY = top.toPx(), endY = (top + 16.dp).toPx())
     onDrawWithContent {
         drawContent()
         if (top > 0.dp) drawRect(status)
@@ -109,7 +110,10 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                         java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.CHINA)
                             .format(java.util.Date(book.latestChapterTime))
                     }
-                    Text("$stamp 检测到新增 ${book.lastCheckCount} 章",color = Jade,fontSize = 12.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        ChapterUpdateBadge(entry.updateCount)
+                        Text("$stamp 检测到",color = secondary,fontSize = 12.sp)
+                    }
                 }
             }
         }

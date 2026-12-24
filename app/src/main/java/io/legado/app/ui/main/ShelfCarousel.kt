@@ -62,8 +62,10 @@ internal class ShelfEntry(val book: Book, recorded: Boolean) {
         progress < .01f -> "<1%"
         else -> "${(progress * 100).toInt()}%"
     }
-    val hasUpdates = !book.isLocal && unread > 0 && book.lastCheckCount in 1 until total &&
-        book.latestChapterTime > book.durChapterTime
+    val updateCount = book.lastCheckCount.takeIf {
+        !book.isLocal && unread > 0 && it in 1 until total && book.latestChapterTime > book.durChapterTime
+    } ?: 0
+    val hasUpdates = updateCount > 0
     val latest = book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) }
 }
 
@@ -250,7 +252,8 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, details: () -> Unit, rea
             Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(accent.copy(.075f)).clickable(onClick = chapters).heightIn(min = 45.dp)
                 .padding(horizontal = 11.dp),verticalAlignment = Alignment.CenterVertically) {
-                Text("最新",Modifier.background(accent.copy(.1f),RoundedCornerShape(6.dp))
+                if (entry.hasUpdates) ChapterUpdateBadge(entry.updateCount)
+                else Text("最新",Modifier.background(accent.copy(.1f),RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp,vertical = 3.dp),color = accent,fontSize = 12.sp)
                 Text(entry.latest ?: if (entry.total > 0) "共 ${entry.total} 章" else "查看目录",
                     Modifier.weight(1f).padding(horizontal = 8.dp),color = Ink,
