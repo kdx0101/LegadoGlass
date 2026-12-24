@@ -1,0 +1,232 @@
+package io.legado.app.ui.main
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.*
+import android.widget.*
+import androidx.core.view.children
+import androidx.recyclerview.widget.RecyclerView
+import io.legado.app.help.config.AppConfig
+
+internal object InkPalette {
+    const val jade = 0xff286e66.toInt()
+    const val mint = 0xff99d9cd.toInt()
+    const val paper = 0xfff6faf9.toInt()
+    const val deep = 0xff162829.toInt()
+    val text get() = if (AppConfig.isNightTheme) 0xffe7f5f1.toInt() else deep
+    val accent get() = if (AppConfig.isNightTheme) mint else jade
+}
+
+internal fun Context.dp(px: Int) = (px * resources.displayMetrics.density + .5f).toInt()
+
+internal fun View.frost(radius: Int, dark: Boolean = false) {
+    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+        if (dark) intArrayOf(0xf52e393a.toInt(), 0xf51a2326.toInt())
+        else intArrayOf(0xfaffffff.toInt(), 0xcce3f0f1.toInt(), 0xf4ffffff.toInt())
+    ).apply {
+        cornerRadius = context.dp(radius).toFloat()
+        setStroke(context.dp(1), if (dark) 0x44788888 else Color.WHITE)
+    }
+    elevation = context.dp(5).toFloat()
+    clipToOutline = true
+}
+
+
+internal fun View.inkSurface(radius: Int = 24, night: Boolean = AppConfig.isNightTheme) {
+    frost(radius, night)
+    (background as GradientDrawable).colors = if (night)
+        intArrayOf(0xff233a3b.toInt(), InkPalette.deep, 0xff1c3033.toInt())
+    else intArrayOf(Color.WHITE, 0xffe9f4f2.toInt(), InkPalette.paper)
+}
+
+internal fun Window.inkBottom() {
+    val gap = context.dp(12)
+    setBackgroundDrawableResource(android.R.color.transparent)
+    addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+    setDimAmount(.24f)
+    setGravity(Gravity.BOTTOM)
+    decorView.setPadding(gap, 0, gap, gap)
+}
+
+internal fun Context.inkHeader(label: String, close: () -> Unit) = LinearLayout(this).apply {
+    gravity = Gravity.CENTER_VERTICAL
+    setPadding(dp(18), dp(6), dp(10), 0)
+    addView(TextView(context).apply {
+        text = label
+        textSize = 19f
+        setTextColor(InkPalette.text)
+        typeface = Typeface.DEFAULT_BOLD
+    }, LinearLayout.LayoutParams(0, -2, 1f))
+    addView(TextView(context).apply {
+        gravity = Gravity.CENTER
+        text = "完成"
+        textSize = 15f
+        setTextColor(InkPalette.accent)
+        setOnClickListener { close() }
+    }, dp(56), dp(48))
+}
+
+internal fun View.inkCard(horizontal: Int = 14, vertical: Int = 4) {
+    if (AppConfig.isEInkMode) return
+    frost(18, AppConfig.isNightTheme)
+    elevation = context.dp(2).toFloat()
+    (layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+        it.setMargins(context.dp(horizontal),context.dp(vertical),context.dp(horizontal),context.dp(vertical))
+        layoutParams = it
+    }
+}
+
+internal fun RecyclerView.inkRows() {
+    if (AppConfig.isEInkMode) return
+    clipToPadding = false
+    setPadding(0,context.dp(5),0,context.dp(14))
+    children.forEach { it.inkCard() }
+    addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+        override fun onChildViewAttachedToWindow(view: View) { view.inkCard() }
+        override fun onChildViewDetachedFromWindow(view: View) = Unit
+    })
+}
+
+internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>, select: (MenuItem) -> Unit) {
+    val sheet = Dialog(this)
+    sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
+    val body = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        inkSurface(28)
+        addView(inkHeader(title, sheet::dismiss))
+    }
+    val list = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(14), 0, dp(14), dp(16))
+    }
+    for ((name, items) in groups) {
+        if (items.isEmpty()) continue
+        if (name.isNotBlank()) list.addView(TextView(this).apply {
+            text = name
+            textSize = 13f
+            setTextColor(InkPalette.accent)
+            setPadding(dp(8), dp(10), 0, dp(6))
+        })
+        val block = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            frost(18, AppConfig.isNightTheme)
+            elevation = dp(1).toFloat()
+        }
+        list.addView(block)
+        items.forEach { item ->
+            val row = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(5), dp(14), dp(5))
+                minimumHeight = dp(48)
+                addView(TextView(context).apply {
+                    text = item.title
+                    textSize = 16f
+                    setTextColor(InkPalette.text)
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                if (item.isCheckable) addView(androidx.appcompat.widget.SwitchCompat(context).apply {
+                    inkSwitch()
+                    isChecked = item.isChecked
+                    isClickable = false
+                    isFocusable = false
+                }) else addView(TextView(context).apply {
+                    text = "›"
+                    textSize = 21f
+                    setTextColor(InkPalette.accent)
+                })
+                setOnClickListener { sheet.dismiss(); select(item) }
+                isEnabled = item.isEnabled
+                alpha = if (item.isEnabled) 1f else .45f
+            }
+            block.addView(row)
+        }
+    }
+    val scroll = ScrollView(this).apply { addView(list) }
+    body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    sheet.setContentView(body)
+    sheet.show()
+    if (!AppConfig.isEInkMode) {
+        body.translationY = dp(22).toFloat()
+        body.alpha = 0f
+        body.animate().translationY(0f).alpha(1f).setDuration(190).start()
+    }
+    sheet.window?.apply {
+        inkBottom()
+        setLayout(minOf(resources.displayMetrics.widthPixels, dp(540)),
+            minOf((resources.displayMetrics.heightPixels * .77f).toInt(),
+                dp(86 + groups.values.sumOf { it.size } * 50 + groups.size * 36)))
+    }
+}
+
+internal fun com.google.android.material.tabs.TabLayout.inkSegments() {
+    if (AppConfig.isEInkMode) return
+    setSelectedTabIndicatorColor(Color.TRANSPARENT)
+    setTabTextColors(InkPalette.text, Color.WHITE)
+    tabRippleColor = null
+    fun paint() {
+        for (i in 0 until tabCount) {
+            val tab = getTabAt(i)?.view ?: continue
+            tab.background = GradientDrawable().apply {
+                cornerRadius = context.dp(22).toFloat()
+                setColor(if (i == selectedTabPosition) InkPalette.jade else Color.TRANSPARENT)
+            }.let { android.graphics.drawable.InsetDrawable(it, 0, context.dp(4), 0, context.dp(4)) }
+        }
+    }
+    addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
+        override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab) = paint()
+        override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab) = Unit
+        override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab) = Unit
+    })
+    post { paint() }
+}
+
+internal fun ViewGroup.inkChoices() {
+    if (AppConfig.isEInkMode) return
+    children.forEach { child ->
+        if (child is ViewGroup) child.inkChoices()
+        if (child is io.legado.app.ui.widget.text.StrokeTextView || child is RadioButton) {
+            val checked = intArrayOf(android.R.attr.state_checked)
+            val selected = intArrayOf(android.R.attr.state_selected)
+            val normal = intArrayOf()
+            fun pill(tint: Int) = GradientDrawable().apply {
+                cornerRadius = context.dp(20).toFloat()
+                setColor(tint)
+            }
+            child.background = android.graphics.drawable.StateListDrawable().apply {
+                addState(checked,pill(InkPalette.jade))
+                addState(selected,pill(InkPalette.jade))
+                addState(intArrayOf(android.R.attr.state_pressed),pill(0x44469082))
+                addState(normal,pill(0x2264978b))
+            }
+            child.setTextColor(android.content.res.ColorStateList(
+                arrayOf(checked,selected,normal), intArrayOf(Color.WHITE, Color.WHITE, InkPalette.text)))
+            child.minimumHeight = context.dp(36)
+        }
+    }
+}
+
+internal fun androidx.appcompat.widget.SwitchCompat.inkSwitch() {
+    if (AppConfig.isEInkMode) return
+    showText = false
+    switchMinWidth = context.dp(48)
+    thumbTintList = null
+    trackTintList = null
+    splitTrack = false
+    thumbDrawable = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(Color.WHITE)
+        setSize(context.dp(24), context.dp(24))
+    },context.dp(3))
+    fun track(tint: Int) = GradientDrawable().apply {
+        cornerRadius = context.dp(16).toFloat()
+        setSize(context.dp(48), context.dp(30))
+        setColor(tint)
+    }
+    trackDrawable = android.graphics.drawable.StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_checked), track(InkPalette.jade))
+        addState(intArrayOf(), track(if (AppConfig.isNightTheme) 0xff576765.toInt() else 0xffbfcecc.toInt()))
+    }
+}

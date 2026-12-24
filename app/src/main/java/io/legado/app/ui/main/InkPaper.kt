@@ -1,0 +1,75 @@
+package io.legado.app.ui.main
+
+import android.app.Activity
+import android.graphics.*
+import android.graphics.drawable.Drawable
+import android.view.View
+import android.view.ViewGroup
+import androidx.appcompat.widget.Toolbar
+import androidx.core.view.WindowCompat
+import androidx.core.view.children
+import io.legado.app.R
+import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.widget.TitleBar
+
+/** Paint behind existing Android views, retaining native menus and window insets. */
+private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
+    private val lake = view.context.getDrawable(R.drawable.glass_lake)?.mutate()
+    private val height = (view.resources.displayMetrics.density * 232).toInt()
+    private val paper = if (dark) 0xff101c1e.toInt() else 0xfffcfcfa.toInt()
+    private val fade = Paint().apply {
+        shader = LinearGradient(0f,0f,0f,height.toFloat(),
+            intArrayOf(paper and 0x00ffffff, paper and 0x00ffffff, paper),
+            floatArrayOf(0f,.16f,1f),Shader.TileMode.CLAMP)
+    }
+    override fun onBoundsChange(bounds: Rect) {
+        lake?.setBounds(0,0,bounds.width(),height)
+        lake?.alpha = if (dark) 46 else 160
+    }
+    override fun draw(canvas: Canvas) {
+        canvas.drawColor(paper)
+        lake?.draw(canvas)
+        canvas.drawRect(0f,0f,bounds.width().toFloat(),height.toFloat(),fade)
+    }
+    override fun setAlpha(alpha: Int) { lake?.alpha = alpha }
+    override fun setColorFilter(filter: ColorFilter?) { lake?.colorFilter = filter }
+    @Deprecated("Deprecated in Android")
+    override fun getOpacity() = PixelFormat.OPAQUE
+}
+
+private fun Toolbar.inkBar(dark: Boolean) {
+    val ink = if (dark) 0xffe2f3f1.toInt() else 0xff142629.toInt()
+    frost(24,dark)
+    (layoutParams as? ViewGroup.MarginLayoutParams)?.let {
+        val gap = (resources.displayMetrics.density * 12).toInt()
+        it.setMargins(gap,gap/2,gap,gap)
+        layoutParams = it
+    }
+    setTitleTextColor(ink)
+    setSubtitleTextColor(ink)
+    post {
+        navigationIcon?.mutate()?.setTint(ink)
+        overflowIcon?.mutate()?.setTint(ink)
+        menu.children.forEach { it.icon?.mutate()?.setTint(ink) }
+    }
+}
+
+internal fun inkPage(activity: Activity, root: View) {
+    if (AppConfig.isEInkMode) return
+    val dark = AppConfig.isNightTheme
+    root.background = InkPaper(root,dark)
+    val bar = root.findViewById<TitleBar>(R.id.title_bar)
+        ?: root.findViewById<TitleBar>(R.id.titleBar) ?: return
+    bar.setBackgroundColor(Color.TRANSPARENT)
+    bar.elevation = 0f
+    bar.toolbar.inkBar(dark)
+    WindowCompat.getInsetsController(activity.window,activity.window.decorView).isAppearanceLightStatusBars = !dark
+}
+
+internal fun inkDialog(view: View, toolbar: Toolbar, footer: View? = null) {
+    if (AppConfig.isEInkMode) return
+    val dark = AppConfig.isNightTheme
+    view.background = InkPaper(view,dark)
+    toolbar.inkBar(dark)
+    footer?.frost(18,dark)
+}

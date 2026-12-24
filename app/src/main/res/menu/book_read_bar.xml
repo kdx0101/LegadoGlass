@@ -1,0 +1,43 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:context=".ui.main.MainActivity"
+    tools:ignore="AlwaysShowAction">
+
+    <group android:id="@+id/menu_group_on_line">
+        <item
+            android:id="@+id/menu_change_source"
+            android:icon="@drawable/ic_exchange"
+            android:title="@string/change_origin"
+            app:showAsAction="always" />
+
+        <item
+            android:id="@+id/menu_refresh"
+            android:icon="@drawable/ic_refresh_black_24dp"
+            android:title="@string/refresh"
+            app:showAsAction="always" />
+
+    </group>
+
+    <group android:id="@+id/menu_group_text">
+        <item
+            android:id="@+id/menu_toc_regex"
+            android:icon="@drawable/ic_exchange"
+            android:title="@string/txt_toc_rule"
+            android:visible="false"
+            app:showAsAction="always" />
+    </group>
+
+    <group android:id="@+id/menu_group_local">
+
+        <item
+            android:id="@+id/menu_set_charset"
+            android:icon="@drawable/ic_translate"
+            android:title="@string/set_charset"
+            app:showAsAction="always" />
+
+    </group>
+
+    <item android:id="@+id/menu_ink_tools" android:title="阅读选项"
+        android:icon="@drawable/ic_more" app:showAsAction="always" />
+</menu>
