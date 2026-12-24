@@ -7,6 +7,17 @@ import io.legado.app.constant.PreferKey
 import androidx.compose.foundation.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.*
@@ -30,7 +41,6 @@ import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.ui.book.bookmark.AllBookmarkActivity
-import io.legado.app.ui.book.cache.CacheActivity
 import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
@@ -181,40 +191,131 @@ internal fun SettingRow(label: String, icon: Int? = null, action: () -> Unit) {
 
 @Composable
 internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
-    fun config(tag: String) = host.startActivity<ConfigActivity> { putExtra("configTag",tag) }
-    PageFrame("设置") {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 132.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            GlassPane(Modifier.fillMaxWidth(),24.dp,dark = isSystemInDarkTheme()) {
-                Column {
-                    SettingRow("导入本地书籍", R.drawable.ic_folder_outline) { host.startActivity<ImportBookActivity>() }
-                    SettingRow("我的书签", R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
+    val enabled by remember { appDb.bookSourceDao.flowEnabledCount() }
+        .collectAsStateWithLifecycle(initialValue = null)
+    var hasDirectory by remember { mutableStateOf(!AppConfig.backupPath.isNullOrBlank()) }
+    LifecycleResumeEffect(Unit) {
+        hasDirectory = !AppConfig.backupPath.isNullOrBlank()
+        onPauseOrDispose {}
+    }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val paper = if (isSystemInDarkTheme()) Paper else GridPaper
+    Box(Modifier.fillMaxSize().background(paper).shelfFade(top,bottom,paper)) {
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            LakeArt(Modifier.fillMaxWidth().height(top + 166.dp),grid = true)
+            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
+                .padding(start = 16.dp,end = 16.dp,top = top + 19.dp,bottom = bottom + 112.dp)) {
+                Box(Modifier.padding(start = 6.dp).heightIn(min = 108.dp)) { LakeTitle("设置") }
+                SettingsGroup("我的阅读") {
+                    SettingsLink("我的书签",R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
+                    SettingsLine()
+                    SettingsLink("离线缓存",R.drawable.ic_download_line) { open("cache") }
+                }
+                SettingsGroup("书籍来源") {
+                    SettingsLink("书源管理",R.drawable.ic_bottom_books_e,
+                        enabled?.let { "已启用 $it 个" }) { open("sources") }
+                    SettingsLine()
+                    SettingsLink("导入本地书籍",R.drawable.ic_folder_outline) { host.startActivity<ImportBookActivity>() }
+                }
+                SettingsGroup("界面外观") {
+                    if (!AppConfig.isEInkMode) {
+                        ThemeSelector(host)
+                        SettingsLine()
+                    }
+                    SettingsLink("封面设置",R.drawable.ic_image) {
+                        host.startActivity<ConfigActivity> { putExtra("configTag",ConfigTag.COVER_CONFIG) }
+                    }
+                }
+                SettingsGroup("数据备份") {
+                    SettingsLink("备份与恢复",R.drawable.ic_outline_cloud_24,
+                        if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
                 }
             }
-            GlassPane(Modifier.fillMaxWidth(),24.dp,dark = isSystemInDarkTheme()) {
-                Column {
-                    SettingRow("书源管理", R.drawable.ic_bottom_books_e) { open("sources") }
-                    SettingRow("离线缓存", R.drawable.ic_download_line) { open("cache") }
-                    SettingRow("备份与恢复", R.drawable.ic_backup) { open("backup") }
-                    SettingRow("封面设置", R.drawable.ic_image) { config(ConfigTag.COVER_CONFIG) }
-                }
-            }
-            if (!AppConfig.isEInkMode) GlassPane(Modifier.fillMaxWidth(),24.dp,dark = isSystemInDarkTheme()) {
-                Row(Modifier.fillMaxWidth().padding(8.dp),verticalAlignment = Alignment.CenterVertically) {
-                    listOf("跟随系统","浅色","深色").forEachIndexed { index, name ->
-                        val selected = AppConfig.themeMode == index.toString()
-                        Text(name,Modifier.weight(1f).clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(if (selected) Jade.copy(.17f) else androidx.compose.ui.graphics.Color.Transparent)
-                            .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton) {
-                                if (!selected) {
-                                    host.putPrefString(PreferKey.themeMode,index.toString())
-                                    ThemeConfig.applyDayNight(host)
-                                }
-                            }.padding(vertical = 12.dp),color = if (selected) Jade else Ink,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(title,Modifier.padding(start = 7.dp, bottom = 9.dp).semantics { heading() },
+        color = Jade, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
+        fontSize = 18.5.sp, lineHeight = 24.sp)
+    GlassPane(Modifier.fillMaxWidth(),23.dp,dark = isSystemInDarkTheme()) {
+        Column(Modifier.fillMaxWidth(),content = content)
+    }
+    Spacer(Modifier.height(18.dp))
+}
+
+@Composable
+private fun SettingsLine() {
+    HorizontalDivider(Modifier.padding(start = 68.dp,end = 16.dp),thickness = .7.dp,color = Ink.copy(.10f))
+}
+
+@Composable
+private fun SettingsIcon(icon: Int? = null) {
+    val color = Jade
+    Box(Modifier.size(36.dp).background(color.copy(.085f),RoundedCornerShape(11.dp)),
+        contentAlignment = Alignment.Center) {
+        if (icon != null) Icon(painterResource(icon),null,Modifier.size(22.dp),tint = color)
+        else Canvas(Modifier.size(17.dp)) {
+            drawCircle(color,style = Stroke(1.6.dp.toPx()))
+            drawArc(color,-90f,180f,useCenter = true)
+        }
+    }
+}
+
+@Composable
+private fun SettingsLink(label: String, icon: Int, detail: String? = null, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = action)
+        .heightIn(min = 56.dp).padding(horizontal = 16.dp,vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        SettingsIcon(icon)
+        Text(label,Modifier.padding(start = 14.dp).weight(1f),color = Ink,
+            fontSize = 16.5.sp,fontWeight = FontWeight.Medium)
+        if (detail != null) Text(detail,Modifier.padding(horizontal = 7.dp),color = Ink.copy(.65f),fontSize = 14.sp)
+        Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(18.dp),tint = Ink.copy(.55f))
+    }
+}
+
+@Composable
+private fun ThemeSelector(host: MainActivity) {
+    var mode by remember { mutableStateOf(AppConfig.themeMode) }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val stack = maxWidth < 60.dp + 248.dp * scale
+        val choices: @Composable (Modifier) -> Unit = { modifier ->
+            Row(modifier.selectableGroup().clip(CircleShape).background(Ink.copy(.035f))
+                .border(1.dp,Ink.copy(.065f),CircleShape).padding(2.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                listOf("跟随系统","浅色","深色").forEachIndexed { index, name ->
+                    val selected = mode == index.toString()
+                    Box(Modifier.weight(if (index == 0) 1.55f else 1f).clip(CircleShape)
+                        .background(if (selected) Jade.copy(.16f) else Color.Transparent)
+                        .selectable(selected, role = Role.RadioButton) {
+                            if (!selected) {
+                                mode = index.toString()
+                                host.putPrefString(PreferKey.themeMode,mode)
+                                ThemeConfig.applyDayNight(host)
+                            }
+                        }.heightIn(min = 35.dp),contentAlignment = Alignment.Center) {
+                        Text(name,color = if (selected) Jade else Ink.copy(.72f),
+                            textAlign = TextAlign.Center,fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                     }
                 }
             }
+        }
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),verticalAlignment = Alignment.CenterVertically) {
+                SettingsIcon()
+                Text("主题",Modifier.padding(start = 14.dp),color = Ink,fontSize = 16.sp,fontWeight = FontWeight.Medium)
+                if (!stack) {
+                    Spacer(Modifier.weight(1f))
+                    choices(Modifier.width(208.dp * scale))
+                }
+            }
+            if (stack) choices(Modifier.fillMaxWidth().padding(bottom = 12.dp))
         }
     }
 }

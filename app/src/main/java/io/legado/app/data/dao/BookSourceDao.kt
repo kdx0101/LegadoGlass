@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.map
 @Dao
 interface BookSourceDao {
 
+    @Query("select count(*) from book_sources where enabled = 1")
+    fun flowEnabledCount(): Flow<Int>
+
     @Query("select * from book_sources_part order by customOrder asc")
     fun flowAll(): Flow<List<BookSourcePart>>
 
