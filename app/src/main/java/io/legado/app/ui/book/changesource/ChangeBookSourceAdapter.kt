@@ -81,6 +81,10 @@ class ChangeBookSourceAdapter(
                     }
                 }
             }
+            val accent = io.legado.app.ui.main.InkPalette.accent
+            tvOrigin.setTextColor(if (callBack.oldBookUrl == item.bookUrl) accent else io.legado.app.ui.main.InkPalette.text)
+            ivChecked.imageTintList = android.content.res.ColorStateList.valueOf(accent)
+            if (tvLast.text.isNullOrBlank() || tvLast.text.toString().trim() == ".") tvLast.gone() else tvLast.visible()
             val score = callBack.getBookScore(item)
             if (score > 0) {
                 binding.ivBad.gone()

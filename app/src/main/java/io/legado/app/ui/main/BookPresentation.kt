@@ -64,7 +64,8 @@ internal fun FactTag(text: String, status: Boolean = false, large: Boolean = fal
 }
 
 @Composable
-internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: Boolean, open: () -> Unit) {
+internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: Boolean,
+    saved: Boolean = false, sourceCount: Int? = null, open: () -> Unit) {
     val facts = remember(book.kind,book.intro) { BookFacts(book.kind,book.intro) }
     val top = if (first) 23.dp else 0.dp
     val bottom = if (last) 23.dp else 0.dp
@@ -100,8 +101,14 @@ internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: B
                     facts.category?.let { FactTag(it) }
                     facts.status?.let { FactTag(it,status = true) }
                 }
-                if (facts.rating == null) {
-                    (book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) } ?: book.wordCount?.takeIf { it.isNotBlank() })?.let {
+                if (sourceCount != null) {
+                    val summary = listOfNotNull(if (saved) "已在书架" else null,
+                        book.wordCount?.takeIf { it.isNotBlank() },
+                        if (sourceCount > 1) "${sourceCount} 个书源" else book.originName).joinToString(" · ")
+                    Text(summary, color = Jade, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (facts.rating == null || sourceCount != null) {
+                    (book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) } ?: book.wordCount?.takeIf { sourceCount == null && it.isNotBlank() })?.let {
                         Text(it,color = Ink.copy(.66f),fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                     }
                 }

@@ -6,14 +6,6 @@
     android:layout_height="match_parent"
     tools:context=".ui.book.search.SearchActivity">
 
-    <ImageView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:scaleType="fitXY"
-        android:importantForAccessibility="no"
-        android:src="@drawable/glass_lake"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toBottomOf="@+id/glass_heading" />
     <TextView
         android:id="@+id/glass_heading"
         android:layout_width="match_parent"
@@ -21,7 +13,7 @@
 
         android:fontFamily="serif"
         android:textStyle="bold"
-        android:textSize="32sp"
+        android:textSize="28sp"
         android:textColor="#18292B"
         android:text="搜索"
         app:layout_constraintTop_toTopOf="parent" />

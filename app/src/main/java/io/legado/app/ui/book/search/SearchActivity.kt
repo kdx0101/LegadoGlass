@@ -1,11 +1,11 @@
 package io.legado.app.ui.book.search
 
-import io.legado.app.ui.main.glassTabs
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkPage
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import io.legado.app.ui.main.frost
+import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.main.dp
-import io.legado.app.ui.main.inkRows
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -36,7 +36,6 @@ import io.legado.app.databinding.ActivityBookSearchBinding
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.Selector
 import io.legado.app.lib.theme.accentColor
-import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.about.AppLogDialog
@@ -98,29 +97,24 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
     private var isManualStopSearch = false
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.llInputHelp.setBackgroundColor(backgroundColor)
+        inkPage(this, binding.root)
+        binding.glassHeading.setTextColor(InkPalette.text)
+        binding.llInputHelp.setBackgroundColor(if (AppConfig.isNightTheme) InkPalette.deep else InkPalette.paper)
         initRecyclerView()
         initSearchView()
-        binding.titleBar.setBackgroundColor(0xfffcfcfa.toInt())
-        binding.glassTabs.addView(glassTabs(this, {
-            searchView.clearFocus()
-            finish()
-        }), -1, dp(66))
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             binding.glassHeading.setPadding(dp(20), bars.top + dp(15), dp(20), dp(26))
-            binding.glassTabs.setPadding(dp(16), dp(8), dp(16), bars.bottom + dp(12))
-            binding.glassTabs.isVisible = !insets.isVisible(WindowInsetsCompat.Type.ime())
+            binding.glassTabs.setPadding(0, 0, 0, bars.bottom)
+            binding.recyclerView.setPadding(0, dp(6), 0, bars.bottom + dp(68))
             insets
         }
-        binding.titleBar.setColorFilter(0xff183a3b.toInt())
-        searchView.frost(25)
-        searchView.layoutParams = searchView.layoutParams.apply { height = dp(42) }
+        binding.titleBar.setColorFilter(InkPalette.text)
+        searchView.queryHint = "书名或作者"
         searchView.findViewById<TextView>(androidx.appcompat.R.id.search_src_text)?.apply {
-            setTextColor(0xff152d30.toInt())
-            setHintTextColor(0xff486264.toInt())
+            setTextColor(InkPalette.text)
+            setHintTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.text, 160))
         }
-        binding.recyclerView.setPadding(dp(10), dp(8), dp(10), dp(105))
         initOtherView()
         initData()
         receiptIntent(intent)
@@ -252,10 +246,8 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
         binding.rvHistoryKey.adapter = historyKeyAdapter
         binding.rvHistoryKey.applyNavigationBarMargin()
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
-        binding.recyclerView.inkRows()
         binding.recyclerView.adapter = adapter
         binding.recyclerView.itemAnimator = null
-        binding.recyclerView.applyNavigationBarPadding()
         adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
                 super.onItemRangeInserted(positionStart, itemCount)
@@ -356,6 +348,7 @@ class SearchActivity : VMBaseActivity<ActivityBookSearchBinding, SearchViewModel
         val searchScope = intent?.getStringExtra("searchScope")
         searchScope?.let {
             viewModel.searchScope.update(searchScope, false)
+            binding.glassHeading.text = "书源搜索"
         }
         val key = intent?.getStringExtra("key")
         if (key.isNullOrBlank()) {

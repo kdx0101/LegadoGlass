@@ -52,10 +52,12 @@ class SearchContentViewModel(application: Application) : BaseViewModel(applicati
         val mContent = contentProcessor!!.getContent(
             book, chapter, chapterContent, useReplace = replaceEnabled
         ).toString()
-        val positions = searchPosition(mContent, query)
+        // 图片地址里可能包含整段评论脚本，正文只在此处显示一个图片占位。
+        val visibleText = io.legado.app.constant.AppPattern.imgPattern.matcher(mContent).replaceAll(" ")
+        val positions = searchPosition(visibleText, query)
         positions.forEachIndexed { index, position ->
             coroutineContext.ensureActive()
-            val construct = getResultAndQueryIndex(mContent, position, query)
+            val construct = getResultAndQueryIndex(visibleText, position, query)
             val result = SearchResult(
                 resultCountWithinChapter = index,
                 resultText = construct.second,

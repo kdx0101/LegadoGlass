@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.changesource
 
-import io.legado.app.ui.main.inkCard
+import io.legado.app.ui.main.dp
+import io.legado.app.ui.main.frost
 import io.legado.app.ui.main.inkRows
 import android.os.Bundle
 import android.view.Menu
@@ -100,7 +101,18 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
 
     override fun onStart() {
         super.onStart()
-        setLayout(1f, ViewGroup.LayoutParams.MATCH_PARENT)
+        dialog?.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setGravity(android.view.Gravity.BOTTOM)
+        }
+        resizeSheet()
+    }
+
+    private fun resizeSheet() {
+        if (!isAdded || dialog?.isShowing != true) return
+        val height = resources.configuration.screenHeightDp.coerceAtLeast(1)
+        val desired = 196 + adapter.itemCount.coerceIn(1, 8) * 108
+        setLayout(.97f, (desired.toFloat() / height).coerceIn(.40f, .86f))
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -116,7 +128,13 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
         viewModel.searchFinishCallback = searchFinishCallback
         io.legado.app.ui.main.inkDialog(view,binding.toolBar,binding.llBottomBar)
         binding.recyclerView.inkRows()
-        binding.llBottomBar.inkCard()
+        binding.llBottomBar.frost(26, AppConfig.isNightTheme)
+        view.clipToOutline = true
+        view.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, v.width, v.height, v.context.dp(28).toFloat())
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -125,8 +143,8 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
     }
 
     private fun showTitle() {
-        binding.toolBar.title = viewModel.name
-        binding.toolBar.subtitle = viewModel.author
+        binding.toolBar.title = "换源"
+        binding.toolBar.subtitle = viewModel.name
         binding.toolBar.navigationIcon =
             getCompatDrawable(androidx.appcompat.R.drawable.abc_ic_ab_back_material)
         binding.toolBar.elevation = requireContext().elevation
@@ -147,10 +165,12 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
     }
 
     private fun initRecyclerView() {
-        binding.recyclerView.addItemDecoration(VerticalDivider(requireContext()))
         binding.recyclerView.adapter = adapter
         adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() = resizeSheet()
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = resizeSheet()
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
+                resizeSheet()
                 if (positionStart == 0) {
                     binding.recyclerView.scrollToPosition(0)
                 }
@@ -208,7 +228,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
     }
 
     private fun initBottomBar() {
-        binding.tvDur.text = callBack?.oldBook?.originName
+        binding.tvDur.text = "当前 · " + callBack?.oldBook?.originName.orEmpty()
         binding.tvDur.setOnClickListener {
             scrollToDurSource()
         }

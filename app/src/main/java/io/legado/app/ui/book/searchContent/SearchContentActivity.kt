@@ -1,6 +1,8 @@
 package io.legado.app.ui.book.searchContent
 
 import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.frost
+import io.legado.app.ui.main.InkPalette
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
@@ -60,13 +62,11 @@ class SearchContentActivity :
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         io.legado.app.ui.main.inkPage(this, binding.root)
-        val bbg = bottomBackground
-        val btc = getPrimaryTextColor(ColorUtils.isColorLight(bbg))
-        binding.llSearchBaseInfo.setBackgroundColor(bbg)
-        binding.llSearchBaseInfo.applyNavigationBarMargin()
-        binding.tvCurrentSearchInfo.setTextColor(btc)
-        binding.ivSearchContentTop.setColorFilter(btc)
-        binding.ivSearchContentBottom.setColorFilter(btc)
+        binding.llSearchBaseInfo.frost(26, io.legado.app.help.config.AppConfig.isNightTheme)
+        binding.llSearchBaseInfo.applyNavigationBarMargin(withInitialMargin = true)
+        binding.tvCurrentSearchInfo.setTextColor(InkPalette.accent)
+        binding.ivSearchContentTop.setColorFilter(InkPalette.text)
+        binding.ivSearchContentBottom.setColorFilter(InkPalette.text)
         val searchResultList = IntentData.get<List<SearchResult>>("searchResultList")
         val position = intent.getIntExtra("searchResultIndex", 0)
         val noSearchResult = searchResultList == null
@@ -111,7 +111,7 @@ class SearchContentActivity :
     private fun initSearchView(requestFocus: Boolean) {
         searchView.applyTint(primaryTextColor)
         searchView.isSubmitButtonEnabled = true
-        searchView.queryHint = getString(R.string.search)
+        searchView.queryHint = "搜索本书正文"
         if (requestFocus) searchView.isIconified = false
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String): Boolean {

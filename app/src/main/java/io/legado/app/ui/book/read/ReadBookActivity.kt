@@ -157,7 +157,7 @@ class ReadBookActivity : BaseReadBookActivity(), io.legado.app.ui.font.FontSelec
     LayoutProgressListener {
 
     private val tocActivity =
-        registerForActivityResult(TocActivityResult()) {
+        registerForActivityResult(TocActivityResult(TocActivityResult.Destination.MANAGE)) {
             it?.let {
                 viewModel.openChapter(it.first, it.second)
             }

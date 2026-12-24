@@ -37,7 +37,9 @@
     <LinearLayout
         android:id="@+id/ll_bottom_bar"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="52dp"
+        android:layout_marginHorizontal="14dp"
+        android:layout_marginBottom="12dp"
         android:background="@color/background"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -57,11 +59,11 @@
             android:paddingRight="10dp"
             android:singleLine="true"
             android:textColor="@color/primaryText"
-            android:textSize="12sp" />
+            android:textSize="14sp" />
 
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/iv_top"
-            android:layout_width="36dp"
+            android:layout_width="46dp"
             android:layout_height="match_parent"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/go_to_top"
@@ -72,7 +74,7 @@
 
         <androidx.appcompat.widget.AppCompatImageView
             android:id="@+id/iv_bottom"
-            android:layout_width="36dp"
+            android:layout_width="46dp"
             android:layout_height="match_parent"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/go_to_bottom"

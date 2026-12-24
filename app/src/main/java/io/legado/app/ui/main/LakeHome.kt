@@ -235,7 +235,7 @@ internal fun Jacket(name: String, author: String, cover: String?, origin: String
         } else AndroidView(factory = { ctx ->
             CoverImageView(ctx).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                load(cover,name,author,false,origin)
+                load(cover,name,author,io.legado.app.help.config.AppConfig.loadCoverOnlyWifi,origin)
             }
         }, modifier = modifier.aspectRatio(ratio).shadow(4.dp, RoundedCornerShape(7.dp)))
     }

@@ -14,8 +14,8 @@ import io.legado.app.utils.hexString
 class SearchContentAdapter(context: Context, val callback: Callback) :
     RecyclerAdapter<SearchResult, ItemSearchListBinding>(context) {
 
-    val textColor = context.getCompatColor(R.color.primaryText).hexString.substring(2)
-    val accentColor = context.accentColor.hexString.substring(2)
+    val textColor = io.legado.app.ui.main.InkPalette.text.hexString.substring(2)
+    val accentColor = io.legado.app.ui.main.InkPalette.accent.hexString.substring(2)
 
     override fun getViewBinding(parent: ViewGroup): ItemSearchListBinding {
         return ItemSearchListBinding.inflate(inflater, parent, false)

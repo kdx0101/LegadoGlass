@@ -29,14 +29,17 @@ import io.legado.app.ui.main.LakeArt
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> Unit, select: (Int, Int?) -> Unit) {
-    val book = ReadBook.book ?: return
+internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> Unit,
+    targetBook: io.legado.app.data.entities.Book? = ReadBook.book,
+    bookmarks: Boolean = false, latest: Boolean = false, select: (Int, Int?) -> Unit) {
+    val book = targetBook ?: return
     val showWords = remember { AppConfig.tocCountWords }
     val ink = LocalContentColor.current
     val jade = MaterialTheme.colorScheme.primary
     val paper = if (state.night) Color(0xff102021) else Color(0xfff4f8f7)
     val card = if (state.night) Color(0xff192e30) else Color.White.copy(.91f)
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (bookmarks) 1 else 0) }
+    var showLatest by remember { mutableStateOf(latest) }
     var reverse by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -58,7 +61,10 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
     val scope = rememberCoroutineScope()
     val target = (active - 3).coerceAtLeast(0)
     LaunchedEffect(chapters, reverse, query) {
-        list.scrollToItem(if (query.isEmpty()) target else 0)
+        if (rows.isNotEmpty()) {
+            list.scrollToItem(if (showLatest) rows.lastIndex else if (query.isEmpty()) target else 0)
+            showLatest = false
+        }
     }
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(paper)) {

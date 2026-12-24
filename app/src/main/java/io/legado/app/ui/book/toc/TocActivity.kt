@@ -66,8 +66,46 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
             intent.getStringExtra("tocDestination") == TocActivityResult.Destination.BOOKMARKS.name) {
             binding.viewPager.setCurrentItem(1, false)
         }
-        viewModel.bookData.observe(this) {
-            menu?.setGroupVisible(R.id.menu_group_text, it.isLocalTxt)
+        val destination = intent.getStringExtra("tocDestination")
+        var management = savedStateRegistry.consumeRestoredStateForKey("tocMode")?.getBoolean("manageToc") == true ||
+            destination == TocActivityResult.Destination.MANAGE.name
+        val browser = androidx.compose.ui.platform.ComposeView(this)
+        savedStateRegistry.registerSavedStateProvider("tocMode") {
+            Bundle().apply { putBoolean("manageToc", management) }
+        }
+        if (!management) addContentView(browser, android.view.ViewGroup.LayoutParams(-1, -1))
+        viewModel.bookData.observe(this) { book ->
+            menu?.setGroupVisible(R.id.menu_group_text, book.isLocalTxt)
+            if (!management) browser.setContent {
+                val night = androidx.compose.foundation.isSystemInDarkTheme()
+                val ink = androidx.compose.ui.graphics.Color(if (night) 0xffebf6f4 else 0xff16292a)
+                val jade = androidx.compose.ui.graphics.Color(if (night) 0xff80daca else 0xff286e66)
+                val colors = if (night) androidx.compose.material3.darkColorScheme(primary = jade,
+                    surface = androidx.compose.ui.graphics.Color(0xff304b4b))
+                else androidx.compose.material3.lightColorScheme(primary = jade, surface = androidx.compose.ui.graphics.Color.White)
+                androidx.compose.material3.MaterialTheme(colorScheme = colors) {
+                    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides ink) {
+                        io.legado.app.ui.book.read.ChapterBrowser(
+                            io.legado.app.ui.book.read.Position(book.bookUrl, book.durChapterIndex, book.totalChapterNum, night = night),
+                            dismiss = { finish() },
+                            manage = {
+                                management = true
+                                browser.post { browser.disposeComposition(); browser.visibility = android.view.View.GONE }
+                            },
+                            targetBook = book,
+                            bookmarks = destination == TocActivityResult.Destination.BOOKMARKS.name,
+                            latest = destination == TocActivityResult.Destination.LATEST.name
+                        ) { index, pos ->
+                            setResult(RESULT_OK, android.content.Intent().apply {
+                                putExtra("index", index)
+                                if (pos != null) putExtra("chapterPos", pos)
+                                else putExtra("chapterChanged", index != book.durChapterIndex)
+                            })
+                            finish()
+                        }
+                    }
+                }
+            }
         }
         intent.getStringExtra("bookUrl")?.let {
             viewModel.initBook(it)

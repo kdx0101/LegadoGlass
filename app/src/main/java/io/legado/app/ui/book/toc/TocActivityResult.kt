@@ -7,7 +7,7 @@ import androidx.activity.result.contract.ActivityResultContract
 
 class TocActivityResult(private val destination: Destination = Destination.CURRENT) : ActivityResultContract<String, Triple<Int, Int, Boolean>?>() {
 
-    enum class Destination { CURRENT, BOOKMARKS, LATEST }
+    enum class Destination { CURRENT, BOOKMARKS, LATEST, MANAGE }
 
     override fun createIntent(context: Context, input: String): Intent {
         return Intent(context, TocActivity::class.java)
