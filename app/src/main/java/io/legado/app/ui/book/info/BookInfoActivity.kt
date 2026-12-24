@@ -3,6 +3,9 @@ package io.legado.app.ui.book.info
 import io.legado.app.ui.main.inkCard
 import android.annotation.SuppressLint
 import android.content.Intent
+import io.legado.app.ui.main.frost
+import androidx.core.view.children
+import io.legado.app.ui.book.toc.TocActivityResult.Destination
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -82,8 +85,12 @@ class BookInfoActivity :
     ChangeCoverDialog.CallBack,
     VariableDialog.Callback {
 
-    private val tocActivityResult = registerForActivityResult(TocActivityResult()) {
-        it?.let {
+    private val tocLaunchers = Destination.entries.associateWith { destination ->
+        registerForActivityResult(TocActivityResult(destination), ::onTocResult)
+    }
+
+    private fun onTocResult(result: Triple<Int, Int, Boolean>?) {
+        result?.let {
             viewModel.getBook(false)?.let { book ->
                 lifecycleScope.launch {
                     withContext(IO) {
@@ -150,6 +157,7 @@ class BookInfoActivity :
 
     @SuppressLint("PrivateResource")
     private val detail = androidx.compose.runtime.mutableStateOf<Book?>(null, androidx.compose.runtime.neverEqualPolicy())
+    private val loadingToc = androidx.compose.runtime.mutableStateOf(true)
     private val saved = androidx.compose.runtime.mutableStateOf(false)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -173,28 +181,57 @@ class BookInfoActivity :
             io.legado.app.ui.main.BookActions(saved.value, ::toggleShelf, ::openReader)
         }
         binding.refreshLayout?.let { original ->
+            styleDetailHeader()
             val parent = original.parent as android.view.ViewGroup
             val at = parent.indexOfChild(original)
             val panel = androidx.compose.ui.platform.ComposeView(this)
             parent.addView(panel, at, original.layoutParams)
             original.visibility = android.view.View.GONE
             panel.setContent {
-                io.legado.app.ui.main.LakeDetail(detail.value, saved.value, ::toggleShelf, ::openReader) { command ->
+                io.legado.app.ui.main.LakeDetail(detail.value, saved.value, ::toggleShelf, ::openReader,
+                    loadingToc.value, intent.getStringExtra("discoveryKind")?.takeIf {
+                        detail.value?.bookUrl == intent.getStringExtra("bookUrl")
+                    }) { command ->
                     when (command) {
                         0 -> binding.tvTocView.performClick()
                         1 -> binding.tvChangeSource.performClick()
                         2 -> binding.tvChangeGroup.performClick()
                         3 -> refreshBook()
                         4 -> binding.ivCover.performClick()
+                        5 -> showContents(Destination.BOOKMARKS)
+                        6 -> showContents(Destination.LATEST)
                     }
                 }
             }
         }
     }
 
+    private fun styleDetailHeader() {
+        val bar = binding.titleBar.toolbar
+        bar.title = ""
+        bar.elevation = 0f
+        bar.background = null
+        bar.clipToOutline = false
+        val night = AppConfig.isNightTheme
+        val heading = android.widget.TextView(this).apply {
+            text = "书籍详情"
+            textSize = 20f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(if (night) 0xffe2f3f1.toInt() else 0xff142629.toInt())
+        }
+        bar.addView(heading, androidx.appcompat.widget.Toolbar.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.Gravity.CENTER))
+        bar.post {
+            bar.children.filter { it is android.widget.ImageButton ||
+                it is androidx.appcompat.widget.ActionMenuView }.forEach { it.frost(32,night) }
+        }
+    }
+
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.book_info, menu)
         editMenuItem = menu.findItem(R.id.menu_edit)
+        if (binding.refreshLayout != null) editMenuItem?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         return super.onCompatCreateOptionsMenu(menu)
     }
 
@@ -352,7 +389,7 @@ class BookInfoActivity :
     }
 
     private fun showBook(book: Book) = binding.run {
-        detail.value = book
+        detail.value = book.copy()
         showCover(book)
         tvName.text = book.name
         tvAuthor.text = getString(R.string.author_show, book.getRealAuthor())
@@ -391,6 +428,8 @@ class BookInfoActivity :
     }
 
     private fun upLoading(isLoading: Boolean, chapterList: List<BookChapter>? = null) {
+        loadingToc.value = isLoading
+        if (!isLoading) book?.let { detail.value = it.copy() }
         when {
             isLoading -> {
                 binding.tvToc.text = getString(R.string.toc_s, getString(R.string.loading))
@@ -462,23 +501,7 @@ class BookInfoActivity :
                 showDialogFragment(ChangeBookSourceDialog(book.name, book.author))
             }
         }
-        tvTocView.setOnClickListener {
-            if (viewModel.chapterListData.value.isNullOrEmpty()) {
-                toastOnUi(R.string.chapter_list_empty)
-                return@setOnClickListener
-            }
-            viewModel.getBook()?.let { book ->
-                if (!viewModel.inBookshelf) {
-                    viewModel.saveBook(book) {
-                        viewModel.saveChapterList {
-                            openChapterList()
-                        }
-                    }
-                } else {
-                    openChapterList()
-                }
-            }
-        }
+        tvTocView.setOnClickListener { showContents(Destination.CURRENT) }
         tvChangeGroup.setOnClickListener {
             viewModel.getBook()?.let {
                 showDialogFragment(
@@ -602,9 +625,16 @@ class BookInfoActivity :
         }
     }
 
-    private fun openChapterList() {
-        viewModel.getBook()?.let {
-            tocActivityResult.launch(it.bookUrl)
+    private fun showContents(destination: Destination) {
+        if (viewModel.chapterListData.value.isNullOrEmpty()) {
+            toastOnUi(if (loadingToc.value) R.string.loading else R.string.chapter_list_empty)
+            return
+        }
+        val current = viewModel.getBook() ?: return
+        fun launch() = tocLaunchers.getValue(destination).launch(current.bookUrl)
+        if (viewModel.inBookshelf) launch()
+        else viewModel.saveBook(current) {
+            viewModel.saveChapterList { launch() }
         }
     }
 

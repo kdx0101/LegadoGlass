@@ -245,7 +245,10 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
             ?: sources.firstOrNull { it.available })
     }
     Box(Modifier.fillMaxSize()) {
-        LakeArt(Modifier.fillMaxWidth().height(192.dp))
+        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val paper = if (dark) Paper else GridPaper
+        Spacer(Modifier.matchParentSize().background(paper))
+        LakeArt(Modifier.fillMaxWidth().height(224.dp),grid = true)
         Column(Modifier.statusBarsPadding().fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp,end = 16.dp,top = 13.dp,bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -254,18 +257,7 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
                 if (model.directory) {
                     Text("全部",Modifier.weight(1f).clickable { sourceSheet = true }.padding(vertical = 12.dp),
                         color = Ink,fontSize = 15.sp)
-                } else GlassPane(Modifier.weight(1f).height(44.dp),22.dp,dark = dark) {
-                    Row(Modifier.fillMaxSize().combinedClickable(
-                        onLongClick = { if (source != null) actionId = source.id else sourceSheet = true },
-                        onLongClickLabel = if (source != null) "书源操作" else "选择书源",
-                        onClick = { sourceSheet = true }
-                    ).padding(horizontal = 13.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(source?.name ?: "选择书源",Modifier.weight(1f),color = Ink,
-                            fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                        Text("⌄",color = Ink,fontSize = 18.sp)
-                    }
-                }
+                } else Spacer(Modifier.weight(1f))
                 Spacer(Modifier.width(9.dp))
                 Bubble(R.drawable.ic_swap_horiz,if (model.directory) "切换到书单" else "切换到书源") {
                     model.showDirectory(!model.directory)
@@ -285,38 +277,64 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
                     }
                 }
             } else {
-                val tabs = rememberLazyListState()
-                LaunchedEffect(model.category,model.kinds) {
-                    if (model.kinds.isNotEmpty()) tabs.scrollToItem((model.category-1).coerceAtLeast(0))
+                GlassPane(Modifier.padding(horizontal = 15.dp).fillMaxWidth(),23.dp,dark = dark) {
+                    Row(Modifier.fillMaxWidth().combinedClickable(
+                        onLongClick = { actionId = source.id },onLongClickLabel = "书源操作",
+                        onClick = { sourceSheet = true }
+                    ).heightIn(min = 46.dp).padding(horizontal = 16.dp,vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(source.name,Modifier.weight(1f),color = Ink,fontSize = 15.sp,
+                            maxLines = 2,overflow = TextOverflow.Ellipsis)
+                        Icon(painterResource(R.drawable.ic_arrow_drop_down),"切换书源",Modifier.size(22.dp),tint = Ink)
+                    }
                 }
-                if (model.kinds.isNotEmpty()) GlassPane(Modifier.padding(horizontal = 14.dp)
-                    .fillMaxWidth().height(49.dp),24.dp,dark = dark) {
-                    Row(Modifier.fillMaxSize().padding(start = 5.dp),verticalAlignment = Alignment.CenterVertically) {
-                        LazyRow(Modifier.weight(1f),state = tabs) {
-                            itemsIndexed(model.kinds) { i, kind ->
-                                val active = i == model.category
-                                Text(kind.title,Modifier.clip(RoundedCornerShape(19.dp))
-                                    .background(if(active) Jade.copy(.15f) else androidx.compose.ui.graphics.Color.Transparent)
-                                    .clickable { model.switchTo(i) }.padding(horizontal = 14.dp,vertical = 9.dp),
-                                    fontSize = 15.sp,color = if(active) Jade else Ink,
-                                    fontWeight = if(active) FontWeight.Bold else FontWeight.Normal)
+                val tabs = rememberLazyListState()
+                // Keep the source's original indices for the directory, filters and requests.
+                val tabOrder = remember(model.kinds) {
+                    val preferred = listOf("推荐榜","新书榜","完本榜","追更榜")
+                    model.kinds.indices.sortedBy { index ->
+                        preferred.indexOf(model.kinds[index].title.trim()).takeIf { it >= 0 } ?: preferred.size
+                    }
+                }
+                LaunchedEffect(model.category,tabOrder) {
+                    val at = tabOrder.indexOf(model.category)
+                    if (at >= 0) tabs.scrollToItem(if (at < 4) 0 else at - 1)
+                }
+                if (model.kinds.isNotEmpty()) GlassPane(Modifier.padding(start = 15.dp,end = 15.dp,top = 10.dp)
+                    .fillMaxWidth().heightIn(min = 49.dp),25.dp,dark = dark) {
+                    Row(Modifier.fillMaxWidth().padding(start = 5.dp),verticalAlignment = Alignment.CenterVertically) {
+                        BoxWithConstraints(Modifier.weight(1f)) {
+                            val width = maxWidth / minOf(4,model.kinds.size)
+                            LazyRow(Modifier.fillMaxWidth(),state = tabs) {
+                                items(tabOrder) { i ->
+                                    val kind = model.kinds[i]
+                                    val active = i == model.category
+                                    val fill by androidx.compose.animation.animateColorAsState(
+                                        if (active) Jade.copy(.16f) else androidx.compose.ui.graphics.Color.Transparent,
+                                        label = "rank")
+                                    Text(kind.title,Modifier.widthIn(min = width).clip(RoundedCornerShape(19.dp))
+                                        .background(fill).clickable { model.switchTo(i) }
+                                        .padding(horizontal = 8.dp,vertical = 10.dp),
+                                        textAlign = TextAlign.Center,fontSize = 15.sp,color = if(active) Jade else Ink,
+                                        fontWeight = if(active) FontWeight.Bold else FontWeight.Normal)
+                                }
                             }
                         }
+                        VerticalDivider(Modifier.height(18.dp),color = Ink.copy(.13f))
                         IconButton({ kindSheet = true }) {
                             Icon(painterResource(R.drawable.ic_toc),"全部分类",Modifier.size(22.dp),tint = Ink)
                         }
                     }
                 }
                 val list = rememberLazyListState()
+                val ranked = model.kinds.getOrNull(model.category)?.title?.contains("榜") == true
                 LaunchedEffect(source.id,model.category) { list.scrollToItem(0) }
-                LazyColumn(Modifier.padding(top = 12.dp).background(Paper).fillMaxSize(),state = list,
-                    contentPadding = PaddingValues(start = 20.dp,end = 20.dp,bottom = 130.dp)) {
-                    items(model.books,key = { it.bookUrl }) { b ->
-                        val note = listOfNotNull(b.latestChapterTitle,b.kind,b.wordCount)
-                            .firstOrNull { value -> value.any { it.isLetterOrDigit() } }
-                            ?: model.kinds.getOrNull(model.category)?.title.orEmpty()
-                        SearchRow(b.name,b.author,b.coverUrl,b.origin,note) {
+                LazyColumn(Modifier.fillMaxSize().shelfFade(0.dp,bottom,paper),state = list,
+                    contentPadding = PaddingValues(start = 14.dp,end = 14.dp,top = 12.dp,bottom = bottom + 110.dp)) {
+                    itemsIndexed(model.books,key = { _, b -> b.bookUrl }) { index,b ->
+                        DiscoveryBook(b,if (ranked) index + 1 else null,index == 0,index == model.books.lastIndex) {
                             host.startActivity<BookInfoActivity> {
+                                putExtra("discoveryKind",b.kind)
                                 putExtra("name",b.name)
                                 putExtra("author",b.author)
                                 putExtra("bookUrl",b.bookUrl)

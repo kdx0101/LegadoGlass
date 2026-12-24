@@ -62,6 +62,10 @@ class TocActivity : VMBaseActivity<ActivityChapterListBinding, TocViewModel>(),
         tabLayout.setupWithViewPager(binding.viewPager)
         tabLayout.tabGravity = TabLayout.GRAVITY_CENTER
         tabLayout.inkSegments()
+        if (savedInstanceState == null &&
+            intent.getStringExtra("tocDestination") == TocActivityResult.Destination.BOOKMARKS.name) {
+            binding.viewPager.setCurrentItem(1, false)
+        }
         viewModel.bookData.observe(this) {
             menu?.setGroupVisible(R.id.menu_group_text, it.isLocalTxt)
         }

@@ -43,8 +43,11 @@ class ChapterListFragment : VMBaseFragment<TocViewModel>(R.layout.fragment_chapt
     private val mLayoutManager by lazy { UpLinearLayoutManager(requireContext()) }
     private val adapter by lazy { ChapterListAdapter(requireContext(), this) }
     private var durChapterIndex = 0
+    private var showLatest = false
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) = binding.run {
+        showLatest = savedInstanceState == null && activity?.intent?.getStringExtra("tocDestination") ==
+            TocActivityResult.Destination.LATEST.name
         viewModel.chapterListCallBack = this@ChapterListFragment
         val bbg = bottomBackground
         val btc = requireContext().getPrimaryTextColor(ColorUtils.isColorLight(bbg))
@@ -146,6 +149,10 @@ class ChapterListFragment : VMBaseFragment<TocViewModel>(R.layout.fragment_chapt
                     }
                     scrollPos = index
                 }
+            }
+            if (showLatest && adapter.itemCount > 0) {
+                showLatest = false
+                scrollPos = adapter.itemCount - 1
             }
             mLayoutManager.scrollToPositionWithOffset(scrollPos, 0)
             adapter.upDisplayTitles(scrollPos)
