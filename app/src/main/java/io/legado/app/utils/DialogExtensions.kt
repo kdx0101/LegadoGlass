@@ -18,7 +18,7 @@ fun AlertDialog.applyTint(): AlertDialog {
         window?.setBackgroundDrawable(context.filletBackground)
     } else {
         window?.setBackgroundDrawableResource(io.legado.app.R.drawable.bg_popup_menu)
-        window?.setDimAmount(.28f)
+        window?.setDimAmount(io.legado.app.ui.main.InkGlass.dim)
     }
     val colorStateList = Selector.colorBuild()
         .setDefaultColor(ThemeStore.accentColor(context))
@@ -44,7 +44,7 @@ fun AlertDialog.applyTint(): AlertDialog {
     }
     window?.decorView?.post {
         listView?.forEach {
-            it.applyTint(context.accentColor)
+            it.applyTint(if (io.legado.app.help.config.AppConfig.isEInkMode) context.accentColor else InkPalette.accent)
         }
     }
     return this

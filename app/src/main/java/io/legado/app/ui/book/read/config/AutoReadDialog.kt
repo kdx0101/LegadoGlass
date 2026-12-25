@@ -3,6 +3,7 @@ package io.legado.app.ui.book.read.config
 import android.content.DialogInterface
 import android.graphics.PorterDuff
 import android.os.Bundle
+import io.legado.app.ui.main.*
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -33,13 +34,7 @@ class AutoReadDialog : BaseDialogFragment(R.layout.dialog_auto_read) {
     override fun onStart() {
         super.onStart()
         dialog?.window?.run {
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(R.color.background)
-            decorView.setPadding(0, 0, 0, 0)
-            val attr = attributes
-            attr.dimAmount = 0.0f
-            attr.gravity = Gravity.BOTTOM
-            attributes = attr
+            inkBottom()
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
     }
@@ -58,7 +53,12 @@ class AutoReadDialog : BaseDialogFragment(R.layout.dialog_auto_read) {
         val bg = requireContext().bottomBackground
         val isLight = ColorUtils.isColorLight(bg)
         val textColor = requireContext().getPrimaryTextColor(isLight)
-        root.setBackgroundColor(bg)
+        root.inkSurface(26, !isLight)
+        root.addView(requireContext().inkHeader("自动翻页") { dismiss() }, 0)
+        seekAutoRead.apply {
+            progressTintList = android.content.res.ColorStateList.valueOf(InkPalette.accent)
+            thumbTintList = progressTintList
+        }
         tvReadSpeedTitle.setTextColor(textColor)
         tvReadSpeed.setTextColor(textColor)
         ivCatalog.setColorFilter(textColor, PorterDuff.Mode.SRC_IN)
@@ -76,7 +76,7 @@ class AutoReadDialog : BaseDialogFragment(R.layout.dialog_auto_read) {
 
     private fun initData() {
         val speed = if (ReadBookConfig.autoReadSpeed < 1) 1 else ReadBookConfig.autoReadSpeed
-        binding.tvReadSpeed.text = String.format(Locale.ROOT, "%ds", speed)
+        binding.tvReadSpeed.text = "每页 ${speed} 秒"
         binding.seekAutoRead.progress = speed
     }
 
@@ -84,7 +84,7 @@ class AutoReadDialog : BaseDialogFragment(R.layout.dialog_auto_read) {
         binding.seekAutoRead.setOnSeekBarChangeListener(object : SeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 val speed = if (progress < 1) 1 else progress
-                binding.tvReadSpeed.text = String.format(Locale.ROOT, "%ds", speed)
+                binding.tvReadSpeed.text = "每页 ${speed} 秒"
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar) {

@@ -171,7 +171,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             }
             if (!searched || section != 2) {
                 if (searched && section == 1 && local.isEmpty()) item {
-                    Text("书架中没有匹配的书籍", Modifier.padding(16.dp), color = Ink.copy(.7f))
+                    InkStatus("书架中没有匹配的书籍")
                 }
                 if (local.isNotEmpty()) item { Text("我的书架 · ${local.size}",color = Jade, fontSize = 14.sp,fontWeight = FontWeight.Medium) }
                 items(local,key = { "local:"+it.bookUrl }) { book ->

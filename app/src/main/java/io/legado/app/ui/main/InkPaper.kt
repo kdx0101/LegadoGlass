@@ -19,12 +19,12 @@ private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
     private val paper = if (dark) 0xff101c1e.toInt() else 0xfffcfcfa.toInt()
     private val fade = Paint().apply {
         shader = LinearGradient(0f,0f,0f,height.toFloat(),
-            intArrayOf(paper and 0x00ffffff, paper and 0x00ffffff, paper),
-            floatArrayOf(0f,.16f,1f),Shader.TileMode.CLAMP)
+            intArrayOf(if (dark) 0x99101c1e.toInt() else paper and 0x00ffffff, paper and 0x00ffffff, paper),
+            floatArrayOf(0f,if (dark) .46f else .16f,1f),Shader.TileMode.CLAMP)
     }
     override fun onBoundsChange(bounds: Rect) {
         lake?.setBounds(0,0,bounds.width(),height)
-        lake?.alpha = if (dark) 46 else 160
+        lake?.alpha = if (dark) (255 * InkGlass.darkLakeAlpha).toInt() else 160
     }
     override fun draw(canvas: Canvas) {
         canvas.drawColor(paper)

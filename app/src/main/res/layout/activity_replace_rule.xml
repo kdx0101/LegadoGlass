@@ -26,6 +26,15 @@
             android:layout_height="match_parent"
             tools:ignore="SpeakableTextPresentCheck" />
 
+        <TextView
+            android:id="@+id/rule_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:padding="28dp"
+            android:lineSpacingExtra="8dp"
+            android:textColor="@color/primaryText" />
     </FrameLayout>
 
     <io.legado.app.ui.widget.SelectActionBar

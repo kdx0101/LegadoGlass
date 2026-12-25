@@ -30,7 +30,10 @@ class NameListPreference(context: Context, attrs: AttributeSet) : ListPreference
         )
         if (v is TextView) {
             v.text = entry
-            if (isBottomBackground) {
+            if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+                v.setTextColor(io.legado.app.ui.main.InkPalette.accent)
+                v.backgroundTintList = android.content.res.ColorStateList.valueOf(0x2464978b)
+            } else if (isBottomBackground) {
                 val bgColor = context.bottomBackground
                 val pTextColor = context.getPrimaryTextColor(ColorUtils.isColorLight(bgColor))
                 v.setTextColor(pTextColor)

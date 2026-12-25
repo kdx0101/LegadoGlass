@@ -251,7 +251,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                     val source = ReadBook.bookSource
                     if (comment != null && source != null) {
                         if (comment.url != null) {
-                            SourceVerificationHelp.startBrowser(source, comment.url, comment.title)
+                            SourceVerificationHelp.startBrowser(source, comment.url, comment.title, readerComment = true)
                         } else {
                             context.toastOnUi("评论链接无效")
                         }

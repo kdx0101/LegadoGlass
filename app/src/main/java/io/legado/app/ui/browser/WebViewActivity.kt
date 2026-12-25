@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
+import io.legado.app.ui.main.inkCard
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
@@ -64,10 +65,18 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
     }
 
+    private val readerComment get() = intent.getBooleanExtra("readerComment", false)
+
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         io.legado.app.ui.main.inkPage(this, binding.root)
         binding.titleBar.title = intent.getStringExtra("title") ?: getString(R.string.loading)
         binding.titleBar.subtitle = intent.getStringExtra("sourceName")
+        if (readerComment) {
+            binding.webView.inkCard(horizontal = 10, vertical = 8)
+            binding.titleBar.toolbar.setNavigationContentDescription("返回阅读")
+            binding.titleBar.subtitle = io.legado.app.model.ReadBook.book?.durChapterTitle
+                ?: intent.getStringExtra("sourceName")
+        }
         viewModel.initData(intent) {
             val url = viewModel.baseUrl
             val headerMap = viewModel.headerMap
@@ -103,7 +112,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        if (viewModel.sourceOrigin.isNotEmpty()) {
+        if (!readerComment && viewModel.sourceOrigin.isNotEmpty()) {
             menu.findItem(R.id.menu_disable_source)?.isVisible = true
             menu.findItem(R.id.menu_delete_source)?.isVisible = true
         }
@@ -293,7 +302,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 CookieStore.setCookie(it, cookieManager.getCookie(it))
             }
             view?.title?.let { title ->
-                if (title != url && title != view.url && title.isNotBlank()) {
+                if (!readerComment && title != url && title != view.url && title.isNotBlank()) {
                     binding.titleBar.title = title
                 } else {
                     binding.titleBar.title = intent.getStringExtra("title")

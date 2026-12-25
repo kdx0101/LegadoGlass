@@ -82,6 +82,15 @@ abstract class BaseActivity<VB : ViewBinding>(
         initTheme()
         super.onCreate(savedInstanceState)
         setupSystemBar()
+        if (!AppConfig.isEInkMode && !isTaskRoot) {
+            if (Build.VERSION.SDK_INT >= 34) {
+                overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.ink_enter, R.anim.ink_exit)
+                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.ink_enter, R.anim.ink_exit)
+            } else if (savedInstanceState == null) {
+                @Suppress("DEPRECATION")
+                overridePendingTransition(R.anim.ink_enter, R.anim.ink_exit)
+            }
+        }
         setContentView(binding.root)
         upBackgroundImage()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -212,5 +221,9 @@ abstract class BaseActivity<VB : ViewBinding>(
     override fun finish() {
         currentFocus?.hideSoftInput()
         super.finish()
+        if (Build.VERSION.SDK_INT < 34 && !AppConfig.isEInkMode && !isTaskRoot) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.ink_enter, R.anim.ink_exit)
+        }
     }
 }

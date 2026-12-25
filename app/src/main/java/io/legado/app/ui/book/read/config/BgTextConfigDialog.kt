@@ -5,6 +5,7 @@ import android.content.DialogInterface
 import android.graphics.PorterDuff
 import android.net.Uri
 import android.os.Bundle
+import io.legado.app.ui.main.*
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -102,13 +103,7 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
     override fun onStart() {
         super.onStart()
         dialog?.window?.run {
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(R.color.background)
-            decorView.setPadding(0, 0, 0, 0)
-            val attr = attributes
-            attr.dimAmount = 0.0f
-            attr.gravity = Gravity.BOTTOM
-            attributes = attr
+            inkBottom()
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
     }
@@ -131,7 +126,13 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
         val isLight = ColorUtils.isColorLight(bg)
         primaryTextColor = requireContext().getPrimaryTextColor(isLight)
         secondaryTextColor = requireContext().getSecondaryTextColor(isLight)
-        rootView.setBackgroundColor(bg)
+        rootView.inkChoices()
+        rootView.inkSurface(26, !isLight)
+        rootView.addView(requireContext().inkHeader("自定义背景") { dismiss() }, 0)
+        sbBgAlpha.apply {
+            progressTintList = android.content.res.ColorStateList.valueOf(InkPalette.accent)
+            thumbTintList = progressTintList
+        }
         tvNameTitle.setTextColor(primaryTextColor)
         tvName.setTextColor(secondaryTextColor)
         ivEdit.setColorFilter(secondaryTextColor, PorterDuff.Mode.SRC_IN)

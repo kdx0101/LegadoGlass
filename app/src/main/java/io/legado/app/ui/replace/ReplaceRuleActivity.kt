@@ -33,7 +33,9 @@ import io.legado.app.ui.replace.edit.ReplaceEditActivity
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
-import io.legado.app.ui.widget.recycler.VerticalDivider
+import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkCard
+import io.legado.app.ui.main.inkPage
 import io.legado.app.utils.ACache
 import io.legado.app.utils.GSON
 import io.legado.app.utils.applyTint
@@ -107,6 +109,9 @@ class ReplaceRuleActivity : VMBaseActivity<ActivityReplaceRuleBinding, ReplaceRu
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        inkPage(this, binding.root)
+        binding.ruleStatus.inkCard()
+        binding.ruleStatus.text = "正在加载替换规则…"
         initRecyclerView()
         initSearchView()
         initSelectActionView()
@@ -129,7 +134,7 @@ class ReplaceRuleActivity : VMBaseActivity<ActivityReplaceRuleBinding, ReplaceRu
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter
-        binding.recyclerView.addItemDecoration(VerticalDivider(this))
+        binding.recyclerView.inkRows()
         val itemTouchCallback = ItemTouchCallback(adapter)
         itemTouchCallback.isCanDrag = true
         val dragSelectTouchHelper: DragSelectTouchHelper =
@@ -196,11 +201,19 @@ class ReplaceRuleActivity : VMBaseActivity<ActivityReplaceRuleBinding, ReplaceRu
                     appDb.replaceRuleDao.flowSearch("%$searchKey%")
                 }
             }.catch {
+                launch(kotlinx.coroutines.Dispatchers.Main) {
+                    binding.ruleStatus.text = "加载失败，轻触重试"
+                    binding.ruleStatus.setOnClickListener { observeReplaceRuleData(searchKey) }
+                }
                 AppLog.put("替换规则管理界面更新数据出错", it)
             }.flowOn(IO).conflate().collect {
                 if (dataInit) {
                     setResult(Activity.RESULT_OK)
                 }
+                binding.ruleStatus.setOnClickListener(null)
+                binding.selectActionBar.visibility = if (it.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+                binding.ruleStatus.visibility = if (it.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+                binding.ruleStatus.text = if (searchKey.isNullOrBlank()) "暂无替换规则\n可从右上角新建或导入规则" else "没有匹配的替换规则"
                 adapter.setItems(it, adapter.diffItemCallBack)
                 dataInit = true
                 delay(100)

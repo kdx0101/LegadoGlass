@@ -2,9 +2,8 @@ package io.legado.app.ui.font
 
 import android.net.Uri
 import android.os.Bundle
-import android.view.MenuItem
+import io.legado.app.ui.main.*
 import android.view.View
-import androidx.appcompat.widget.Toolbar
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -23,7 +22,6 @@ import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.RealPathUtil
-import io.legado.app.utils.applyTint
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.externalFiles
 import io.legado.app.utils.getPrefString
@@ -42,7 +40,6 @@ import java.io.File
  * 字体选择对话框
  */
 class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
-    Toolbar.OnMenuItemClickListener,
     FontAdapter.CallBack {
     private val fontRegex = Regex("(?i).*\\.[ot]tf")
     private val binding by viewBinding(DialogFontSelectBinding::bind)
@@ -73,28 +70,35 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
 
     override fun onStart() {
         super.onStart()
-        setLayout(0.9f, 0.9f)
+        inkSheet()
+        resizeFonts(adapter.itemCount)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.toolBar.setBackgroundColor(primaryColor)
         binding.toolBar.setTitle(R.string.select_font)
-        binding.toolBar.inflateMenu(R.menu.font_select)
-        binding.toolBar.menu.applyTint(requireContext())
-        binding.toolBar.setOnMenuItemClickListener(this)
+        binding.toolBar.setNavigationIcon(R.drawable.ic_baseline_close)
+        binding.toolBar.setNavigationOnClickListener { dismiss() }
         binding.recyclerView.layoutManager = LinearLayoutManager(context)
         binding.recyclerView.adapter = adapter
 
+        inkDialog(view, binding.toolBar)
+        binding.recyclerView.inkRows()
+        binding.fontHint.inkCard()
+        binding.systemFonts.inkAction()
+        binding.fontFolder.inkAction(true)
+        binding.systemFonts.setOnClickListener { systemFonts() }
+        binding.fontFolder.setOnClickListener { openFolder() }
         val fontPath = getPrefString(PreferKey.fontFolder)
         if (fontPath.isNullOrEmpty()) {
-            openFolder()
+            loadFontFiles(null)
         } else {
             if (fontPath.isContentScheme()) {
                 val doc = DocumentFile.fromTreeUri(requireContext(), Uri.parse(fontPath))
                 if (doc?.canRead() == true) {
                     loadFontFiles(FileDoc.fromDocumentFile(doc))
                 } else {
-                    openFolder()
+                    loadFontFiles(null)
                 }
             } else {
                 loadFontFilesByPermission(fontPath)
@@ -102,25 +106,20 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         }
     }
 
-    override fun onMenuItemClick(item: MenuItem?): Boolean {
-        when (item?.itemId) {
-            R.id.menu_default -> {
-                val requireContext = requireContext()
-                alert(titleResource = R.string.system_typeface) {
-                    items(
-                        requireContext.resources.getStringArray(R.array.system_typefaces).toList()
-                    ) { _, i ->
-                        AppConfig.systemTypefaces = i
-                        onDefaultFontChange()
-                        dismissAllowingStateLoss()
-                    }
-                }
-            }
-            R.id.menu_other -> {
-                openFolder()
+    private fun resizeFonts(count: Int) {
+        if (dialog?.isShowing != true) return
+        val height = resources.configuration.screenHeightDp.coerceAtLeast(1)
+        setLayout(1f, ((170 + count.coerceIn(1, 8) * 84).toFloat() / height).coerceIn(.32f, .78f))
+    }
+
+    private fun systemFonts() {
+        alert(titleResource = R.string.system_typeface) {
+            items(resources.getStringArray(R.array.system_typefaces).toList()) { _, i ->
+                AppConfig.systemTypefaces = i
+                onDefaultFontChange()
+                dismissAllowingStateLoss()
             }
         }
-        return true
     }
 
     private fun openFolder() {
@@ -151,14 +150,17 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
             .request()
     }
 
-    private fun loadFontFiles(fileDoc: FileDoc) {
+    private fun loadFontFiles(fileDoc: FileDoc?) {
         execute {
-            val fontItems = fileDoc.list {
+            val fontItems = fileDoc?.list {
                 it.name.matches(fontRegex)
             } ?: ArrayList()
             mergeFontItems(fontItems, getLocalFonts())
         }.onSuccess {
+            binding.fontHint.visibility = if (it.isEmpty()) View.VISIBLE else View.GONE
+            binding.toolBar.subtitle = "本地字体 · ${it.size} 款"
             adapter.setItems(it)
+            resizeFonts(it.size)
         }.onError {
             AppLog.put("加载字体文件失败\n${it.localizedMessage}", it)
             toastOnUi("getFontFiles:${it.localizedMessage}")

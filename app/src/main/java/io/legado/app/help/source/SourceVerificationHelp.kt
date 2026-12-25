@@ -83,11 +83,13 @@ object SourceVerificationHelp {
         url: String,
         title: String,
         saveResult: Boolean? = false,
-        refetchAfterSuccess: Boolean? = true
+        refetchAfterSuccess: Boolean? = true,
+        readerComment: Boolean = false
     ) {
         source ?: throw NoStackTraceException("startBrowser parameter source cannot be null")
         require(url.length < 64 * 1024) { "startBrowser parameter url too long" }
         appCtx.startActivity<WebViewActivity> {
+            putExtra("readerComment", readerComment)
             putExtra("title", title)
             putExtra("url", url)
             putExtra("sourceOrigin", source.getKey())

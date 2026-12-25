@@ -10,7 +10,7 @@ class ThemeProgressBar(context: Context, attrs: AttributeSet) : ProgressBar(cont
 
     init {
         if (!isInEditMode) {
-            applyTint(context.accentColor)
+            applyTint(if (io.legado.app.help.config.AppConfig.isEInkMode) context.accentColor else io.legado.app.ui.main.InkPalette.accent)
         }
     }
 }

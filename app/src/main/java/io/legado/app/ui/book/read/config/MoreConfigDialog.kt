@@ -4,6 +4,9 @@ import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.widget.TextView
+import io.legado.app.ui.main.dp
+import io.legado.app.ui.main.inkAction
 import android.view.Gravity
 import io.legado.app.ui.main.inkSurface
 import io.legado.app.ui.main.inkHeader
@@ -43,7 +46,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
         super.onStart()
         dialog?.window?.run {
             inkBottom()
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, minOf(486.dpToPx(), (resources.displayMetrics.heightPixels * .74f).toInt()))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, minOf(590.dpToPx(), (resources.displayMetrics.heightPixels * .74f).toInt()))
         }
     }
 
@@ -79,6 +82,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
     class ReadPreferenceFragment : PreferenceFragment(),
         SharedPreferences.OnSharedPreferenceChangeListener {
 
+        private var section = 0
         private val slopSquare by lazy { ViewConfiguration.get(requireContext()).scaledTouchSlop }
 
         @SuppressLint("RestrictedApi")
@@ -89,13 +93,68 @@ class MoreConfigDialog : BasePrefDialogFragment() {
                 removePref(PreferKey.optimizeRender)
                 preferenceScreen.removePreferenceRecursively(PreferKey.optimizeRender)
             }
+            section = savedInstanceState?.getInt("section") ?: 0
+            filterOptions(section)
+        }
+
+        private fun filterOptions(index: Int) {
+            for (i in 0 until preferenceScreen.preferenceCount) {
+                val pref = preferenceScreen.getPreference(i)
+                val group = when (pref.key) {
+                    "screenOrientation", "keep_light", "hideStatusBar", "hideNavigationBar",
+                    "paddingDisplayCutouts", "doubleHorizontalPage", "showBrightnessView" -> 0
+                    "readBodyToLh", "useZhLayout", "textFullJustify", "textBottomJustify",
+                    "showReadTitleAddition", "readBarStyleFollowPage", "optimizeRender" -> 1
+                    "progressBarBehavior", "mouseWheelPage", "volumeKeyPage", "volumeKeyPageOnPlay",
+                    "keyPageOnLongPress", "pageTouchSlop", "customPageKey", "noAnimScrollPage" -> 2
+                    else -> 3
+                }
+                pref.isVisible = group == index
+            }
         }
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
+            listView.itemAnimator = null
             listView.setEdgeEffectColor(primaryColor)
             setDivider(null)
             listView.inkRows()
+            val host = requireParentFragment().requireView() as LinearLayout
+            val bar = LinearLayout(requireContext()).apply {
+                setPadding(context.dp(12), context.dp(3), context.dp(12), context.dp(8))
+            }
+            host.addView(bar, 1)
+            val labels = listOf("屏幕", "排版", "翻页", "交互")
+            val buttons = labels.map { label ->
+                TextView(requireContext()).apply {
+                    text = label
+                    textSize = 14f
+                    bar.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        marginStart = context.dp(2)
+                        marginEnd = context.dp(2)
+                    })
+                }
+            }
+            fun select(index: Int) {
+                buttons.forEachIndexed { i, b ->
+                    b.isSelected = i == index
+                    b.inkAction(b.isSelected)
+                    b.setPadding(0, 0, 0, 0)
+                }
+                if (index != section) {
+                    section = index
+                    filterOptions(index)
+                    (listView.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
+                        ?.scrollToPositionWithOffset(0, 0)
+                }
+            }
+            buttons.forEachIndexed { i, b -> b.setOnClickListener { select(i) } }
+            select(section)
+        }
+
+        override fun onSaveInstanceState(outState: Bundle) {
+            outState.putInt("section", section)
+            super.onSaveInstanceState(outState)
         }
 
         override fun onResume() {

@@ -261,8 +261,7 @@ internal fun LakeSources(host: MainActivity) {
                 }
             }
             if (shown.isEmpty()) item {
-                Text(if (rows.isEmpty()) "暂无书源，点击上方导入" else "没有匹配的书源",
-                    Modifier.padding(16.dp), color = Ink.copy(.7f))
+                InkStatus(if (rows.isEmpty()) "暂无书源，点击上方导入" else "没有匹配的书源")
             }
             items(shown, key = { it.url }) { source ->
                 GlassPane(Modifier.fillMaxWidth(), 22.dp, dark = dark) {

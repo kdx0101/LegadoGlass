@@ -344,12 +344,10 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 20.dp),horizontalAlignment = Alignment.CenterHorizontally) {
                             when {
-                                model.busy -> CircularProgressIndicator(Modifier.size(26.dp),color = Jade)
-                                model.error != null -> {
-                                    Text(model.error.orEmpty(),color = Ink)
-                                    TextButton(model::more) { Text("重试") }
-                                }
-                                model.end -> Text(if(model.books.isEmpty()) "这个分类暂无书籍" else "已显示全部",color = Ink)
+                                model.busy -> InkStatus("正在加载书籍…", loading = true)
+                                model.error != null -> InkStatus(model.error.orEmpty(), action = "重试", onAction = model::more)
+                                model.end && model.books.isEmpty() -> InkStatus("这个分类暂无书籍")
+                                model.end -> Text("已显示全部", color = Ink.copy(.65f))
                                 else -> TextButton(model::more) { Text("加载更多") }
                             }
                         }
@@ -409,8 +407,7 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
                     DiscoveryItem(kind.title,model.category == i,true) { model.switchTo(i); dismiss() }
                 } else {
                     if (visible.isEmpty()) item {
-                        Text(if (sources.isEmpty()) "暂无已启用书源" else "未找到匹配的书源",
-                            Modifier.padding(22.dp),color = Ink.copy(.72f))
+                        InkStatus(if (sources.isEmpty()) "暂无已启用书源" else "未找到匹配的书源")
                     }
                     items(visible,key = {it.id}) { row ->
                         val note = when { !row.hasRules -> " · 无发现规则"; !row.enabled -> " · 发现已关闭"; else -> "" }

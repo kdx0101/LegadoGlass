@@ -17,7 +17,8 @@ import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
-import io.legado.app.lib.theme.ThemeStore
+import io.legado.app.ui.main.InkGlass
+import io.legado.app.ui.main.inkSurface
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.setBackgroundKeepPadding
 import kotlinx.coroutines.CoroutineScope
@@ -81,7 +82,9 @@ abstract class BaseDialogFragment(
             view.findViewById<View>(R.id.vw_bg)?.setOnClickListener(null)
             view.setOnClickListener { dismiss() }
         } else if (!AppConfig.isEInkMode) {
-            view.setBackgroundColor(ThemeStore.backgroundColor())
+            view.inkSurface()
+            dialog?.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            dialog?.window?.setDimAmount(InkGlass.dim)
         }
         onFragmentCreated(view, savedInstanceState)
         observeLiveBus()

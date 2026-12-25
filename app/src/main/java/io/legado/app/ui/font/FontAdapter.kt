@@ -30,6 +30,7 @@ class FontAdapter(context: Context, curFilePath: String, val callBack: CallBack)
         payloads: MutableList<Any>
     ) {
         binding.run {
+            tvFont.typeface = Typeface.DEFAULT
             kotlin.runCatching {
                 val typeface: Typeface? = if (item.isContentScheme) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -48,7 +49,9 @@ class FontAdapter(context: Context, curFilePath: String, val callBack: CallBack)
                 it.printOnDebug()
                 AppLog.put("读取字体 ${item.name} 出错\n${it.localizedMessage}", it, true)
             }
-            tvFont.text = item.name
+            tvFont.text = "${item.name}\n山色入墨，湖光照书。 123"
+            tvFont.setLineSpacing(0f, 1.25f)
+            tvFont.setTextColor(io.legado.app.ui.main.InkPalette.text)
             root.setOnClickListener { callBack.onFontSelect(item) }
             if (item.name == curName) {
                 ivChecked.visible()

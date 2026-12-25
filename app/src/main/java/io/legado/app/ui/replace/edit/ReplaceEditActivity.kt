@@ -3,6 +3,7 @@ package io.legado.app.ui.replace.edit
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import io.legado.app.ui.main.inkCard
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.EditText
@@ -55,6 +56,8 @@ class ReplaceEditActivity :
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        io.legado.app.ui.main.inkPage(this, binding.root)
+        binding.llContent.inkCard()
         softKeyboardTool.attachToWindow(window)
         initView()
         viewModel.initData(intent) {

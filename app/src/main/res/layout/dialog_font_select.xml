@@ -13,6 +13,34 @@
         app:titleTextAppearance="@style/ToolbarTitle"
         app:popupTheme="@style/AppTheme.PopupOverlay" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="14dp"
+        android:paddingBottom="8dp">
+        <TextView
+            android:id="@+id/system_fonts"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="系统字体" />
+        <TextView
+            android:id="@+id/font_folder"
+            android:layout_width="0dp"
+            android:layout_marginStart="10dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="选择文件夹" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/font_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="20dp"
+        android:gravity="center"
+        android:lineSpacingExtra="7dp"
+        android:text="可直接使用系统字体\n也可选择含 TTF 或 OTF 字体的文件夹" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recycler_view"
         android:layout_width="match_parent"

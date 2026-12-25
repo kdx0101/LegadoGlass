@@ -12,6 +12,14 @@ import androidx.core.view.children
 import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.help.config.AppConfig
 
+internal object InkGlass {
+    const val dim = .26f
+    const val shadow = 5
+    const val surfaceAlpha = .94f
+    const val darkLakeAlpha = .32f
+    const val motion = 210
+}
+
 internal object InkPalette {
     const val jade = 0xff286e66.toInt()
     const val mint = 0xff99d9cd.toInt()
@@ -26,12 +34,12 @@ internal fun Context.dp(px: Int) = (px * resources.displayMetrics.density + .5f)
 internal fun View.frost(radius: Int, dark: Boolean = false) {
     background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
         if (dark) intArrayOf(0xf52e393a.toInt(), 0xf51a2326.toInt())
-        else intArrayOf(0xfaffffff.toInt(), 0xcce3f0f1.toInt(), 0xf4ffffff.toInt())
+        else intArrayOf(0xfaffffff.toInt(), 0xdee3f0f1.toInt(), 0xf4ffffff.toInt())
     ).apply {
         cornerRadius = context.dp(radius).toFloat()
         setStroke(context.dp(1), if (dark) 0x44788888 else Color.WHITE)
     }
-    elevation = context.dp(5).toFloat()
+    elevation = context.dp(InkGlass.shadow).toFloat()
     clipToOutline = true
 }
 
@@ -47,7 +55,7 @@ internal fun Window.inkBottom() {
     val gap = context.dp(12)
     setBackgroundDrawableResource(android.R.color.transparent)
     addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-    setDimAmount(.24f)
+    setDimAmount(InkGlass.dim)
     setGravity(Gravity.BOTTOM)
     decorView.setPadding(gap, 0, gap, gap)
 }
@@ -151,7 +159,7 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
     if (!AppConfig.isEInkMode) {
         body.translationY = dp(22).toFloat()
         body.alpha = 0f
-        body.animate().translationY(0f).alpha(1f).setDuration(190).start()
+        body.animate().translationY(0f).alpha(1f).setDuration(InkGlass.motion.toLong()).start()
     }
     sheet.window?.apply {
         inkBottom()
@@ -218,11 +226,11 @@ internal fun androidx.appcompat.widget.SwitchCompat.inkSwitch() {
     thumbDrawable = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(Color.WHITE)
-        setSize(context.dp(24), context.dp(24))
+        setSize(context.dp(26), context.dp(26))
     },context.dp(3))
     fun track(tint: Int) = GradientDrawable().apply {
         cornerRadius = context.dp(16).toFloat()
-        setSize(context.dp(48), context.dp(30))
+        setSize(context.dp(48), context.dp(32))
         setColor(tint)
     }
     trackDrawable = android.graphics.drawable.StateListDrawable().apply {

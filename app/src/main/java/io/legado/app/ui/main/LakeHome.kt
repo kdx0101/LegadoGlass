@@ -127,7 +127,7 @@ internal fun LakeHome(host: MainActivity) {
                 drawLayer(layer)
             }.background(Paper)) {
                 NavHost(nav,"shelf",
-                    enterTransition = { fadeIn(tween(180)) + slideInVertically(tween(210)) { it / 44 } },
+                    enterTransition = { fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { it / 44 } },
                     exitTransition = { fadeOut(tween(130)) }) {
                     composable("shelf") {
                         var managing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -190,7 +190,10 @@ internal fun LakeArt(modifier: Modifier, carousel: Boolean = false, grid: Boolea
     val night = isSystemInDarkTheme()
     val base = if (grid && !night) GridPaper else Paper
     Image(painterResource(R.drawable.glass_lake),null,modifier.drawWithCache {
-        val fade = if (grid) Brush.verticalGradient(
+        val fade = if (night) Brush.verticalGradient(
+            0f to base.copy(.64f), .34f to base.copy(.16f), .53f to base.copy(.06f),
+            (if (carousel) .72f else .96f) to base
+        ) else if (grid) Brush.verticalGradient(
             0f to Color.Transparent, .37f to base.copy(.20f), .47f to base.copy(.08f), .65f to base.copy(.24f),
             .70f to base.copy(.44f), .83f to base.copy(.48f), .96f to base
         ) else if (carousel) Brush.verticalGradient(
@@ -205,7 +208,7 @@ internal fun LakeArt(modifier: Modifier, carousel: Boolean = false, grid: Boolea
             drawRect(fade)
             if (carousel || grid) drawRect(mist)
         }
-    },contentScale = ContentScale.FillBounds, alpha = if (night) .24f else 1f)
+    },contentScale = ContentScale.FillBounds, alpha = if (night) InkGlass.darkLakeAlpha else 1f)
 }
 
 @Composable
@@ -396,10 +399,11 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                 }
             }
             if (books.isNotEmpty() && displayed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(when (filter) { 2 -> "暂无标记为连载中的书籍"; 3 -> "暂无已完结的书籍"; else -> "暂无未读章节" },color = Ink)
-                    TextButton({ filter = 0 }) { Text("查看全部书籍",color = Jade) }
-                }
+                InkStatus(when (filter) {
+                    2 -> "暂无标记为连载中的书籍"
+                    3 -> "暂无已完结的书籍"
+                    else -> "暂无未读章节"
+                }, action = "查看全部书籍") { filter = 0 }
             }
             if (!carousel) itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
                 val book = entry.book

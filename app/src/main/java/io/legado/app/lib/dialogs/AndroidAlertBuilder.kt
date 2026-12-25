@@ -143,6 +143,7 @@ internal class AndroidAlertBuilder(override val ctx: Context) : AlertBuilder<Ale
 
     override fun build(): AlertDialog {
         val dialog = builder.create()
+        if (!AppConfig.isEInkMode) dialog.setOnShowListener { dialog.applyTint() }
         if (AppConfig.isEInkMode) {
             dialog.window?.run {
                 val attr = attributes

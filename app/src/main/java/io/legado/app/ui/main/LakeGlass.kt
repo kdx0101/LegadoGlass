@@ -68,8 +68,8 @@ internal fun GlassPane(
     val shape = RoundedCornerShape(radius)
     val live = source != null && Build.VERSION.SDK_INT >= 31
     val tint = if (dark) Color(0xff142729) else if (navigation) Color.White else Color(0xfff3fbfc)
-    val alpha = if (navigation) .95f else if (live) .73f else .93f
-    Box(modifier.shadow(if (navigation) 13.dp else 8.dp, shape, ambientColor = Color(0x55436368),
+    val alpha = if (live && !navigation) .76f else InkGlass.surfaceAlpha
+    Box(modifier.shadow(if (navigation) 10.dp else InkGlass.shadow.dp, shape, ambientColor = Color(0x55436368),
         spotColor = Color(0x66436368)).clip(shape)
         .border(1.dp, Color.White.copy(alpha = if (dark) .25f else .92f),shape)) {
         if (source != null && Build.VERSION.SDK_INT >= 31) {
@@ -127,7 +127,7 @@ internal fun InkPanel(night: Boolean, modifier: Modifier, content: @Composable B
 @Composable
 internal fun InkSheet(close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = close,containerColor = Color.Transparent,
-        scrimColor = Color(0xff102b2a).copy(.28f),dragHandle = null,
+        scrimColor = Color(0xff102b2a).copy(InkGlass.dim),dragHandle = null,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         InkPanel(isSystemInDarkTheme(),Modifier.padding(12.dp).fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
@@ -178,5 +178,22 @@ internal fun InkCheck(checked: Boolean) {
         if (checked) Jade else Ink.copy(.36f),circle),contentAlignment = Alignment.Center) {
         if (checked) Icon(androidx.compose.ui.res.painterResource(io.legado.app.R.drawable.ic_check),
             null, Modifier.size(18.dp),tint = Paper)
+    }
+}
+
+@Composable
+internal fun InkStatus(message: String, loading: Boolean = false, action: String? = null,
+                      onAction: (() -> Unit)? = null) {
+    GlassPane(Modifier.fillMaxWidth().padding(vertical = 6.dp), 22.dp, dark = isSystemInDarkTheme()) {
+        Column(Modifier.fillMaxWidth().padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = Jade, strokeWidth = 2.dp)
+            Text(message, color = Ink.copy(.78f), fontSize = 14.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (action != null && onAction != null) TextButton(onClick = onAction) {
+                Text(action, color = Jade, fontWeight = FontWeight.Medium)
+            }
+        }
     }
 }
