@@ -1,6 +1,7 @@
 package io.legado.app.lib.prefs
 
 import android.content.Context
+import io.legado.app.ui.main.inkCard
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
@@ -48,6 +49,12 @@ open class Preference(context: Context, attrs: AttributeSet) :
             isBottomBackground: Boolean = false
         ): T? {
             if (viewHolder == null) return null
+            // PreferenceGroupAdapter restores the XML background on rebind, even
+            // when a glass row stays attached. Its empty outline clips the entire row.
+            val row = viewHolder.itemView
+            if (row.clipToOutline && row.background !is android.graphics.drawable.GradientDrawable) {
+                row.inkCard()
+            }
             val tvTitle = viewHolder.findViewById(R.id.preference_title) as? TextView
             tvTitle?.let {
                 tvTitle.text = title
