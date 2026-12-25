@@ -11,7 +11,7 @@ import io.legado.app.data.appDb
 import io.legado.app.databinding.ActivityWelcomeBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
-import io.legado.app.lib.theme.accentColor
+import io.legado.app.ui.main.InkPalette
 import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.main.MainActivity
@@ -30,8 +30,15 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
     override val binding by viewBinding(ActivityWelcomeBinding::inflate)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
-        binding.ivBook.setColorFilter(accentColor)
-        binding.vwTitleLine.setBackgroundColor(accentColor)
+        val name = applicationInfo.loadLabel(packageManager).toString()
+        binding.title.apply {
+            contentDescription = name
+            text = if (resources.configuration.screenHeightDp >= 510 && name.length == 2)
+                name.toList().joinToString("\n") else name
+            setTextColor(InkPalette.text)
+        }
+        binding.tagline.setTextColor(InkPalette.accent)
+        binding.tagline.visibility = binding.title.visibility
         // 避免从桌面启动程序后，会重新实例化入口类的activity
         if (intent.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT != 0) {
             finish()
@@ -53,9 +60,8 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
                     Theme.Dark -> getPrefString(PreferKey.welcomeImageDark)?.let { path ->
                         val size = windowManager.windowSize
                         BitmapUtils.decodeBitmap(path, size.widthPixels, size.heightPixels).let {
-                            binding.tvLegado.visible(AppConfig.welcomeShowTextDark)
+                            binding.title.visible(AppConfig.welcomeShowTextDark)
                             binding.ivBook.visible(AppConfig.welcomeShowIconDark)
-                            binding.tvGzh.visible(AppConfig.welcomeShowTextDark)
                             window.decorView.background = BitmapDrawable(resources, it)
                             return
                         }
@@ -64,9 +70,8 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
                     else -> getPrefString(PreferKey.welcomeImage)?.let { path ->
                         val size = windowManager.windowSize
                         BitmapUtils.decodeBitmap(path, size.widthPixels, size.heightPixels).let {
-                            binding.tvLegado.visible(AppConfig.welcomeShowText)
+                            binding.title.visible(AppConfig.welcomeShowText)
                             binding.ivBook.visible(AppConfig.welcomeShowIcon)
-                            binding.tvGzh.visible(AppConfig.welcomeShowText)
                             window.decorView.background = BitmapDrawable(resources, it)
                             return
                         }
@@ -74,7 +79,7 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
                 }
             }
         }
-        super.upBackgroundImage()
+        binding.root.background = WelcomeLake(this, AppConfig.isNightTheme)
     }
 
     private fun startMainActivity() {

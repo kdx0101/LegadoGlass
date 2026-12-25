@@ -1,0 +1,4 @@
+<resources>
+    <string name="ink_launch_tagline" translatable="false">以墨为海，执卷为舟</string>
+    <color name="ink_launch_paper">#F7FAF9</color>
+</resources>

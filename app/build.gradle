@@ -80,7 +80,7 @@ android {
                 signingConfig signingConfigs.myConfig
             }
             applicationIdSuffix '.release'
-            manifestPlaceholders.put("app_name", "澄阅")
+            manifestPlaceholders.put("app_name", "墨舟")
 
             minifyEnabled true
             shrinkResources = true
@@ -90,7 +90,7 @@ android {
             if (project.hasProperty("RELEASE_STORE_FILE")) {
                 signingConfig signingConfigs.myConfig
             }
-            manifestPlaceholders.put("app_name", "澄阅")
+            manifestPlaceholders.put("app_name", "墨舟")
 
             applicationIdSuffix '.debug'
             versionNameSuffix 'debug'
