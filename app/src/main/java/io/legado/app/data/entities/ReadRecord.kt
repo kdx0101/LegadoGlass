@@ -12,3 +12,7 @@ data class ReadRecord(
     @ColumnInfo(defaultValue = "0")
     var lastRead: Long = System.currentTimeMillis()
 )
+
+// Local calendar date as an epoch day, independent of subsequent timezone changes.
+@Entity(tableName = "dailyReading", primaryKeys = ["day", "bookName"])
+data class DailyReading(val day: Long, val bookName: String, val millis: Long)

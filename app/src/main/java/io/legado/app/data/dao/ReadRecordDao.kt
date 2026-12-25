@@ -1,11 +1,42 @@
 package io.legado.app.data.dao
 
 import androidx.room.*
+import io.legado.app.data.entities.DailyReading
+import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+import java.time.ZoneId
 import io.legado.app.data.entities.ReadRecord
 import io.legado.app.data.entities.ReadRecordShow
 
 @Dao
 interface ReadRecordDao {
+    @Query("SELECT bookName, SUM(readTime) AS readTime, MAX(lastRead) AS lastRead FROM readRecord WHERE readTime > 0 GROUP BY bookName ORDER BY readTime DESC, bookName")
+    fun ranking(): Flow<List<ReadRecordShow>>
+
+    @Query("SELECT day, SUM(millis) AS millis FROM dailyReading GROUP BY day ORDER BY day")
+    fun days(): Flow<List<DayTotal>>
+
+    @Query("SELECT millis FROM dailyReading WHERE day=:day AND bookName=:title")
+    fun dayTime(day: Long, title: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveDay(row: DailyReading)
+
+    @Transaction
+    fun recordSession(title: String, start: Long, end: Long, zone: ZoneId) {
+        if (title.isBlank() || start <= 0 || start >= end) return
+        val total = getReadTime("", title) ?: 0L
+        insert(ReadRecord("", title, total + (end - start), end))
+        var cursor = start
+        while (cursor < end) {
+            val date = Instant.ofEpochMilli(cursor).atZone(zone).toLocalDate()
+            val until = minOf(end, date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+            val day = date.toEpochDay()
+            saveDay(DailyReading(day, title, (dayTime(day, title) ?: 0L) + (until - cursor)))
+            cursor = until
+        }
+    }
+
 
     @Query("select distinct bookName from readRecord where readTime > 0")
     fun watchedTitles(): kotlinx.coroutines.flow.Flow<List<String>>
@@ -51,8 +82,22 @@ interface ReadRecordDao {
     fun delete(vararg record: ReadRecord)
 
     @Query("delete from readRecord")
-    fun clear()
+    fun clearTotals()
+
+    @Query("DELETE FROM dailyReading")
+    fun clearDaily()
+
+    @Transaction
+    fun clear() { clearTotals(); clearDaily() }
 
     @Query("delete from readRecord where bookName = :bookName")
-    fun deleteByName(bookName: String)
+    fun deleteTotal(bookName: String)
+
+    @Query("DELETE FROM dailyReading WHERE bookName = :bookName")
+    fun deleteDays(bookName: String)
+
+    @Transaction
+    fun deleteByName(bookName: String) { deleteTotal(bookName); deleteDays(bookName) }
 }
+
+data class DayTotal(val day: Long, val millis: Long)

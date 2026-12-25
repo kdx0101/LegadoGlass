@@ -8,7 +8,6 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.entities.BookSource
-import io.legado.app.data.entities.ReadRecord
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
@@ -74,12 +73,12 @@ object ReadBook : CoroutineScope by MainScope() {
     var bookSource: BookSource? = null
     var msg: String? = null
     private val loadingChapters = arrayListOf<Int>()
-    private val readRecord = ReadRecord()
     private val chapterLoadingJobs = ConcurrentHashMap<Int, Coroutine<*>>()
     private val prevChapterLoadingLock = Mutex()
     private val curChapterLoadingLock = Mutex()
     private val nextChapterLoadingLock = Mutex()
-    var readStartTime: Long = System.currentTimeMillis()
+    @Volatile private var recordTitle = ""
+    @Volatile var readStartTime: Long = 0L
 
     /* 跳转进度前进度记录 */
     var lastBookProgress: BookProgress? = null
@@ -98,8 +97,10 @@ object ReadBook : CoroutineScope by MainScope() {
     fun resetData(book: Book) {
         releaseAndCancel()
         ReadBook.book = book
-        readRecord.bookName = book.name
-        readRecord.readTime = appDb.readRecordDao.getReadTime(book.name) ?: 0
+        synchronized(this) {
+            recordTitle = book.name
+            if (readStartTime != 0L) readStartTime = System.currentTimeMillis()
+        }
         chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)
         simulatedChapterSize = if (book.readSimulating()) {
             book.simulatedTotalChapterNum()
@@ -282,16 +283,16 @@ object ReadBook : CoroutineScope by MainScope() {
         }
     }
 
-    fun upReadTime() {
-        executor.execute {
-            if (!AppConfig.enableReadRecord) {
-                return@execute
-            }
-            readRecord.readTime = readRecord.readTime + System.currentTimeMillis() - readStartTime
-            readStartTime = System.currentTimeMillis()
-            readRecord.lastRead = System.currentTimeMillis()
-            appDb.readRecordDao.insert(readRecord)
-        }
+    @Synchronized
+    fun upReadTime(pause: Boolean = false) {
+        val start = readStartTime
+        if (start == 0L) return
+        val end = System.currentTimeMillis()
+        readStartTime = if (pause) 0L else end
+        val title = recordTitle
+        if (!AppConfig.enableReadRecord || title.isBlank()) return
+        val zone = java.time.ZoneId.systemDefault()
+        executor.execute { appDb.readRecordDao.recordSession(title, start, end, zone) }
     }
 
     fun upMsg(msg: String?) {

@@ -241,6 +241,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
                 .padding(start = 16.dp,end = 16.dp,top = top + 19.dp,bottom = bottom + 112.dp)) {
                 Box(Modifier.padding(start = 6.dp).heightIn(min = 108.dp)) { LakeTitle("设置") }
+                ReadingCard { open("readingStats") }
                 SettingsGroup("我的阅读") {
                     SettingsLink("我的书签",R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
                     SettingsLine()

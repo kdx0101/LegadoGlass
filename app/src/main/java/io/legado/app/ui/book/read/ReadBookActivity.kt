@@ -362,6 +362,7 @@ class ReadBookActivity : BaseReadBookActivity(), io.legado.app.ui.font.FontSelec
 
     override fun onPause() {
         super.onPause()
+        ReadBook.upReadTime(pause = !BaseReadAloudService.isPlay())
         autoPageStop()
         backupJob?.cancel()
         ReadBook.saveRead()
