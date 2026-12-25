@@ -501,14 +501,16 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
     val selected = model.selected
     var picker by remember(selected,model.entries) { mutableStateOf<ExploreKind?>(null) }
     val rows = remember(model.entries) { directoryRows(model.entries) }
-    LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(13.dp,15.dp,13.dp,130.dp),
+    val dark = isSystemInDarkTheme()
+    fun List<ExploreKind>.isFilter() = all { it.type == "select" && it.chars?.isJsonArray == true }
+    val filters = rows.takeWhile { it.isFilter() }
+    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(),contentPadding = PaddingValues(15.dp,12.dp,15.dp,110.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         sources.forEach { row ->
             val opened = row == selected && !collapsed
             item(key = row.id) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(
-                        Jade.copy(if (opened) .19f else .09f).compositeOver(Paper), Paper)))
+                GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = dark) {
+                Row(Modifier.fillMaxWidth().background(Jade.copy(if (opened) .12f else .02f))
                     .combinedClickable(onLongClick = { actions(row) },onLongClickLabel = "书源操作",
                         onClick = {
                             if (!row.available) actions(row)
@@ -524,13 +526,40 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
                         if (opened) "收起" else if (row.available) "展开" else "书源操作",
                         Modifier.size(22.dp).rotate(if (opened || !row.available) 0f else -90f),tint = Ink)
                 }
+                }
             }
             if (opened) {
                 if (model.entries.isEmpty()) item {
                     if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth(),color = Jade)
                     else TextButton({ model.choose(row,true) }) { Text("重新加载分类",color = Jade) }
                 }
-                items(rows) { group ->
+                if (filters.isNotEmpty()) item {
+                    GlassPane(Modifier.fillMaxWidth(), 23.dp, dark = dark) {
+                        Column(Modifier.padding(horizontal = 15.dp, vertical = 5.dp)) {
+                            filters.forEachIndexed { index, fields ->
+                                if (index > 0) HorizontalDivider(color = Jade.copy(.12f))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    fields.forEachIndexed { column, field ->
+                                        if (column > 0) VerticalDivider(Modifier.height(24.dp), color = Jade.copy(.14f))
+                                        Row(Modifier.weight(field.style().layout_flexBasisPercent.takeIf { it > 0f } ?: 1f)
+                                            .clickable { picker = field }.heightIn(min = 52.dp)
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(field.title, color = Ink.copy(.62f), fontSize = 12.sp)
+                                                Text(field.default.orEmpty(), color = Ink, fontSize = 14.sp,
+                                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            Icon(painterResource(R.drawable.ic_arrow_down), "选择" + field.title,
+                                                Modifier.size(16.dp), tint = Jade)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                items(rows.drop(filters.size)) { group ->
                     val section = group.singleOrNull()?.takeIf { it.type != "select" && it.url.isNullOrBlank() }
                     if (section != null) {
                         val name = section.title.trim { !it.isLetterOrDigit() && it !in "【】[]（）()" }
@@ -548,10 +577,9 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
                             val active = entry == model.kinds.getOrNull(model.category)
                             val link = !entry.url.isNullOrBlank()
                             Row(Modifier.weight(entry.style().layout_flexBasisPercent.takeIf { it > 0f } ?: 1f)
-                                .clip(RoundedCornerShape(if (select) 16.dp else 24.dp))
-                                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
-                                    Jade.copy(if(active) .25f else if (select) .12f else .085f).compositeOver(Paper),
-                                    Jade.copy(if(active) .13f else .025f).compositeOver(Paper))))
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (active) Jade else if (dark) Ink.copy(.07f) else androidx.compose.ui.graphics.Color.White.copy(.79f))
+                                .border(1.dp, Jade.copy(if (active) .28f else .10f), RoundedCornerShape(16.dp))
                                 .clickable(enabled = select || link) {
                                     if (select) picker = entry
                                     else {
@@ -561,7 +589,7 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
                                 }.heightIn(min = 46.dp).padding(horizontal = 8.dp,vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (select) entry.title + " " + entry.default.orEmpty() else entry.title,
-                                    Modifier.weight(1f),color = if (active) Jade else Ink,fontSize = 14.sp,
+                                    Modifier.weight(1f),color = if (active) Paper else Ink,fontSize = 14.sp,
                                     textAlign = TextAlign.Center,lineHeight = 19.sp)
                                 if (select) Icon(painterResource(R.drawable.ic_arrow_down),"选择",
                                     Modifier.size(15.dp),tint = Ink.copy(.55f))

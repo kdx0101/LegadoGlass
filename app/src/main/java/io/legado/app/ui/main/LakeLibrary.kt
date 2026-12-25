@@ -30,6 +30,8 @@ import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.book.cache.CacheActivity
+import io.legado.app.ui.book.source.edit.BookSourceEditActivity
+import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
@@ -206,40 +208,101 @@ internal fun BookActions(saved: Boolean, shelf: () -> Unit, read: () -> Unit,
     }
 }
 
-private data class SourceRow(val url: String,val title: String,val enabled: Boolean,val latency: Long)
+private data class SourceRow(val url: String, val title: String, val enabled: Boolean,
+    val latency: Long, val group: String?, val login: Boolean, val explore: Boolean)
 
 @Composable
 internal fun LakeSources(host: MainActivity) {
     val dao = appDb.bookSourceDao
     val rows by remember { dao.flowAll().map { all ->
-        all.map { SourceRow(it.bookSourceUrl,it.bookSourceName,it.enabled,it.respondTime) }
+        all.map { SourceRow(it.bookSourceUrl, it.bookSourceName, it.enabled, it.respondTime,
+            it.bookSourceGroup, it.hasLoginUrl, it.hasExploreUrl && it.enabledExplore) }
     } }.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf("") }
-    PageFrame("书源管理",back = { host.onBackPressedDispatcher.onBackPressed() }) {
-        GlassPane(Modifier.fillMaxWidth(),22.dp,dark = isSystemInDarkTheme()) {
-            Column {
-                SettingRow("导入与批量管理") { host.startActivity<BookSourceActivity>() }
-                if (rows.isNotEmpty()) OutlinedTextField(filter,{ filter = it },
-                    Modifier.fillMaxWidth().padding(start = 14.dp,end = 14.dp,bottom = 14.dp),
-                    shape = CircleShape,singleLine = true,placeholder = { Text("按名称筛选书源") },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_search),null,Modifier.size(20.dp),tint = Jade) },
-                    colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Ink.copy(.14f)))
+    var status by rememberSaveable { mutableIntStateOf(0) }
+    var importing by rememberSaveable { mutableStateOf(false) }
+    val shown = remember(rows, filter, status) {
+        rows.filter {
+            (status == 0 || it.enabled == (status == 1)) &&
+                (it.title.contains(filter.trim(), true) || it.group.orEmpty().contains(filter.trim(), true))
+        }
+    }
+    val dark = isSystemInDarkTheme()
+    PageFrame("书源管理", back = { host.onBackPressedDispatcher.onBackPressed() }) {
+        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 130.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                InkPanel(dark, Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("已启用 ${rows.count { it.enabled }} / ${rows.size}",
+                                Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
+                            TextButton({ host.startActivity<BookSourceActivity>() }) { Text("批量管理", color = Jade) }
+                            Text("导入", Modifier.clip(CircleShape).background(Jade).clickable { importing = true }
+                                .padding(horizontal = 18.dp, vertical = 10.dp), color = Paper, fontSize = 15.sp)
+                        }
+                        OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                            shape = CircleShape, singleLine = true, placeholder = { Text("搜索名称或分组") },
+                            leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = Jade) },
+                            trailingIcon = {
+                                if (filter.isNotEmpty()) IconButton({ filter = "" }) {
+                                    Icon(painterResource(R.drawable.ic_baseline_close), "清空")
+                                }
+                            }, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Ink.copy(.14f)))
+                    }
+                }
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("全部", "已启用", "已停用").forEachIndexed { index, name ->
+                        Text(name, Modifier.clip(CircleShape).background(if (index == status) Jade else Jade.copy(.08f))
+                            .clickable { status = index }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            color = if (index == status) Paper else Ink, fontSize = 14.sp)
+                    }
+                }
+            }
+            if (shown.isEmpty()) item {
+                Text(if (rows.isEmpty()) "暂无书源，点击上方导入" else "没有匹配的书源",
+                    Modifier.padding(16.dp), color = Ink.copy(.7f))
+            }
+            items(shown, key = { it.url }) { source ->
+                GlassPane(Modifier.fillMaxWidth(), 22.dp, dark = dark) {
+                    Column(Modifier.padding(horizontal = 17.dp, vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(source.title, Modifier.weight(1f).padding(end = 8.dp, top = 10.dp, bottom = 10.dp),
+                                color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 22.sp)
+                            InkToggle(source.enabled, { checked ->
+                                scope.launch(Dispatchers.IO) { dao.enable(source.url, checked) }
+                            })
+                        }
+                        Text(listOfNotNull(source.group?.takeIf { it.isNotBlank() } ?: "未分组",
+                            if (source.explore) "发现已开启" else null,
+                            if (source.latency in 1L..179999L) "${source.latency} ms" else null).joinToString("  ·  "),
+                            color = Ink.copy(.65f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        HorizontalDivider(Modifier.padding(top = 12.dp), color = Jade.copy(.14f))
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                            TextButton({ host.startActivity<BookSourceEditActivity> { putExtra("sourceUrl", source.url) } }) {
+                                Text("编辑", color = Jade)
+                            }
+                            if (source.login) TextButton({ host.startActivity<SourceLoginActivity> {
+                                putExtra("type", "bookSource")
+                                putExtra("key", source.url)
+                            } }) { Text("登录", color = Jade) }
+                        }
+                    }
+                }
             }
         }
-        Text("已启用 ${rows.count { it.enabled }} / ${rows.size}",Modifier.padding(vertical = 16.dp),color = Ink)
-        LazyColumn(contentPadding = PaddingValues(bottom = 130.dp)) {
-            items(rows.filter { it.title.contains(filter,true) },key = { it.url }) { source ->
-                GlassPane(Modifier.fillMaxWidth().padding(bottom = 10.dp),22.dp,dark = isSystemInDarkTheme()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp,vertical = 8.dp),verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(source.title,color = Ink)
-                        if(source.latency in 1L..179999L) Text("${source.latency} ms",color = Jade,fontSize = 12.sp)
-                    }
-                    InkToggle(source.enabled,{ checked ->
-                        scope.launch(Dispatchers.IO) { dao.enable(source.url,checked) }
-                    })
-                }
+    }
+    if (importing) InkSheet({ importing = false }) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("导入书源", Modifier.padding(20.dp, 10.dp), color = Ink, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+            listOf("网络链接" to R.id.menu_import_onLine, "本地文件" to R.id.menu_import_local,
+                "扫描二维码" to R.id.menu_import_qr, "手动新建" to R.id.menu_add_book_source).forEach { (label, id) ->
+                SettingRow(label) {
+                    importing = false
+                    host.startActivity<BookSourceActivity> { putExtra("sourceAction", id) }
                 }
             }
         }

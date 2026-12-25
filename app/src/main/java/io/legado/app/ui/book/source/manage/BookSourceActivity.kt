@@ -1,6 +1,11 @@
 package io.legado.app.ui.book.source.manage
 
 import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkBottom
+import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.inkCard
+import io.legado.app.ui.main.dp
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.Menu
@@ -152,7 +157,11 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         initLiveDataGroup()
         initSelectActionBar()
         resumeCheckSource()
-        if (!LocalConfig.bookSourcesHelpVersionIsLast) {
+        binding.selectActionBar.inkCard(12, 8)
+        val requested = intent.getIntExtra("sourceAction", 0)
+        if (requested != 0) {
+            if (savedInstanceState == null) binding.root.post { if (!isFinishing && !isDestroyed) importAction(requested) }
+        } else if (!LocalConfig.bookSourcesHelpVersionIsLast) {
             showHelp("SourceMBookHelp")
         }
     }
@@ -171,17 +180,24 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
         return super.onPrepareOptionsMenu(menu)
     }
 
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
+    private fun importAction(action: Int): Boolean {
+        when (action) {
             R.id.menu_add_book_source -> startActivity<BookSourceEditActivity>()
             R.id.menu_import_qr -> qrResult.launch()
-            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
             R.id.menu_import_local -> importDoc.launch {
                 mode = HandleFileContract.FILE
                 allowExtensions = arrayOf("txt", "json")
             }
-
             R.id.menu_import_onLine -> showImportDialog()
+            else -> return false
+        }
+        return true
+    }
+
+    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
+        if (importAction(item.itemId)) return true
+        when (item.itemId) {
+            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
 
             R.id.menu_sort_desc -> {
                 sortAscending = !sortAscending
@@ -591,28 +607,62 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
             .getAsString(importRecordKey)
             ?.splitNotBlank(",")
             ?.toMutableList() ?: mutableListOf()
-        alert(titleResource = R.string.import_on_line) {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                editView.hint = "url"
-                editView.setFilterValues(cacheUrls)
-                editView.delCallBack = {
-                    cacheUrls.remove(it)
-                    aCache.put(importRecordKey, cacheUrls.joinToString(","))
-                }
+        val sheet = android.app.Dialog(this)
+        val form = DialogEditTextBinding.inflate(layoutInflater)
+        val body = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            inkSurface(28)
+            setPadding(dp(6), dp(18), dp(6), dp(12))
+        }
+        body.addView(android.widget.TextView(this).apply {
+            text = "网络导入"
+            textSize = 21f
+            setTextColor(InkPalette.text)
+            setPadding(dp(17), 0, dp(17), dp(12))
+        })
+        form.editView.apply {
+            hint = "输入或粘贴书源链接"
+            maxLines = 4
+            setTextColor(InkPalette.text)
+            setFilterValues(cacheUrls)
+            delCallBack = {
+                cacheUrls.remove(it)
+                aCache.put(importRecordKey, cacheUrls.joinToString(","))
             }
-            customView { alertBinding.root }
-            okButton {
-                val text = alertBinding.editView.text?.toString()
-                text?.let {
-                    if (it.isAbsUrl() && !cacheUrls.contains(it)) {
-                        cacheUrls.add(0, it)
+        }
+        body.addView(form.root, -1, -2)
+        body.addView(android.widget.LinearLayout(this).apply {
+            gravity = android.view.Gravity.END
+            setPadding(dp(12), dp(10), dp(12), 0)
+            fun action(label: String, click: () -> Unit) {
+                addView(android.widget.TextView(context).apply {
+                    text = label
+                    textSize = 16f
+                    setTextColor(InkPalette.accent)
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(dp(18), 0, dp(18), 0)
+                    setOnClickListener { click() }
+                }, -2, dp(48))
+            }
+            action("取消") { sheet.dismiss() }
+            action("预览书源") {
+                val text = form.editView.text?.toString()?.trim().orEmpty()
+                if (text.isBlank()) {
+                    form.editView.error = "请填写书源链接"
+                } else {
+                    if (text.isAbsUrl() && !cacheUrls.contains(text)) {
+                        cacheUrls.add(0, text)
                         aCache.put(importRecordKey, cacheUrls.joinToString(","))
                     }
-                    showDialogFragment(ImportBookSourceDialog(it))
+                    sheet.dismiss()
+                    showDialogFragment(ImportBookSourceDialog(text))
                 }
             }
-            cancelButton()
-        }
+        })
+        sheet.setContentView(body)
+        sheet.window?.inkBottom()
+        sheet.show()
+        sheet.window?.setLayout(-1, -2)
     }
 
     override fun observeLiveBus() {

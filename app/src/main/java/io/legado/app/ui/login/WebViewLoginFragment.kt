@@ -39,8 +39,10 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         setSupportToolbar(binding.titleBar.toolbar)
+        io.legado.app.ui.main.inkPage(requireActivity(), view)
         viewModel.source?.let {
-            binding.titleBar.title = getString(R.string.login_source, it.getTag())
+            binding.titleBar.title = "书源登录"
+            binding.titleBar.toolbar.subtitle = it.getTag()
             initWebView(it)
         }
     }

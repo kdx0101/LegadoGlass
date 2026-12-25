@@ -1,6 +1,8 @@
 package io.legado.app.ui.login
 
 import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.frost
 import android.content.DialogInterface
 import android.os.Bundle
 import android.text.InputType
@@ -55,7 +57,11 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
         val source = viewModel.source ?: return
         io.legado.app.ui.main.inkDialog(view,binding.toolBar)
         binding.vwBg.inkSurface(26)
-        binding.toolBar.title = getString(R.string.login_source, source.getTag())
+        binding.toolBar.title = "书源登录"
+        binding.toolBar.subtitle = source.getTag()
+        binding.toolBar.setNavigationIcon(R.drawable.ic_arrow_back)
+        binding.toolBar.setNavigationOnClickListener { dismiss() }
+        binding.flexbox.setPadding(12.dpToPx(), 0, 12.dpToPx(), 16.dpToPx())
         val loginInfo = source.getLoginInfoMap()
         val loginUi = source.loginUi()
         try {
@@ -69,6 +75,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
                         binding.flexbox.addView(it.root)
                         it.root.id = index + 1000
                         it.textInputLayout.hint = rowUi.name
+                        it.editText.setTextColor(InkPalette.text)
                         it.editText.setText(loginInfo?.get(rowUi.name))
                     }
 
@@ -80,6 +87,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
                         binding.flexbox.addView(it.root)
                         it.root.id = index + 1000
                         it.textInputLayout.hint = rowUi.name
+                        it.editText.setTextColor(InkPalette.text)
                         it.editText.inputType =
                             InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_CLASS_TEXT
                         it.editText.setText(loginInfo?.get(rowUi.name))
@@ -94,7 +102,10 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
                         rowUi.style().apply(it.root)
                         it.root.id = index + 1000
                         it.textView.text = rowUi.name
-                        it.textView.setPadding(16.dpToPx())
+                        it.textView.frost(20, io.legado.app.help.config.AppConfig.isNightTheme)
+                        it.textView.setTextColor(InkPalette.accent)
+                        it.textView.setPadding(12.dpToPx())
+                        it.textView.maxLines = 2
                         it.root.onClick {
                             handleButtonClick(source, rowUi, loginUi)
                         }

@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.source.edit
 
 import io.legado.app.ui.main.inkSegments
+import io.legado.app.ui.main.inkSurface
 import io.legado.app.ui.main.inkRows
 import android.content.Intent
 import android.os.Bundle
@@ -184,7 +185,8 @@ class BookSourceEditActivity :
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.layoutManager = NoChildScrollLinearLayoutManager(this)
         binding.recyclerView.adapter = adapter
-        binding.tabLayout.setBackgroundColor(backgroundColor)
+        binding.sourceOptions.inkSurface(19)
+        binding.tabLayout.inkSurface(24)
         binding.tabLayout.inkSegments()
         binding.recyclerView.inkRows()
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {

@@ -30,6 +30,10 @@ import io.legado.app.utils.dpToPx
 import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.setLayout
+import io.legado.app.ui.main.inkBottom
+import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.InkPalette
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
@@ -56,7 +60,8 @@ class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
 
     override fun onStart() {
         super.onStart()
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog?.window?.inkBottom()
+        setLayout(1f, .78f)
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -73,7 +78,13 @@ class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
         binding.rotateLoading.visible()
         initMenu()
         binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
+        io.legado.app.ui.main.inkDialog(view, binding.toolBar)
+        view.inkSurface(28)
+        binding.recyclerView.inkRows()
         binding.recyclerView.adapter = adapter
+        binding.tvOk.setTextColor(InkPalette.accent)
+        binding.tvCancel.setTextColor(InkPalette.text)
+        binding.tvFooterLeft.setTextColor(InkPalette.accent)
         binding.tvCancel.visible()
         binding.tvCancel.setOnClickListener {
             dismissAllowingStateLoss()
