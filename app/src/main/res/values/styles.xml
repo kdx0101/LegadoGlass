@@ -23,7 +23,7 @@
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowBackground">@color/ink_launch_paper</item>
         <item name="android:windowSplashScreenBackground">@color/ink_launch_paper</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 
     <!-- Base application theme. -->
