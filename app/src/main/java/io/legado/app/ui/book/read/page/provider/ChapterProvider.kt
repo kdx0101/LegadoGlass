@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read.page.provider
 
+import io.legado.app.ui.book.read.HighlightRanges
+import io.legado.app.ui.book.read.markHighlights
 import android.graphics.Paint.FontMetrics
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -517,6 +519,7 @@ object ChapterProvider {
 
             else -> y
         }
+        val highlights = if (isTitle) emptyList() else HighlightRanges.find(text)
         for (lineIndex in 0 until layout.lineCount) {
             val textLine = TextLine(isTitle = isTitle)
             if (durY + textHeight > visibleHeight) {
@@ -602,6 +605,7 @@ object ChapterProvider {
             stringBuilder.append(lineText)
             textLine.upTopBottom(durY, textHeight, fontMetrics)
             val textPage = textPages.last()
+            textLine.markHighlights(highlights, lineStart, lineEnd)
             textPage.addLine(textLine)
             durY += textHeight * lineSpacingExtra
             if (textPage.height < durY) {

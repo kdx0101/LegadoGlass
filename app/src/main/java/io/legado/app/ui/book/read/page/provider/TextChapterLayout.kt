@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read.page.provider
 
+import io.legado.app.ui.book.read.HighlightRanges
+import io.legado.app.ui.book.read.markHighlights
 import android.graphics.Paint
 import android.text.Layout
 import android.text.StaticLayout
@@ -463,6 +465,7 @@ class TextChapterLayout(
 
             else -> durY
         }
+        val highlights = if (isTitle) emptyList() else HighlightRanges.find(text)
         for (lineIndex in 0 until layout.lineCount) {
             val textLine = TextLine(isTitle = isTitle)
             prepareNextPageIfNeed(durY + textHeight)
@@ -527,6 +530,7 @@ class TextChapterLayout(
             stringBuilder.append(lineText)
             textLine.upTopBottom(durY, textHeight, fontMetrics)
             val textPage = pendingTextPage
+            textLine.markHighlights(highlights, lineStart, lineEnd)
             textPage.addLine(textLine)
             durY += textHeight * lineSpacingExtra
             if (textPage.height < durY) {

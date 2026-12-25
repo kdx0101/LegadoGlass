@@ -54,6 +54,7 @@ data class TextLine(
     val chapterIndices: IntRange get() = chapterPosition..chapterPosition + charSize
     val height: Float inline get() = lineBottom - lineTop
     val canvasRecorder = CanvasRecorderFactory.create()
+    internal var highlightMask = 0
     var searchResultColumnCount = 0
     var isReadAloud: Boolean = false
         set(value) {
@@ -233,7 +234,8 @@ data class TextLine(
         if (wordSpacing != 0f && (!atLeastApi26 || !wordSpacingWorking)) {
             return false
         }
-        return searchResultColumnCount == 0
+        return searchResultColumnCount == 0 && (highlightMask == 0 || isReadAloud ||
+            !io.legado.app.ui.book.read.ReaderHighlight.enabled(highlightMask))
     }
 
     fun invalidate() {

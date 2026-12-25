@@ -1,0 +1,71 @@
+package io.legado.app
+
+import io.legado.app.ui.book.read.HighlightRanges
+import org.junit.Assert.*
+import io.legado.app.ui.book.read.HighlightGradient
+import io.legado.app.ui.book.read.HighlightStyle
+import org.junit.Test
+import io.legado.app.ui.book.read.parseInkHex
+import io.legado.app.ui.book.read.hexRgb
+
+class HighlightRangesTest {
+    @Test fun gradientStopsAndCustomEndpoints() {
+        val palette = IntArray(6) { 0xff000000.toInt() or (it * 0x202020) }
+        for (preset in HighlightGradient.entries) {
+            val stops = if (preset == HighlightGradient.CUSTOM) listOf(0, 4) else preset.stops
+            stops.forEachIndexed { i, stop ->
+                assertEquals(palette[stop], preset.sample(palette, i.toFloat() / stops.lastIndex, listOf(0, 4)))
+            }
+        }
+        assertEquals(0xff303030.toInt(), HighlightGradient.CANDY.sample(palette, .5f, listOf(0, 4)))
+    }
+
+    @Test fun customStopOrderAndRestore() {
+        val old = HighlightStyle.decode(null, 1202, 0..5)
+        assertEquals(HighlightGradient.CANDY, old.gradient)
+        assertEquals(listOf(0, 2), old.custom)
+        val custom = old.copy(gradient = HighlightGradient.CUSTOM, custom = listOf(0, 4, 3, 2, 1, 0, 2))
+        assertEquals(custom, HighlightStyle.decode(custom.encode(), 0, 0..5))
+        val palette = IntArray(6) { 0xff000000.toInt() or (it * 0x202020) }
+        custom.custom.forEachIndexed { i, stop ->
+            assertEquals(palette[stop], custom.gradient.sample(palette, i / 6f, custom.custom))
+        }
+        assertEquals(old, HighlightStyle.decode("2,1,0,4", 1202, 0..5))
+        assertEquals(old, HighlightStyle.decode("2,1,0,4,9", 1202, 0..5))
+    }
+
+    @Test fun literalColorsAndQuickSwatches() {
+        val teal = parseInkHex("#008a79")!!
+        assertEquals("008A79", teal.hexRgb())
+        assertEquals(-1, parseInkHex("FFFFFF"))
+        assertNull(parseInkHex("FFFF"))
+        assertNull(parseInkHex("FZ0000"))
+        val style = HighlightStyle(2, teal, HighlightGradient.CUSTOM, listOf(-1, 0, teal))
+        assertEquals(style, HighlightStyle.decode(style.encode(), 0, 0..5))
+        val palette = intArrayOf(0xff000000.toInt())
+        assertEquals(-1, style.gradient.sample(palette, 0f, style.custom))
+        assertEquals(palette[0], style.gradient.sample(palette, .5f, style.custom))
+        assertEquals(teal, style.gradient.sample(palette, 1f, style.custom))
+    }
+
+    @Test fun multipleAndNested() {
+        val text = "旁白：“你好『朋友』。”她说：「好。」【任务】\"ok\""
+        val spans = HighlightRanges.find(text)
+        assertEquals(listOf("“你好『朋友』。”", "「好。」", "【任务】", "\"ok\""),
+            spans.map { text.substring(it.first, it.last + 1) })
+        assertEquals(listOf(0, 0, 1, 0), spans.map { it.rule })
+    }
+
+    @Test fun ignoresMissingDelimiters() {
+        assertTrue(HighlightRanges.find("标题”“缺少结尾【测试").isEmpty())
+        assertTrue(HighlightRanges.find("“”【】").isEmpty())
+    }
+
+    @Test fun gradientUsesParagraphOffsets() {
+        val range = HighlightRanges.find("🌊“abcdefg”").single()
+        assertEquals(2, range.first)
+        assertEquals(0f, range.fraction(2))
+        assertEquals(.5f, range.fraction(6))
+        assertEquals(1f, range.fraction(10))
+    }
+}

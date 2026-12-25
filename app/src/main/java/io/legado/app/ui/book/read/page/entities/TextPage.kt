@@ -334,8 +334,15 @@ data class TextPage(
         }
     }
 
+    private var renderedHighlights: Any? = null
+
     fun render(view: ContentTextView): Boolean {
         if (!isCompleted) return false
+        val styles = io.legado.app.ui.book.read.ReaderHighlight.styles
+        if (renderedHighlights !== styles) {
+            if (renderedHighlights != null) invalidateAll()
+            renderedHighlights = styles
+        }
         return canvasRecorder.recordIfNeeded(view.width, renderHeight) {
             drawPage(view, this)
         }

@@ -200,7 +200,7 @@ private fun TypographyPanel(open: (Int) -> Unit) {
     val jade = MaterialTheme.colorScheme.primary
     var revision by remember { mutableIntStateOf(0) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        ReaderTabs(listOf("字体排版", "背景配色", "翻页方式"), tab, Modifier.fillMaxWidth()) { tab = it }
+        ReaderTabs(listOf("字体", "背景", "翻页", "高亮规则"), tab, Modifier.fillMaxWidth()) { tab = it }
         Spacer(Modifier.height(8.dp))
         when (tab) {
             0 -> key(revision) {
@@ -269,6 +269,7 @@ private fun TypographyPanel(open: (Int) -> Unit) {
                 }
                 TextButton({ open(2) }) { Text("自定义配色与边距") }
             }
+            3 -> HighlightPanel()
             2 -> {
                 var anim by remember { mutableIntStateOf(ReadBook.book?.getPageAnim() ?: ReadBookConfig.pageAnim) }
                 listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { i, label ->

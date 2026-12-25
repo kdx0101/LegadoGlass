@@ -22,6 +22,9 @@ data class TextColumn(
 
     override var textLine: TextLine = emptyTextLine
 
+    internal var highlightRule = -1
+    internal var highlightFraction = 0f
+
     var selected: Boolean = false
         set(value) {
             if (field != value) {
@@ -50,6 +53,8 @@ data class TextColumn(
         }
         val textColor = if (textLine.isReadAloud || isSearchResult) {
             ThemeStore.accentColor
+        } else if (highlightRule >= 0) {
+            io.legado.app.ui.book.read.ReaderHighlight.color(highlightRule, highlightFraction, ReadBookConfig.textColor)
         } else {
             ReadBookConfig.textColor
         }
@@ -64,6 +69,7 @@ data class TextColumn(
         } else {
             canvas.drawText(charData, start, y, textPaint)
         }
+        if (highlightRule >= 0) textPaint.color = ReadBookConfig.textColor
         if (selected) {
             canvas.drawRect(start, 0f, end, textLine.height, view.selectedPaint)
         }
