@@ -328,6 +328,7 @@ private fun ThemeSelector(host: MainActivity) {
                         .background(if (selected) Jade.copy(.16f) else Color.Transparent)
                         .selectable(selected, role = Role.RadioButton) {
                             if (!selected) {
+                                host.window.decorView.inkTick()
                                 mode = index.toString()
                                 host.putPrefString(PreferKey.themeMode,mode)
                                 ThemeConfig.applyDayNight(host)

@@ -42,7 +42,7 @@ import kotlinx.coroutines.flow.map
 internal fun LakeDetail(book: Book?, saved: Boolean, shelf: () -> Unit, read: () -> Unit,
                         loading: Boolean, discoveryKind: String?, action: (Int) -> Unit) {
     if (book == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Jade) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { InkRipple() }
         return
     }
     val dark = isSystemInDarkTheme()

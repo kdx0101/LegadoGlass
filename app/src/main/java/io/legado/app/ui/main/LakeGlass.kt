@@ -147,9 +147,12 @@ internal fun InkConfirm(title: String, message: String, label: String, close: ()
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(title,color = Ink,fontSize = 21.sp,fontWeight = FontWeight.Bold)
                 Text(message,color = Ink.copy(.84f),lineHeight = 23.sp)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) {
-                    TextButton(close) { Text("取消",color = Ink) }
-                    TextButton(accept) { Text(label,color = if (destructive) MaterialTheme.colorScheme.error else Jade) }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val accent = if (destructive) MaterialTheme.colorScheme.error else Jade
+                    val button = Modifier.weight(1f).heightIn(min = 48.dp)
+                    val shape = RoundedCornerShape(24.dp)
+                    TextButton(close, button.background(Ink.copy(.07f), shape)) { Text("取消",color = Ink) }
+                    TextButton(accept, button.background(accent.copy(.14f), shape)) { Text(label,color = accent) }
                 }
             }
         }
@@ -160,12 +163,16 @@ internal fun InkConfirm(title: String, message: String, label: String, close: ()
 internal fun InkToggle(checked: Boolean, change: (Boolean) -> Unit) {
     val tint by animateColorAsState(if (checked) Color(InkPalette.jade) else
         MaterialTheme.colorScheme.onSurface.copy(.2f), label = "track")
-    val position by animateDpAsState(if (checked) 19.dp else 3.dp, label = "thumb")
-    Box(Modifier.size(50.dp,48.dp).toggleable(checked, role = Role.Switch, onValueChange = change),
+    val position by animateDpAsState(if (checked) 19.dp else 3.dp, androidx.compose.animation.core.spring(.76f, 650f), label = "thumb")
+    val view = androidx.compose.ui.platform.LocalView.current
+    Box(Modifier.size(50.dp,48.dp).toggleable(checked, role = Role.Switch, onValueChange = {
+        view.inkTick()
+        change(it)
+    }),
         contentAlignment = Alignment.Center) {
         Box(Modifier.size(48.dp,32.dp).background(tint, RoundedCornerShape(16.dp))) {
             Spacer(Modifier.offset(x = position,y = 3.dp).size(26.dp)
-                .shadow(2.dp, RoundedCornerShape(13.dp)).background(Color.White, RoundedCornerShape(13.dp)))
+                .shadow(2.dp, RoundedCornerShape(13.dp)).background(Brush.verticalGradient(listOf(Color.White, Color(0xffdeeeec))), RoundedCornerShape(13.dp)))
         }
     }
 }
@@ -183,12 +190,12 @@ internal fun InkCheck(checked: Boolean) {
 
 @Composable
 internal fun InkStatus(message: String, loading: Boolean = false, action: String? = null,
-                      onAction: (() -> Unit)? = null) {
+                      showLandscape: Boolean = !loading, onAction: (() -> Unit)? = null) {
     GlassPane(Modifier.fillMaxWidth().padding(vertical = 6.dp), 22.dp, dark = isSystemInDarkTheme()) {
         Column(Modifier.fillMaxWidth().padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            if (loading) CircularProgressIndicator(Modifier.size(22.dp), color = Jade, strokeWidth = 2.dp)
+            if (loading) InkRipple() else if (showLandscape) InkLandscape()
             Text(message, color = Ink.copy(.78f), fontSize = 14.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (action != null && onAction != null) TextButton(onClick = onAction) {

@@ -97,6 +97,18 @@ internal fun androidx.fragment.app.DialogFragment.inkSheet() {
 
 internal fun android.widget.TextView.inkAction(primary: Boolean = false) {
     if (AppConfig.isEInkMode) return
+    fun zoom(target: Float) = android.animation.ObjectAnimator.ofPropertyValuesHolder(
+        this,
+        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_X, target),
+        android.animation.PropertyValuesHolder.ofFloat(View.SCALE_Y, target)
+    ).apply {
+        duration = if (target < 1f) 85L else 210L
+        if (target == 1f) interpolator = android.view.animation.OvershootInterpolator(1.2f)
+    }
+    stateListAnimator = android.animation.StateListAnimator().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), zoom(.955f))
+        addState(intArrayOf(), zoom(1f))
+    }
     val fill = if (primary) InkPalette.jade else 0x2264978b
     background = android.graphics.drawable.RippleDrawable(
         android.content.res.ColorStateList.valueOf(0x3364978b),

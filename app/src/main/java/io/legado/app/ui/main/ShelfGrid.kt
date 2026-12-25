@@ -139,6 +139,7 @@ internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: 
 
 @Composable
 internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit, order: Int, sort: (Int) -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
     var sorting by remember { mutableStateOf(false) }
     Box(Modifier.padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp),verticalAlignment = Alignment.CenterVertically) {
@@ -146,7 +147,7 @@ internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit, order
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf("全部 $count","有未读","连载中","完结").forEachIndexed { i, name ->
                     val selected = filter == i
-                    Box(Modifier.heightIn(min = 44.dp).selectable(selected,role = Role.Tab) { choose(i) },
+                    Box(Modifier.heightIn(min = 44.dp).selectable(selected,role = Role.Tab) { if (!selected) view.inkTick(); choose(i) },
                         contentAlignment = Alignment.Center) {
                         Text(name,Modifier.background(if (selected) gridTeal else gridTeal.copy(.10f),CircleShape)
                             .padding(horizontal = 9.dp,vertical = 5.dp),fontSize = 13.sp,lineHeight = 17.sp,
@@ -167,6 +168,7 @@ internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit, order
             fontSize = 19.sp,fontWeight = FontWeight.Bold,color = Ink)
         sorts.forEachIndexed { i, name ->
             Row(Modifier.fillMaxWidth().selectable(i == order,role = Role.RadioButton) {
+                if (i != order) view.inkTick()
                 sort(i)
                 sorting = false
             }.padding(horizontal = 22.dp,vertical = 14.dp),verticalAlignment = Alignment.CenterVertically) {

@@ -5,6 +5,8 @@ package io.legado.app.utils
 import android.annotation.SuppressLint
 import android.content.Context
 import android.widget.Toast
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.dp
 import androidx.fragment.app.Fragment
 import io.legado.app.BuildConfig
 import io.legado.app.databinding.ViewToastBinding
@@ -31,8 +33,19 @@ fun Context.toastOnUi(message: CharSequence?, duration: Int = Toast.LENGTH_SHORT
             val isLight = ColorUtils.isColorLight(bottomBackground)
             ViewToastBinding.inflate(layoutInflater).run {
                 toast?.view = root
-                cvToast.setCardBackgroundColor(bottomBackground)
-                tvText.setTextColor(getPrimaryTextColor(isLight))
+                if (AppConfig.isEInkMode) {
+                    cvToast.setCardBackgroundColor(bottomBackground)
+                    tvText.setTextColor(getPrimaryTextColor(isLight))
+                } else {
+                    val dark = AppConfig.isNightTheme
+                    cvToast.radius = dp(24).toFloat()
+                    cvToast.cardElevation = dp(5).toFloat()
+                    cvToast.setCardBackgroundColor(if (dark) 0xf51c373d.toInt() else 0xf5f1faf8.toInt())
+                    tvText.setTextColor(InkPalette.text)
+                    tvText.maxWidth = (resources.displayMetrics.widthPixels - dp(48)).coerceAtLeast(dp(120))
+                    tvText.setPadding(dp(22), dp(12), dp(22), dp(12))
+                    toast?.setGravity(android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL, 0, dp(108))
+                }
                 tvText.text = message
             }
             toast?.duration = duration

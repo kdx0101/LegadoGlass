@@ -1,6 +1,7 @@
 package io.legado.app.ui.main
 
 import android.widget.ImageView
+import io.legado.app.utils.toastOnUi
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -102,7 +103,7 @@ internal fun LakeHome(host: MainActivity) {
                     }
                 }
                 if (last != null) host.startActivityForBook(last)
-                else android.widget.Toast.makeText(host,"暂无阅读记录，请先从书架打开一本书",0).show()
+                else host.toastOnUi("暂无阅读记录，请先从书架打开一本书")
             } finally {
                 openingReader = false
             }
@@ -128,7 +129,9 @@ internal fun LakeHome(host: MainActivity) {
             }.background(Paper)) {
                 NavHost(nav,"shelf",
                     enterTransition = { fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { it / 44 } },
-                    exitTransition = { fadeOut(tween(130)) }) {
+                    exitTransition = { fadeOut(tween(145)) },
+                    popEnterTransition = { fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { -it / 44 } },
+                    popExitTransition = { fadeOut(tween(145)) + androidx.compose.animation.slideOutVertically(tween(180)) { it / 44 } }) {
                     composable("shelf") {
                         var managing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         Shelf(host, all, grid, searching, updates, { managing = true })
@@ -149,15 +152,22 @@ internal fun LakeHome(host: MainActivity) {
                     .fillMaxWidth().height(height),verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassPane(Modifier.weight(1f).fillMaxHeight(),height / 2,layer,dark,navigation = true) {
+                        val active = pages.indexOf(page).let { if (it < 0) 2 else it }
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val width = maxWidth / pages.size
+                            val x = animateDpAsState(width * active, spring(.82f, 470f), label = "active tab")
+                            Spacer(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.roundToPx(), 0) }
+                                .width(width).fillMaxHeight().padding(5.dp)
+                                .background(Jade.copy(.16f), RoundedCornerShape(29.dp)))
+                        }
                         Row(Modifier.fillMaxSize(),verticalAlignment = Alignment.CenterVertically) {
                             listOf("书架" to R.drawable.ic_bottom_books_e,
                                 "发现" to R.drawable.ic_bottom_explore_e, "设置" to R.drawable.ic_settings).forEachIndexed { i, (label,icon) ->
                                 val selected = page == pages[i] || (i == 2 && page !in pages)
                                 val tint by androidx.compose.animation.animateColorAsState(if (selected) Jade else Ink,label = "ink")
-                                val highlight by animateFloatAsState(if (selected) .15f else 0f,label = "selection")
                                 val scale by animateFloatAsState(if (selected) 1.08f else 1f, spring(), label = "tab")
                                 Column(Modifier.weight(1f).fillMaxHeight().padding(5.dp).clip(RoundedCornerShape(29.dp))
-                                    .background(Jade.copy(highlight)).clickable {
+                                    .inkClick(tick = !selected) {
                                     if (selected && i == 0) scope.launch { grid.animateScrollToItem(0) }
                                     else go(pages[i])
                                 },horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -169,7 +179,8 @@ internal fun LakeHome(host: MainActivity) {
                     }
                     GlassPane(Modifier.size(height),height / 2,layer,dark,navigation = true) {
                         val resume = page !in listOf("shelf", "discover")
-                        IconButton({ if (resume) resumeReading() else searching = true },Modifier.fillMaxSize()) {
+                        val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                        IconButton({ if (resume) resumeReading() else searching = true }, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
                             Icon(painterResource(if (resume) R.drawable.ic_lake_open_book else R.drawable.ic_search),
                                 when (page) {
                                     "settings","sources","backup" -> "继续阅读"
@@ -225,7 +236,8 @@ internal fun LakeTitle(text: String) {
 @Composable
 internal fun Bubble(icon: Int, title: String, click: () -> Unit) {
     GlassPane(Modifier.size(46.dp), 23.dp, dark = isSystemInDarkTheme()) {
-        IconButton(click, Modifier.fillMaxSize()) {
+        val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        IconButton(click, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
             Icon(painterResource(icon), title, Modifier.size(22.dp), tint = Ink)
         }
     }
@@ -398,18 +410,20 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                                 }
                                 host.startActivityForBook(sample)
                             } catch (e: java.io.IOException) {
-                                android.widget.Toast.makeText(host,"试读文件打开失败",0).show()
+                                host.toastOnUi("试读文件打开失败")
                             } finally { loading = false }
                         }
                     }) { Text("试读《山海来信》",color = Jade) }
                 }
             }
             if (books.isNotEmpty() && displayed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                InkStatus(when (filter) {
-                    2 -> "暂无标记为连载中的书籍"
-                    3 -> "暂无已完结的书籍"
-                    else -> "暂无未读章节"
-                }, action = "查看全部书籍") { filter = 0 }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                    InkStatus(when (filter) {
+                        2 -> "暂无标记为连载中的书籍"
+                        3 -> "暂无已完结的书籍"
+                        else -> "暂无未读章节"
+                    }, action = "查看全部书籍") { filter = 0 }
+                }
             }
             if (!carousel) itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
                 val book = entry.book
@@ -435,8 +449,9 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
 private fun ShelfPull(refresh: MainViewModel.ShelfRefresh, top: Dp, enabled: Boolean,
                       check: () -> Unit, content: @Composable () -> Unit) {
     val pull = rememberPullToRefreshState()
+    val view = androidx.compose.ui.platform.LocalView.current
     Box(Modifier.fillMaxSize().pullToRefresh(
-        isRefreshing = refresh.running, state = pull, enabled = enabled, onRefresh = check
+        isRefreshing = refresh.running, state = pull, enabled = enabled, onRefresh = { view.inkTick(); check() }
     )) {
         content()
         val distance = pull.distanceFraction
@@ -456,10 +471,7 @@ private fun ShelfPull(refresh: MainViewModel.ShelfRefresh, top: Dp, enabled: Boo
                 Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (refresh.running) CircularProgressIndicator(Modifier.size(16.dp),
-                        color = Jade, strokeWidth = 2.dp)
-                    else if (dragging) CircularProgressIndicator(progress = { fraction },
-                        modifier = Modifier.size(16.dp),color = Jade,strokeWidth = 2.dp)
+                    if (refresh.running || dragging) InkRipple(Modifier.size(18.dp), if (dragging) fraction else null)
                     Text(message,fontSize = 13.sp,lineHeight = 18.sp,color = Ink,textAlign = TextAlign.Center,
                         fontWeight = FontWeight.Medium)
                 }

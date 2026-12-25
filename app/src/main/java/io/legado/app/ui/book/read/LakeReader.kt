@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.ui.main.inkClick
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -88,7 +90,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = jade.copy(.12f))
                     Row {
                         listOf("目录","亮度","排版","更多").forEachIndexed { n, name ->
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable {
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).inkClick {
                                 if (n == 0 && state.url.isBlank()) actions(0) else panel = n
                             }.padding(vertical = 5.dp),horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.height(27.dp),contentAlignment = Alignment.Center) {
@@ -124,7 +126,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                 Text(listOf("章节目录","阅读亮度","阅读排版","阅读工具")[panel],
                                     Modifier.weight(1f),fontSize = 21.sp,fontWeight = FontWeight.Bold)
                                 if (panel == 2) Text("完成", Modifier.clip(CircleShape).background(jade.copy(.12f))
-                                    .clickable { close() }.padding(horizontal = 17.dp, vertical = 9.dp), color = jade)
+                                    .inkClick { close() }.padding(horizontal = 17.dp, vertical = 9.dp), color = jade)
                                 else IconButton({ close() }) {
                                     Icon(painterResource(R.drawable.ic_baseline_close),"关闭",Modifier.size(20.dp))
                                 }
@@ -157,7 +159,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                         add(3 to "更多设置")
                                     }
                                     tools.forEach { (id,label) ->
-                                        Row(Modifier.fillMaxWidth().clickable { open(id) }.padding(vertical = 13.dp),
+                                        Row(Modifier.fillMaxWidth().inkClick { open(id) }.padding(vertical = 13.dp),
                                             verticalAlignment = Alignment.CenterVertically) {
                                             Text(label,Modifier.weight(1f))
                                             Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(21.dp),tint = jade)
@@ -181,7 +183,7 @@ internal fun ReaderTabs(names: List<String>, selected: Int, modifier: Modifier, 
             val active = i == selected
             Text(label, Modifier.weight(1f).clip(CircleShape)
                 .background(if (active) MaterialTheme.colorScheme.surface else Color.Transparent)
-                .clickable { select(i) }.padding(vertical = 9.dp), fontSize = 14.sp,
+                .inkClick(tick = true) { select(i) }.padding(vertical = 9.dp), fontSize = 14.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 color = if (active) jade else LocalContentColor.current,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
@@ -204,7 +206,7 @@ private fun TypographyPanel(open: (Int) -> Unit) {
         Spacer(Modifier.height(8.dp))
         when (tab) {
             0 -> key(revision) {
-                Row(Modifier.fillMaxWidth().clickable { open(10) }.heightIn(min = 48.dp),
+                Row(Modifier.fillMaxWidth().inkClick { open(10) }.heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("Aa  ", color = jade, fontSize = 19.sp)
                     Text("正文字体", Modifier.weight(1f))
@@ -256,7 +258,7 @@ private fun TypographyPanel(open: (Int) -> Unit) {
                         val shape = RoundedCornerShape(14.dp)
                         Box(Modifier.size(62.dp, 78.dp).clip(shape).background(paper)
                             .border(if (choice == i) 2.dp else 1.dp, if (choice == i) jade else jade.copy(.2f), shape)
-                            .clickable {
+                            .inkClick {
                                 choice = i
                                 ReadBookConfig.styleSelect = i
                                 postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 8, 5))
@@ -273,7 +275,7 @@ private fun TypographyPanel(open: (Int) -> Unit) {
             2 -> {
                 var anim by remember { mutableIntStateOf(ReadBook.book?.getPageAnim() ?: ReadBookConfig.pageAnim) }
                 listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { i, label ->
-                    Row(Modifier.fillMaxWidth().clickable {
+                    Row(Modifier.fillMaxWidth().inkClick {
                         anim = i
                         ReadBook.book?.setPageAnim(-1)
                         ReadBookConfig.pageAnim = i

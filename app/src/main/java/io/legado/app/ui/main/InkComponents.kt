@@ -228,7 +228,8 @@ internal fun androidx.appcompat.widget.SwitchCompat.inkSwitch() {
     splitTrack = false
     thumbDrawable = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        setColor(Color.WHITE)
+        colors = intArrayOf(Color.WHITE, 0xffdeeeec.toInt())
+        orientation = GradientDrawable.Orientation.TOP_BOTTOM
         setSize(context.dp(26), context.dp(26))
     },context.dp(3))
     fun track(tint: Int) = GradientDrawable().apply {

@@ -14,7 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import android.app.Application
-import android.widget.Toast
+import io.legado.app.utils.toastOnUi
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.window.Dialog
 import io.legado.app.help.source.SourceHelp
@@ -117,7 +117,7 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 "书源操作失败，请重试"
             }
-            Toast.makeText(getApplication<Application>(), message, Toast.LENGTH_SHORT).show()
+            getApplication<Application>().toastOnUi(message)
         }
     }
 
@@ -180,7 +180,7 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
                 rules.exploreKinds().filterNot { it.title.startsWith("ERROR:") }
             }
             if (filter != null && found.none { it.title == filter.first.title && it.default == filter.second }) {
-                Toast.makeText(getApplication<Application>(),"书源未确认筛选结果，请检查当前选项",Toast.LENGTH_SHORT).show()
+                getApplication<Application>().toastOnUi("书源未确认筛选结果，请检查当前选项")
             }
             entries = found
             kinds = found.filterNot { it.url.isNullOrBlank() }
@@ -345,7 +345,7 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
                         Column(Modifier.fillMaxWidth().padding(vertical = 20.dp),horizontalAlignment = Alignment.CenterHorizontally) {
                             when {
                                 model.busy -> InkStatus("正在加载书籍…", loading = true)
-                                model.error != null -> InkStatus(model.error.orEmpty(), action = "重试", onAction = model::more)
+                                model.error != null -> InkStatus(model.error.orEmpty(), action = "重试", showLandscape = false, onAction = model::more)
                                 model.end && model.books.isEmpty() -> InkStatus("这个分类暂无书籍")
                                 model.end -> Text("已显示全部", color = Ink.copy(.65f))
                                 else -> TextButton(model::more) { Text("加载更多") }
@@ -359,7 +359,7 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
     sources.firstOrNull { it.id == actionId }?.let { target ->
         SourceActions(target, onDismiss = { actionId = null }) { action ->
             actionId = null
-            fun hint(text: String) = Toast.makeText(host,text,Toast.LENGTH_SHORT).show()
+            fun hint(text: String) = host.toastOnUi(text)
             when (action) {
                 SourceAction.Pin -> model.updateSource(target, delete = false)
                 SourceAction.Edit -> host.startActivity<BookSourceEditActivity> {
