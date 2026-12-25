@@ -16,13 +16,19 @@ import io.legado.app.ui.widget.TitleBar
 private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
     private val lake = view.context.getDrawable(R.drawable.glass_lake)?.mutate()
     private val height = (view.resources.displayMetrics.density * 232).toInt()
-    private val paper = if (dark) 0xff101c1e.toInt() else 0xfffcfcfa.toInt()
+    private val paper = if (dark) InkPalette.midnight else 0xfffcfcfa.toInt()
     private val fade = Paint().apply {
         shader = LinearGradient(0f,0f,0f,height.toFloat(),
-            intArrayOf(if (dark) 0x99101c1e.toInt() else paper and 0x00ffffff, paper and 0x00ffffff, paper),
+            intArrayOf(if (dark) 0xdd0c2026.toInt() else paper and 0x00ffffff, paper and 0x00ffffff, paper),
             floatArrayOf(0f,if (dark) .46f else .16f,1f),Shader.TileMode.CLAMP)
     }
+    private val moon = if (dark) Paint() else null
     override fun onBoundsChange(bounds: Rect) {
+        if (dark && bounds.width() > 0) {
+            moon?.shader = RadialGradient(bounds.width() * .61f, height * .34f,
+                minOf(bounds.width() * .34f, height * .52f), InkPalette.moonGlow,
+                Color.TRANSPARENT, Shader.TileMode.CLAMP)
+        }
         lake?.setBounds(0,0,bounds.width(),height)
         lake?.alpha = if (dark) (255 * InkGlass.darkLakeAlpha).toInt() else 160
     }
@@ -30,6 +36,7 @@ private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
         canvas.drawColor(paper)
         lake?.draw(canvas)
         canvas.drawRect(0f,0f,bounds.width().toFloat(),height.toFloat(),fade)
+        moon?.let { canvas.drawRect(0f,0f,bounds.width().toFloat(),height.toFloat(),it) }
     }
     override fun setAlpha(alpha: Int) { lake?.alpha = alpha }
     override fun setColorFilter(filter: ColorFilter?) { lake?.colorFilter = filter }
@@ -38,7 +45,7 @@ private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
 }
 
 private fun Toolbar.inkBar(dark: Boolean) {
-    val ink = if (dark) 0xffe2f3f1.toInt() else 0xff142629.toInt()
+    val ink = if (dark) InkPalette.moonWhite else 0xff142629.toInt()
     frost(24,dark)
     (layoutParams as? ViewGroup.MarginLayoutParams)?.let {
         val gap = (resources.displayMetrics.density * 12).toInt()

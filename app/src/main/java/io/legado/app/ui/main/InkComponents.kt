@@ -16,16 +16,19 @@ internal object InkGlass {
     const val dim = .26f
     const val shadow = 5
     const val surfaceAlpha = .94f
-    const val darkLakeAlpha = .32f
+    const val darkLakeAlpha = .52f
     const val motion = 210
 }
 
 internal object InkPalette {
     const val jade = 0xff286e66.toInt()
-    const val mint = 0xff99d9cd.toInt()
+    const val mint = 0xff97cbbf.toInt()
     const val paper = 0xfff6faf9.toInt()
     const val deep = 0xff162829.toInt()
-    val text get() = if (AppConfig.isNightTheme) 0xffe7f5f1.toInt() else deep
+    const val midnight = 0xff0c2026.toInt()
+    const val moonWhite = 0xffe1ece9.toInt()
+    const val moonGlow = 0x44b5e4dd
+    val text get() = if (AppConfig.isNightTheme) moonWhite else deep
     val accent get() = if (AppConfig.isNightTheme) mint else jade
 }
 
@@ -33,11 +36,11 @@ internal fun Context.dp(px: Int) = (px * resources.displayMetrics.density + .5f)
 
 internal fun View.frost(radius: Int, dark: Boolean = false) {
     background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-        if (dark) intArrayOf(0xf52e393a.toInt(), 0xf51a2326.toInt())
+        if (dark) intArrayOf(0xf52a454a.toInt(), 0xf5152c33.toInt())
         else intArrayOf(0xfaffffff.toInt(), 0xdee3f0f1.toInt(), 0xf4ffffff.toInt())
     ).apply {
         cornerRadius = context.dp(radius).toFloat()
-        setStroke(context.dp(1), if (dark) 0x44788888 else Color.WHITE)
+        setStroke(context.dp(1), if (dark) 0x1ebce0dc else Color.WHITE)
     }
     elevation = context.dp(InkGlass.shadow).toFloat()
     clipToOutline = true
@@ -47,7 +50,7 @@ internal fun View.frost(radius: Int, dark: Boolean = false) {
 internal fun View.inkSurface(radius: Int = 24, night: Boolean = AppConfig.isNightTheme) {
     frost(radius, night)
     (background as GradientDrawable).colors = if (night)
-        intArrayOf(0xff233a3b.toInt(), InkPalette.deep, 0xff1c3033.toInt())
+        intArrayOf(0xff233e45.toInt(), 0xff152d34.toInt(), 0xff1a343a.toInt())
     else intArrayOf(Color.WHITE, 0xffe9f4f2.toInt(), InkPalette.paper)
 }
 

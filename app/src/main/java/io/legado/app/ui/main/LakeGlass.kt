@@ -67,11 +67,11 @@ internal fun GlassPane(
 ) {
     val shape = RoundedCornerShape(radius)
     val live = source != null && Build.VERSION.SDK_INT >= 31
-    val tint = if (dark) Color(0xff142729) else if (navigation) Color.White else Color(0xfff3fbfc)
+    val tint = if (dark) Color(0xff1a353b) else if (navigation) Color.White else Color(0xfff3fbfc)
     val alpha = if (live && !navigation) .76f else InkGlass.surfaceAlpha
     Box(modifier.shadow(if (navigation) 10.dp else InkGlass.shadow.dp, shape, ambientColor = Color(0x55436368),
         spotColor = Color(0x66436368)).clip(shape)
-        .border(1.dp, Color.White.copy(alpha = if (dark) .25f else .92f),shape)) {
+        .border(1.dp, Color.White.copy(alpha = if (dark) .085f else .92f),shape)) {
         if (source != null && Build.VERSION.SDK_INT >= 31) {
             var position by remember { mutableStateOf(Offset.Zero) }
             var pixels by remember { mutableStateOf(IntSize.Zero) }
@@ -90,9 +90,9 @@ internal fun GlassPane(
             })
         }
         Spacer(Modifier.matchParentSize().background(Brush.linearGradient(listOf(
-            tint.copy(alpha = alpha), tint.copy(alpha = alpha - (if (navigation) .05f else .14f)), tint.copy(alpha = alpha)))))
+            (if (dark) Color(0xff25454a) else tint).copy(alpha = alpha), tint.copy(alpha = alpha - (if (navigation) .05f else .14f)), tint.copy(alpha = alpha)))))
         if (navigation) {
-            val rim = if (dark) .22f else .94f
+            val rim = if (dark) .10f else .94f
             Spacer(Modifier.matchParentSize().border(1.5.dp,Brush.linearGradient(listOf(
                 Color.White.copy(rim),tint.copy(.08f),Color.White.copy(rim * .74f)
             )),shape))

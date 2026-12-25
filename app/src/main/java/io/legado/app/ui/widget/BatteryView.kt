@@ -4,10 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Rect
+import android.graphics.Color
+import androidx.core.graphics.ColorUtils
 import android.graphics.Typeface
 import android.os.Build
-import android.text.StaticLayout
 import android.util.AttributeSet
 import androidx.annotation.ColorInt
 import androidx.appcompat.widget.AppCompatTextView
@@ -21,11 +21,9 @@ class BatteryView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : AppCompatTextView(context, attrs) {
     private val batteryTypeface by lazy {
-        Typeface.createFromAsset(context.assets, "font/number.ttf")
+        Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val batteryPaint = Paint()
-    private val outFrame = Rect()
-    private val polar = Rect()
     private val canvasRecorder = CanvasRecorderFactory.create()
     var isBattery = false
         set(value) {
@@ -42,7 +40,7 @@ class BatteryView @JvmOverloads constructor(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             isFallbackLineSpacing = false
         }
-        batteryPaint.strokeWidth = 1f.dpToPx()
+        batteryPaint.strokeWidth = 0.8f.dpToPx()
         batteryPaint.isAntiAlias = true
         batteryPaint.color = paint.color
     }
@@ -61,11 +59,12 @@ class BatteryView @JvmOverloads constructor(
 
     @SuppressLint("SetTextI18n")
     fun setBattery(battery: Int, text: String? = null) {
-        this.battery = battery
+        this.battery = battery.coerceIn(0, 100)
+        val digits = this.battery.toString().padStart(2, '\u2007')
         if (text.isNullOrEmpty()) {
-            setText(battery.toString())
+            setText(digits)
         } else {
-            setText("$text  $battery")
+            setText("$text    $digits")
         }
     }
 
@@ -77,40 +76,47 @@ class BatteryView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         if (AppConfig.optimizeRender) {
             canvasRecorder.recordIfNeededThenDraw(canvas, width, height) {
-                super.onDraw(this)
                 drawBattery(this)
+                super.onDraw(this)
             }
         } else {
-            super.onDraw(canvas)
             drawBattery(canvas)
+            super.onDraw(canvas)
         }
     }
 
     private fun drawBattery(canvas: Canvas) {
-        if (!isBattery) return
-        layout.getLineBounds(0, outFrame)
-        val batteryStart = layout
-            .getPrimaryHorizontal(text.length - battery.toString().length)
-            .toInt() + 2.dpToPx()
-        val batteryEnd = batteryStart +
-                StaticLayout.getDesiredWidth(battery.toString(), paint).toInt() + 4.dpToPx()
-        outFrame.set(
-            batteryStart,
-            2.dpToPx(),
-            batteryEnd,
-            height - 2.dpToPx()
-        )
-        val dj = (outFrame.bottom - outFrame.top) / 3
-        polar.set(
-            batteryEnd,
-            outFrame.top + dj,
-            batteryEnd + 2.dpToPx(),
-            outFrame.bottom - dj
-        )
-        batteryPaint.style = Paint.Style.STROKE
-        canvas.drawRect(outFrame, batteryPaint)
+        if (!isBattery || text.isEmpty()) return
+        val digits = battery.toString()
+        val start = text.length - digits.length.coerceAtLeast(2)
+        if (start < 0) return
+        val left = compoundPaddingLeft + layout.getPrimaryHorizontal(start) - 3f.dpToPx()
+        val right = compoundPaddingLeft + layout.getPrimaryHorizontal(text.length) + 3f.dpToPx()
+        val cy = baseline + (paint.ascent() + paint.descent()) / 2f
+        val half = minOf(textSize / 2f + 1.5f.dpToPx(), cy - 1f.dpToPx(), height - cy - 1f.dpToPx())
+        if (half <= 0 || right <= left) return
+        val radius = half * 0.62f
+        val ink = currentTextColor
+        val jade = if (ColorUtils.calculateLuminance(ink) > 0.45) 0xFF91DFCE else 0xFF387F7C
+        val tint = ColorUtils.blendARGB(ink, jade.toInt(), 0.6f)
+        val alpha = Color.alpha(ink)
         batteryPaint.style = Paint.Style.FILL
-        canvas.drawRect(polar, batteryPaint)
+        batteryPaint.color = ColorUtils.setAlphaComponent(tint, alpha / 14)
+        canvas.drawRoundRect(left, cy - half, right, cy + half, radius, radius, batteryPaint)
+        if (battery > 0) {
+            canvas.save()
+            canvas.clipRect(left, cy - half, left + (right - left) * battery / 100f, cy + half)
+            batteryPaint.alpha = alpha / 7
+            canvas.drawRoundRect(left, cy - half, right, cy + half, radius, radius, batteryPaint)
+            canvas.restore()
+        }
+        batteryPaint.style = Paint.Style.STROKE
+        batteryPaint.alpha = alpha * 3 / 4
+        canvas.drawRoundRect(left, cy - half, right, cy + half, radius, radius, batteryPaint)
+        batteryPaint.style = Paint.Style.FILL
+        val nub = 0.75f.dpToPx()
+        canvas.drawRoundRect(right + nub, cy - half * 0.36f, right + 3 * nub,
+            cy + half * 0.36f, nub, nub, batteryPaint)
     }
 
     @Suppress("UNNECESSARY_SAFE_CALL")
