@@ -2,6 +2,11 @@ package io.legado.app.ui.book.bookmark
 
 import io.legado.app.ui.main.inkRows
 import android.os.Bundle
+import io.legado.app.ui.main.frost
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.help.config.AppConfig
+import androidx.core.widget.doAfterTextChanged
+import androidx.core.view.isVisible
 import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.viewModels
@@ -44,16 +49,36 @@ class AllBookmarkActivity : VMBaseActivity<ActivityAllBookmarkBinding, AllBookma
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         io.legado.app.ui.main.inkPage(this, binding.root)
         initView()
+        var all = emptyList<Bookmark>()
+        fun showMatches() {
+            val key = binding.markSearch.text.toString().trim()
+            val result = if (key.isEmpty()) all else all.filter {
+                it.bookName.contains(key, true) || it.bookAuthor.contains(key, true) ||
+                    it.chapterName.contains(key, true) || it.content.contains(key, true) || it.bookText.contains(key, true)
+            }
+            binding.titleBar.title = "我的书签"
+            binding.titleBar.subtitle = "共 ${result.size} 条"
+            binding.emptyMarks.isVisible = result.isEmpty()
+            binding.emptyMarks.text = if (all.isEmpty()) "还没有书签\n阅读时添加书签，就能在这里重温摘录" else "没有匹配的书签"
+            adapter.setItems(result)
+        }
+        binding.markSearch.doAfterTextChanged { showMatches() }
         lifecycleScope.launch {
             appDb.bookmarkDao.flowAll().catch {
                 AppLog.put("所有书签界面获取数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).collect {
-                adapter.setItems(it)
+                all = it
+                showMatches()
             }
         }
     }
 
     private fun initView() {
+        listOf(binding.markSearch, binding.emptyMarks).forEach {
+            it.frost(24, AppConfig.isNightTheme)
+            it.setTextColor(InkPalette.text)
+            it.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(InkPalette.accent)
+        }
         binding.recyclerView.addItemDecoration(BookmarkDecoration(adapter))
         binding.recyclerView.inkRows()
         binding.recyclerView.adapter = adapter

@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.bookmark
 
 import android.content.Context
+import io.legado.app.ui.main.InkPalette
 import android.view.ViewGroup
 import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.base.adapter.RecyclerAdapter
@@ -30,6 +31,8 @@ class BookmarkAdapter(context: Context, val callback: Callback) :
     }
 
     override fun registerListener(holder: ItemViewHolder, binding: ItemBookmarkBinding) {
+        binding.tvChapterName.setTextColor(InkPalette.accent)
+        binding.tvBookText.setTextColor(InkPalette.text)
         binding.root.onClick {
             getItemByLayoutPosition(holder.layoutPosition)?.let {
                 callback.onItemClick(it, holder.layoutPosition)

@@ -137,7 +137,6 @@ internal fun LakeHome(host: MainActivity) {
                     composable("discover") { LakeDiscover(host,searching,{ searching = false }) { nav.navigate("sources") } }
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
                     composable("sources") { LakeSources(host) }
-                    composable("cache") { LakeCache(host, books) }
                     composable("backup") { LakeBackup(host) }
                 }
             }
@@ -173,7 +172,7 @@ internal fun LakeHome(host: MainActivity) {
                         IconButton({ if (resume) resumeReading() else searching = true },Modifier.fillMaxSize()) {
                             Icon(painterResource(if (resume) R.drawable.ic_lake_open_book else R.drawable.ic_search),
                                 when (page) {
-                                    "settings","sources","cache","backup" -> "继续阅读"
+                                    "settings","sources","backup" -> "继续阅读"
                                     "discover" -> "搜索书源"
                                     else -> "搜索书籍"
                                 },

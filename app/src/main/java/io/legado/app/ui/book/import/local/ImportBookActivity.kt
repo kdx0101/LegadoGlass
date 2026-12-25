@@ -2,6 +2,8 @@ package io.legado.app.ui.book.import.local
 
 import io.legado.app.ui.main.inkRows
 import io.legado.app.ui.main.inkCard
+import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.InkPalette
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Bundle
@@ -134,7 +136,14 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     private fun initView() {
-        binding.layTop.setBackgroundColor(backgroundColor)
+        binding.importActions.visible()
+        binding.importActions.inkSurface(24)
+        binding.chooseDir.setTextColor(InkPalette.accent)
+        binding.chooseDir.setOnClickListener { selectFolder.launch() }
+        binding.scanDir.setTextColor(InkPalette.accent)
+        binding.scanDir.setOnClickListener { scanFolder() }
+        binding.tvPath.setTextColor(InkPalette.text)
+        binding.tvPath.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         binding.tvEmptyMsg.setText(R.string.empty_msg_import_book)
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.inkRows()

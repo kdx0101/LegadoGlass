@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.cache
 
 import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkSurface
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.Menu
@@ -120,6 +121,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
                     ?: getString(R.string.no_group)
             }
         }
+        binding.emptyCache.inkSurface(24)
         initRecyclerView()
         initGroupData()
         initBookData()
@@ -264,6 +266,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             ).catch {
                 AppLog.put("缓存管理界面获取书籍列表失败\n${it.localizedMessage}", it)
             }.flowOn(IO).conflate().collect { books ->
+                binding.emptyCache.visibility = if (books.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
                 adapter.setItems(books)
                 viewModel.loadCacheFiles(books)
             }

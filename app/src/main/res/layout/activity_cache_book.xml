@@ -11,6 +11,9 @@
         android:layout_height="wrap_content"
         app:title="@string/offline_cache" />
 
+    <TextView android:id="@+id/empty_cache" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_margin="18dp" android:padding="30dp"
+        android:gravity="center" android:text="当前分组暂无可缓存的书籍" android:visibility="gone"/>
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recycler_view"
         android:layout_width="match_parent"

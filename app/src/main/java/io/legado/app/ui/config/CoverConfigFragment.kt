@@ -33,6 +33,7 @@ import java.io.FileOutputStream
 class CoverConfigFragment : PreferenceFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener {
 
+    private var refreshPreview: (() -> Unit)? = null
     private val requestCodeCover = 111
     private val requestCodeCoverDark = 112
     private val selectImage = registerForActivityResult(HandleFileContract()) {
@@ -46,6 +47,29 @@ class CoverConfigFragment : PreferenceFragment(),
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         addPreferencesFromResource(R.xml.pref_config_cover)
+        val preview = object : Preference(requireContext()) {
+            init { refreshPreview = { notifyChanged() } }
+            override fun onBindViewHolder(holder: androidx.preference.PreferenceViewHolder) {
+                super.onBindViewHolder(holder)
+                val dark = io.legado.app.help.config.AppConfig.isNightTheme
+                val cover = holder.itemView.findViewById<io.legado.app.ui.widget.image.CoverImageView>(R.id.preview_jacket)
+                cover.load(null, "雾隐长河", "江舟")
+                holder.itemView.findViewById<android.widget.TextView>(R.id.preview_mode).apply {
+                    text = if (dark) "夜间默认封面" else "日间默认封面"
+                    setTextColor(io.legado.app.ui.main.InkPalette.accent)
+                }
+                holder.itemView.findViewById<android.widget.TextView>(R.id.preview_options).text = when {
+                    !BookCover.drawBookName -> "仅显示封面图片"
+                    BookCover.drawBookAuthor -> "显示书名和作者"
+                    else -> "仅显示书名"
+                }
+            }
+        }.apply {
+            order = -1
+            layoutResource = R.layout.ink_cover_preview
+            isSelectable = false
+        }
+        preferenceScreen.addPreference(preview)
         upPreferenceSummary(PreferKey.defaultCover, getPrefString(PreferKey.defaultCover))
         upPreferenceSummary(PreferKey.defaultCoverDark, getPrefString(PreferKey.defaultCoverDark))
         findPreference<SwitchPreference>(PreferKey.coverShowAuthor)
@@ -97,6 +121,7 @@ class CoverConfigFragment : PreferenceFragment(),
                 BookCover.upDefaultCover()
             }
         }
+        refreshPreview?.invoke()
     }
 
     @SuppressLint("PrivateResource")

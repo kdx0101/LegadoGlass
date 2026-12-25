@@ -140,7 +140,7 @@ internal fun InkSheet(close: () -> Unit, content: @Composable ColumnScope.() -> 
 }
 
 @Composable
-internal fun InkConfirm(title: String, message: String, label: String, close: () -> Unit, accept: () -> Unit) {
+internal fun InkConfirm(title: String, message: String, label: String, close: () -> Unit, destructive: Boolean = true, accept: () -> Unit) {
     Dialog(onDismissRequest = close) {
         InkPanel(isSystemInDarkTheme(),Modifier.widthIn(max = 360.dp).fillMaxWidth()) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp),
@@ -149,7 +149,7 @@ internal fun InkConfirm(title: String, message: String, label: String, close: ()
                 Text(message,color = Ink.copy(.84f),lineHeight = 23.sp)
                 Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) {
                     TextButton(close) { Text("取消",color = Ink) }
-                    TextButton(accept) { Text(label,color = MaterialTheme.colorScheme.error) }
+                    TextButton(accept) { Text(label,color = if (destructive) MaterialTheme.colorScheme.error else Jade) }
                 }
             }
         }

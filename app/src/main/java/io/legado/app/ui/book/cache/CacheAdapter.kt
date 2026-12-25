@@ -1,6 +1,11 @@
 package io.legado.app.ui.book.cache
 
 import android.content.Context
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.frost
+import io.legado.app.ui.main.dp
+import io.legado.app.utils.startActivityForBook
+import io.legado.app.help.config.AppConfig
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -27,7 +32,8 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
 
             override fun areContentsTheSame(oldItem: Book, newItem: Book): Boolean {
                 return oldItem.name == newItem.name
-                        && oldItem.author == newItem.author
+                        && oldItem.author == newItem.author && oldItem.totalChapterNum == newItem.totalChapterNum &&
+                        oldItem.getDisplayCover() == newItem.getDisplayCover()
             }
 
         }
@@ -44,6 +50,7 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
     ) {
         binding.run {
             if (payloads.isEmpty()) {
+                cover.load(item.getDisplayCover(), item.name, item.author, AppConfig.loadCoverOnlyWifi, item.origin)
                 tvName.text = item.name
                 tvAuthor.text = context.getString(R.string.author_show, item.getRealAuthor())
                 if (item.isLocal) {
@@ -70,6 +77,9 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
                         context.getString(R.string.download_count, cacheSize, item.totalChapterNum)
                 }
             }
+            cacheProgress.visibility = if (item.isLocal || item.totalChapterNum <= 0) android.view.View.GONE else android.view.View.VISIBLE
+            cacheProgress.max = item.totalChapterNum.coerceAtLeast(1)
+            cacheProgress.progress = callBack.cacheChapters[item.bookUrl]?.size ?: 0
             upDownloadIv(ivDownload, item)
             upExportInfo(tvMsg, progressExport, item)
         }
@@ -77,6 +87,24 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
 
     override fun registerListener(holder: ItemViewHolder, binding: ItemDownloadBinding) {
         binding.run {
+            val jade = android.content.res.ColorStateList.valueOf(InkPalette.accent)
+            cacheProgress.progressTintList = jade
+            tvDownload.setTextColor(InkPalette.accent)
+            tvExport.setTextColor(InkPalette.accent)
+            openReader.frost(22, AppConfig.isNightTheme)
+            openReader.setTextColor(InkPalette.accent)
+            ivDownload.imageTintList = jade
+            cover.clipToOutline = true
+            cover.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, v.context.dp(8).toFloat())
+                }
+            }
+            val read = android.view.View.OnClickListener {
+                getItem(holder.bindingAdapterPosition)?.let { context.startActivityForBook(it) }
+            }
+            openReader.setOnClickListener(read)
+            cover.setOnClickListener(read)
             ivDownload.setOnClickListener {
                 getItem(holder.layoutPosition)?.let { book ->
                     CacheBook.cacheBookMap[book.bookUrl]?.let {

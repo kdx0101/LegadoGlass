@@ -1,6 +1,8 @@
 package io.legado.app.ui.book.import
 
 import android.os.Bundle
+import androidx.compose.ui.platform.ComposeView
+import io.legado.app.ui.main.InkConfirm
 import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.ViewModel
 import io.legado.app.R
@@ -60,23 +62,19 @@ abstract class BaseImportBookActivity<VM : ViewModel> :
             block.resume(true)
             return@sc
         }
-        //测试读写??
-        val storageHelp = String(assets.open("storageHelp.md").readBytes())
         val hint = getString(R.string.select_book_folder)
-        alert(hint, storageHelp) {
-            okButton {
-                localBookTreeSelect.launch {
-                    title = hint
-                }
-            }
-            cancelButton {
-                localBookTreeSelectListener = null
-                block.resume(false)
-            }
-            onCancelled {
-                localBookTreeSelectListener = null
-                block.resume(false)
-            }
+        val prompt = ComposeView(this)
+        val parent = findViewById<android.view.ViewGroup>(android.R.id.content)
+        parent.addView(prompt, 0, 0)
+        prompt.setContent {
+            InkConfirm(hint, "请选择公共目录下的一个子文件夹，例如 Documents/Books，用来保存拷贝和下载的书籍。未设置时，部分本地和 WebDAV 书籍功能将不可用。",
+                "选择文件夹", close = {
+                    parent.removeView(prompt)
+                    localBookTreeSelectListener?.invoke(false)
+                }, accept = {
+                    parent.removeView(prompt)
+                    localBookTreeSelect.launch { title = hint }
+                }, destructive = false)
         }
     }
 

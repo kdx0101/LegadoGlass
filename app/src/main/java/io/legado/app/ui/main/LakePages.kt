@@ -219,7 +219,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                 SettingsGroup("我的阅读") {
                     SettingsLink("我的书签",R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
                     SettingsLine()
-                    SettingsLink("离线缓存",R.drawable.ic_download_line) { open("cache") }
+                    SettingsLink("离线缓存",R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
                 }
                 SettingsGroup("书籍来源") {
                     SettingsLink("书源管理",R.drawable.ic_bottom_books_e,

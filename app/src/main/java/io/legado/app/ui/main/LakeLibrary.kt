@@ -26,17 +26,15 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
-import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.config.AppConfig
-import io.legado.app.ui.book.cache.CacheActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.utils.startActivity
-import io.legado.app.utils.startActivityForBook
+import io.legado.app.utils.getPrefString
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.map
 
@@ -310,37 +308,6 @@ internal fun LakeSources(host: MainActivity) {
 }
 
 @Composable
-internal fun LakeCache(host: MainActivity, books: List<Book>) {
-    val online = remember(books) { books.filterNot { it.isLocal } }
-    PageFrame("离线缓存",back = { host.onBackPressedDispatcher.onBackPressed() }) {
-        GlassPane(Modifier.fillMaxWidth(),24.dp,dark = isSystemInDarkTheme()) {
-            SettingRow("下载与管理缓存") { host.startActivity<CacheActivity>() }
-        }
-        LazyColumn(contentPadding = PaddingValues(top = 18.dp,bottom = 124.dp)) {
-            if (online.isEmpty()) item { Text("本地书籍无需下载。在线书籍加入书架后会显示在这里。",color = Ink) }
-            items(online,key = { it.bookUrl }) { b ->
-                val count by produceState<Int?>(null,b.bookUrl) {
-                    value = withContext(Dispatchers.IO) { BookHelp.cachedChapterUrls(b).size }
-                }
-                GlassPane(Modifier.fillMaxWidth().padding(bottom = 12.dp),22.dp,dark = isSystemInDarkTheme()) {
-                    Row(Modifier.fillMaxWidth().clickable { host.startActivityForBook(b) }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Jacket(b.name,b.author,b.getDisplayCover(),b.origin,Modifier.width(44.dp))
-                        Column(Modifier.padding(start = 14.dp),verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(b.name,color = Ink,fontWeight = FontWeight.Medium)
-                            Text(count?.let { "已缓存 $it 章" } ?: "统计中",color = Jade,fontSize = 13.sp)
-                            if (b.totalChapterNum > 0) LinearProgressIndicator(
-                                progress = { ((count ?: 0).toFloat()/b.totalChapterNum).coerceIn(0f,1f) },
-                                modifier = Modifier.fillMaxWidth(),color = Jade,trackColor = Jade.copy(.1f))
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun LakeBackup(host: MainActivity) {
     fun open(action: String) {
         host.startActivity<ConfigActivity> {
@@ -348,19 +315,44 @@ internal fun LakeBackup(host: MainActivity) {
             putExtra("glassAction",action)
         }
     }
-    PageFrame("备份与恢复",back = { host.onBackPressedDispatcher.onBackPressed() }) {
-        GlassPane(Modifier.fillMaxWidth(),24.dp,dark = isSystemInDarkTheme()) {
-            Column {
-                SettingRow("备份目录与 WebDAV") { open("") }
-                SettingRow("立即备份") { open("backup") }
-                SettingRow("选择备份恢复") { open("restore") }
+    var last by remember { mutableLongStateOf(0L) }
+    var directory by remember { mutableStateOf(false) }
+    var remote by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        last = io.legado.app.help.config.LocalConfig.lastBackup
+        directory = !AppConfig.backupPath.isNullOrBlank()
+        remote = !host.getPrefString(io.legado.app.constant.PreferKey.webDavUrl).isNullOrBlank()
+        onPauseOrDispose { }
+    }
+    val dark = isSystemInDarkTheme()
+    PageFrame("备份与恢复", back = { host.onBackPressedDispatcher.onBackPressed() }) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 130.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            InkPanel(dark, Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("最近备份活动", color = Jade, fontSize = 14.sp)
+                    Text(if (last > 0) java.text.SimpleDateFormat("yyyy年M月d日  HH:mm", java.util.Locale.CHINA)
+                        .format(java.util.Date(last)) else "暂无备份记录", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    HorizontalDivider(color = Jade.copy(.14f))
+                    listOf("本地目录" to directory, "WebDAV 地址" to remote).forEach { (name, ready) ->
+                        Row {
+                            Text(name, Modifier.weight(1f), color = Ink)
+                            Text(if (ready) "已设置" else "未设置", color = if (ready) Jade else Ink.copy(.59f))
+                        }
+                    }
+                }
             }
-        }
-        Row(Modifier.padding(horizontal = 12.dp,vertical = 20.dp),verticalAlignment = Alignment.CenterVertically) {
-            val ready = !AppConfig.backupPath.isNullOrBlank()
-            Spacer(Modifier.size(8.dp).background(if (ready) Jade else Ink.copy(.32f),CircleShape))
-            Text(if (ready) "已配置本地备份目录" else "尚未设置本地备份目录",
-                Modifier.padding(start = 10.dp),color = Ink.copy(.76f),fontSize = 14.sp)
+            GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = dark) {
+                Column {
+                    SettingRow("备份目录与 WebDAV") { open("") }
+                    HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = Jade.copy(.13f))
+                    SettingRow("选择备份恢复") { open("restore") }
+                }
+            }
+            Button({ open("backup") }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
+                Text("立即备份", fontSize = 16.sp)
+            }
         }
     }
 }
