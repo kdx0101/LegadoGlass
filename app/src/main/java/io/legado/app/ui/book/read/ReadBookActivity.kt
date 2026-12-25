@@ -105,7 +105,6 @@ import io.legado.app.utils.Debounce
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.StartActivityContract
-import io.legado.app.utils.applyOpenTint
 import io.legado.app.utils.buildMainHandler
 import io.legado.app.utils.dismissDialogFragment
 import io.legado.app.utils.getPrefBoolean
@@ -391,19 +390,16 @@ class ReadBookActivity : BaseReadBookActivity(), io.legado.app.ui.font.FontSelec
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.book_read_bar, menu)
+        fun actions(anchor: android.view.View, resource: Int, title: String) {
+            val options = PopupMenu(this, anchor).apply { inflate(resource) }.menu
+            val items = (0 until options.size()).map(options::getItem).filter { it.isVisible }
+            inkMenu(title, mapOf("" to items)) { onMenuItemClick(it) }
+        }
         menu.iconItemOnLongClick(R.id.menu_change_source) {
-            PopupMenu(this, it).apply {
-                inflate(R.menu.book_read_change_source)
-                this.menu.applyOpenTint(this@ReadBookActivity)
-                setOnMenuItemClickListener(this@ReadBookActivity)
-            }.show()
+            actions(it, R.menu.book_read_change_source, "换源范围")
         }
         menu.iconItemOnLongClick(R.id.menu_refresh) {
-            PopupMenu(this, it).apply {
-                inflate(R.menu.book_read_refresh)
-                this.menu.applyOpenTint(this@ReadBookActivity)
-                setOnMenuItemClickListener(this@ReadBookActivity)
-            }.show()
+            actions(it, R.menu.book_read_refresh, "刷新范围")
         }
         binding.readMenu.refreshMenuColorFilter()
         return super.onCompatCreateOptionsMenu(menu)

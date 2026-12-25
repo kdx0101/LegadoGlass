@@ -73,3 +73,32 @@ internal fun inkDialog(view: View, toolbar: Toolbar, footer: View? = null) {
     toolbar.inkBar(dark)
     footer?.frost(18,dark)
 }
+
+/** Keep native dialog controls and their listeners, with a common inset sheet. */
+internal fun androidx.fragment.app.DialogFragment.inkSheet() {
+    if (AppConfig.isEInkMode) return
+    dialog?.window?.inkBottom()
+    requireView().apply {
+        outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: Outline) {
+                outline.setRoundRect(0, 0, v.width, v.height, v.context.dp(28).toFloat())
+            }
+        }
+        clipToOutline = true
+    }
+}
+
+internal fun android.widget.TextView.inkAction(primary: Boolean = false) {
+    if (AppConfig.isEInkMode) return
+    val fill = if (primary) InkPalette.jade else 0x2264978b
+    background = android.graphics.drawable.RippleDrawable(
+        android.content.res.ColorStateList.valueOf(0x3364978b),
+        android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = context.dp(24).toFloat()
+            setColor(fill)
+        }, null)
+    gravity = android.view.Gravity.CENTER
+    setTextColor(if (primary) Color.WHITE else InkPalette.accent)
+    minimumHeight = context.dp(42)
+    setPadding(context.dp(15), context.dp(6), context.dp(15), context.dp(6))
+}

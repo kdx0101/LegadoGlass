@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.group
 
 import android.os.Bundle
+import io.legado.app.ui.main.*
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
@@ -58,11 +59,18 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
 
     override fun onStart() {
         super.onStart()
-        setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkSheet()
+        setLayout(1f, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.toolBar.setBackgroundColor(primaryColor)
+        inkDialog(view, binding.toolBar)
+        binding.groupFields.inkCard()
+        binding.btnOk.inkAction(primary = true)
+        binding.btnOk.text = "保存"
+        binding.btnCancel.setTextColor(InkPalette.accent)
+        binding.btnDelete.setTextColor(if (io.legado.app.help.config.AppConfig.isNightTheme) 0xffffadaa.toInt() else 0xffaa4242.toInt())
         @Suppress("DEPRECATION")
         bookGroup = arguments?.getParcelable("group")
         bookGroup?.let {
@@ -89,7 +97,7 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
                 dismiss()
             }
             btnOk.onClick {
-                val groupName = tieGroupName.text?.toString()
+                val groupName = tieGroupName.text?.toString()?.trim()
                 if (groupName.isNullOrEmpty()) {
                     toastOnUi("分组名称不能为空")
                 } else {
@@ -130,7 +138,7 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
     }
 
     private fun deleteGroup(ok: () -> Unit) {
-        alert(R.string.delete, R.string.sure_del) {
+        alert("删除分组", "确定删除「${bookGroup?.groupName.orEmpty()}」分组吗？") {
             yesButton {
                 ok.invoke()
             }

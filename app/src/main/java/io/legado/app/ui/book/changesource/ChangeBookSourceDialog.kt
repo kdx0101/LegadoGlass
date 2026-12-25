@@ -1,13 +1,13 @@
 package io.legado.app.ui.book.changesource
 
-import io.legado.app.ui.main.dp
 import io.legado.app.ui.main.frost
 import io.legado.app.ui.main.inkRows
 import android.os.Bundle
+import io.legado.app.ui.main.inkSheet
+import io.legado.app.ui.main.inkCard
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import android.widget.ImageButton
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
@@ -37,14 +37,12 @@ import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.widget.dialog.WaitDialog
-import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.StartActivityContract
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getCompatDrawable
 import io.legado.app.utils.observeEvent
-import io.legado.app.utils.setLayout
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.transaction
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -101,19 +99,11 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
 
     override fun onStart() {
         super.onStart()
-        dialog?.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            setGravity(android.view.Gravity.BOTTOM)
-        }
+        inkSheet()
         resizeSheet()
     }
 
-    private fun resizeSheet() {
-        if (!isAdded || dialog?.isShowing != true) return
-        val height = resources.configuration.screenHeightDp.coerceAtLeast(1)
-        val desired = 196 + adapter.itemCount.coerceIn(1, 8) * 108
-        setLayout(.97f, (desired.toFloat() / height).coerceIn(.40f, .86f))
-    }
+    private fun resizeSheet() = sizeSourceSheet(adapter.itemCount)
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.toolBar.setBackgroundColor(primaryColor)
@@ -124,17 +114,12 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
         initNavigationView()
         initSearchView()
         initBottomBar()
+        binding.emptySources.inkCard()
         initLiveData()
         viewModel.searchFinishCallback = searchFinishCallback
         io.legado.app.ui.main.inkDialog(view,binding.toolBar,binding.llBottomBar)
         binding.recyclerView.inkRows()
         binding.llBottomBar.frost(26, AppConfig.isNightTheme)
-        view.clipToOutline = true
-        view.outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(v: View, outline: android.graphics.Outline) {
-                outline.setRoundRect(0, 0, v.width, v.height, v.context.dp(28).toFloat())
-            }
-        }
     }
 
     override fun onDestroy() {
@@ -242,6 +227,8 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
 
     private fun initLiveData() {
         viewModel.searchStateData.observe(viewLifecycleOwner) {
+            binding.emptySources.visibility = if (!it && adapter.itemCount == 0) View.VISIBLE else View.GONE
+            if (!it) binding.tvDur.text = "当前 · " + callBack?.oldBook?.originName.orEmpty()
             binding.refreshProgressBar.isAutoLoading = it
             if (it) {
                 startStopMenuItem?.let { item ->
@@ -260,6 +247,8 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
             lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
             viewModel.searchDataFlow.conflate().collect {
                 adapter.setItems(it)
+                binding.emptySources.visibility = if (it.isNullOrEmpty() && viewModel.searchStateData.value == false)
+                    View.VISIBLE else View.GONE
                 delay(1000)
             }
         }
@@ -269,6 +258,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                 viewModel.changeSourceProgress
                     .drop(1)
                     .collect { (count, name) ->
+                        if (viewModel.searchStateData.value != true) return@collect
                         binding.tvDur.text =
                             getString(
                                 R.string.change_source_progress,

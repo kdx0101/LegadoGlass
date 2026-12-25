@@ -1,6 +1,8 @@
 package io.legado.app.utils
 
 import android.app.Dialog
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkAction
 import android.view.WindowManager
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.forEach
@@ -30,6 +32,15 @@ fun AlertDialog.applyTint(): AlertDialog {
     }
     if (getButton(AlertDialog.BUTTON_NEUTRAL) != null) {
         getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(colorStateList)
+    }
+    if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+        getButton(AlertDialog.BUTTON_POSITIVE)?.inkAction(primary = true)
+        getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(InkPalette.accent)
+        getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(InkPalette.accent)
+        findViewById<android.widget.TextView>(android.R.id.message)?.apply {
+            setTextColor(InkPalette.text)
+            setLineSpacing(0f, 1.18f)
+        }
     }
     window?.decorView?.post {
         listView?.forEach {

@@ -1,10 +1,12 @@
 package io.legado.app.ui.book.changesource
 
 import android.os.Bundle
+import io.legado.app.ui.main.inkSheet
+import io.legado.app.ui.main.inkCard
+import io.legado.app.ui.main.inkRows
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
-import android.view.ViewGroup
 import androidx.activity.addCallback
 import androidx.appcompat.widget.SearchView
 import androidx.appcompat.widget.Toolbar
@@ -33,13 +35,12 @@ import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
-import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.StartActivityContract
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.gone
 import io.legado.app.utils.observeEvent
-import io.legado.app.utils.setLayout
+import io.legado.app.ui.main.inkSurface
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.transaction
@@ -107,7 +108,17 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
 
     override fun onStart() {
         super.onStart()
-        setLayout(1f, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkSheet()
+        resizeSheet()
+    }
+
+    private fun resizeSheet() {
+        if (view != null) sizeSourceSheet(searchBookAdapter.itemCount, binding.clToc.isVisible)
+    }
+
+    private fun showTocPanel(visible: Boolean) {
+        binding.clToc.isVisible = visible
+        resizeSheet()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -119,11 +130,12 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
         initRecyclerView()
         initSearchView()
         initBottomBar()
+        binding.emptySources.inkCard()
         initLiveData()
         viewModel.searchFinishCallback = searchFinishCallback
         activity?.onBackPressedDispatcher?.addCallback(this) {
             if (binding.clToc.isVisible) {
-                binding.clToc.gone()
+                showTocPanel(false)
                 return@addCallback
             }
             dismissAllowingStateLoss()
@@ -136,7 +148,8 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
     }
 
     private fun showTitle() {
-        binding.toolBar.title = viewModel.chapterTitle
+        binding.toolBar.title = "单章换源"
+        binding.toolBar.subtitle = viewModel.chapterTitle
     }
 
     private fun initMenu() {
@@ -155,16 +168,22 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
 
     private fun initView() {
         binding.ivHideToc.setOnClickListener {
-            binding.clToc.gone()
+            showTocPanel(false)
         }
         binding.flHideToc.elevation = requireContext().elevation
     }
 
     private fun initRecyclerView() {
-        binding.recyclerView.addItemDecoration(VerticalDivider(requireContext()))
+        io.legado.app.ui.main.inkDialog(binding.root, binding.toolBar, binding.llBottomBar)
+        binding.recyclerView.inkRows()
+        binding.clToc.inkCard()
+        if (!AppConfig.isEInkMode) binding.clToc.inkSurface()
         binding.recyclerView.adapter = searchBookAdapter
         searchBookAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() = resizeSheet()
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = resizeSheet()
             override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
+                resizeSheet()
                 if (positionStart == 0) {
                     binding.recyclerView.scrollToPosition(0)
                 }
@@ -203,7 +222,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
     }
 
     private fun initBottomBar() {
-        binding.tvDur.text = callBack?.oldBook?.originName
+        binding.tvDur.text = "当前 · " + callBack?.oldBook?.originName.orEmpty()
         binding.tvDur.setOnClickListener {
             scrollToDurSource()
         }
@@ -217,6 +236,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
 
     private fun initLiveData() {
         viewModel.searchStateData.observe(viewLifecycleOwner) {
+            binding.emptySources.visibility = if (!it && searchBookAdapter.itemCount == 0) View.VISIBLE else View.GONE
             binding.refreshProgressBar.isAutoLoading = it
             if (it) {
                 startStopMenuItem?.let { item ->
@@ -235,6 +255,8 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
             lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
             viewModel.searchDataFlow.conflate().collect {
                 searchBookAdapter.setItems(it)
+                binding.emptySources.visibility = if (it.isNullOrEmpty() && viewModel.searchStateData.value == false)
+                    View.VISIBLE else View.GONE
                 delay(1000)
             }
         }
@@ -307,7 +329,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
     override fun openToc(searchBook: SearchBook) {
         this.searchBook = searchBook
         tocAdapter.setItems(null)
-        binding.clToc.visible()
+        showTocPanel(true)
         binding.loadingToc.visible()
         val book = searchBook.toBook()
         viewModel.getToc(book, { toc: List<BookChapter>, _: BookSource ->
@@ -317,7 +339,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
             tocAdapter.setItems(toc)
             binding.recyclerViewToc.scrollToPosition(tocAdapter.durChapterIndex - 5)
         }, {
-            binding.clToc.gone()
+            showTocPanel(false)
             AppLog.put("单章换源获取目录出错\n$it", it, true)
         })
     }
@@ -365,7 +387,7 @@ class ChangeChapterSourceDialog() : BaseDialogFragment(R.layout.dialog_chapter_c
             binding.loadingToc.visible()
             viewModel.getContent(it.toBook(), bookChapter, nextChapterUrl, contentSuccess) { msg ->
                 binding.loadingToc.gone()
-                binding.clToc.gone()
+                showTocPanel(false)
                 toastOnUi(msg)
             }
         }

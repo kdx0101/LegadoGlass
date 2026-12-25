@@ -102,14 +102,19 @@ internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: B
                     facts.status?.let { FactTag(it,status = true) }
                 }
                 if (sourceCount != null) {
-                    val summary = listOfNotNull(if (saved) "已在书架" else null,
+                    val summary = listOfNotNull(
                         book.wordCount?.takeIf { it.isNotBlank() },
                         if (sourceCount > 1) "${sourceCount} 个书源" else book.originName).joinToString(" · ")
-                    Text(summary, color = Jade, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (saved) FactTag("已在书架", status = true)
+                        Text(summary, color = Jade, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (facts.rating == null || sourceCount != null) {
                     (book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) } ?: book.wordCount?.takeIf { sourceCount == null && it.isNotBlank() })?.let {
-                        Text(it,color = Ink.copy(.66f),fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                        val chapter = it.contains('第') && (it.contains('章') || it.contains('回') || it.contains('节'))
+                        Text(if (sourceCount != null && chapter) "最新 · $it" else it,
+                            color = Ink.copy(.66f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

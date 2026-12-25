@@ -2,6 +2,7 @@ package io.legado.app.ui.book.search
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import io.legado.app.ui.main.*
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.SearchView
@@ -46,11 +47,16 @@ class SearchScopeDialog : BaseDialogFragment(R.layout.dialog_search_scope) {
 
     override fun onStart() {
         super.onStart()
-        setLayout(0.9f, 0.8f)
+        inkSheet()
+        setLayout(1f, .82f)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.toolBar.setBackgroundColor(primaryColor)
+        binding.recyclerView.inkRows()
+        inkDialog(view, binding.toolBar, binding.llBottomBar)
+        binding.rgScope.inkChoices()
+        binding.tvOk.inkAction(true)
         binding.recyclerView.adapter = adapter
         initMenu()
         initSearchView()

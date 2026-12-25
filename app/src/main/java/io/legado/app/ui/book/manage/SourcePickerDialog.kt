@@ -2,6 +2,7 @@ package io.legado.app.ui.book.manage
 
 import android.content.Context
 import android.os.Bundle
+import io.legado.app.ui.main.*
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
@@ -55,7 +56,8 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
 
     override fun onStart() {
         super.onStart()
-        setLayout(1f, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkSheet()
+        setLayout(1f, .82f)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -66,6 +68,9 @@ class SourcePickerDialog : BaseDialogFragment(R.layout.dialog_source_picker),
 
     private fun initView() {
         binding.toolBar.setBackgroundColor(primaryColor)
+        binding.recyclerView.inkRows()
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) binding.toolBar.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        inkDialog(binding.root, toolBar)
         binding.toolBar.title = "选择书源"
         binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerView.adapter = adapter

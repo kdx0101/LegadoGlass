@@ -72,14 +72,16 @@ internal fun PageFrame(title: String, back: (() -> Unit)? = null, body: @Composa
 @Composable
 internal fun SearchRow(name: String, author: String, cover: String?, origin: String,
                       note: String, action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 11.dp),
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp))
+        .background(if (isSystemInDarkTheme()) Color(0xff192b2c) else Color.White.copy(.86f))
+        .clickable(onClick = action).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Jacket(name,author,cover,origin,Modifier.width(56.dp))
         Column(Modifier.weight(1f).padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name, color = Ink, fontSize = 18.sp,fontWeight = FontWeight.Bold,
                 maxLines = 2,lineHeight = 23.sp,overflow = TextOverflow.Ellipsis)
             Text(author,color = Ink.copy(.74f), fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-            Text(note,color = Ink.copy(.62f),fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+            Text(note,color = Jade,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
         }
         Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(22.dp),tint = Jade)
     }
@@ -89,6 +91,8 @@ internal fun SearchRow(name: String, author: String, cover: String?, origin: Str
 internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Book>, close: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var submitted by rememberSaveable { mutableStateOf("") }
+    var section by rememberSaveable(query.trim()) { mutableIntStateOf(0) }
+    val shelfKeys = remember(books) { books.map { it.name to it.author }.toSet() }
     val remote by remember(vm) { vm.searchBookLiveData.asFlow() }.collectAsStateWithLifecycle(emptyList())
     val busy by remember(vm) { vm.isSearchLiveData.asFlow() }.collectAsStateWithLifecycle(false)
     val sources by remember { appDb.bookSourceDao.flowEnabled() }.collectAsStateWithLifecycle(emptyList())
@@ -98,6 +102,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val focus = LocalFocusManager.current
     fun submit() {
         focus.clearFocus()
+        section = 0
         submitted = query.trim()
         if (submitted.isNotEmpty() && sources.isNotEmpty()) vm.search(submitted)
     }
@@ -136,7 +141,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         if (query.isBlank()) return@Column
         Spacer(Modifier.height(10.dp))
         GlassPane(Modifier.fillMaxWidth().weight(1f,fill = false),24.dp,dark = isSystemInDarkTheme()) {
-        Column(Modifier.background(Paper.copy(.65f)).padding(horizontal = 16.dp,vertical = 8.dp)) {
+        Column(Modifier.background(Paper.copy(.94f)).padding(horizontal = 16.dp,vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
             TextButton({ host.startActivity<BookSourceActivity>() }) {
                 Text(if (sources.isEmpty()) "添加书源" else "可用书源 · ${sources.size}",color = Ink)
@@ -145,19 +150,39 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             TextButton({ if(busy) vm.stop() else submit() }) { Text(if (busy) "停止" else "搜索", Modifier.background(Jade, CircleShape).padding(horizontal = 18.dp, vertical = 7.dp), color = Paper) }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Jade)
-        LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
+        val searched = sources.isNotEmpty() && submitted.isNotEmpty() && query.trim() == submitted
+        if (searched) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).selectableGroup()
+                .background(Jade.copy(.09f), CircleShape).padding(3.dp)) {
+                listOf("全部", "书架 ${local.size}", "在线 ${remote.size}").forEachIndexed { index, title ->
+                    val active = section == index
+                    Text(title, Modifier.weight(1f).clip(CircleShape)
+                        .background(if (active) Jade else Color.Transparent)
+                        .selectable(active, role = Role.Tab) { section = index }.padding(vertical = 9.dp),
+                        textAlign = TextAlign.Center, color = if (active) Color.White else Ink,
+                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        val resultScroll = remember(query.trim(), section, submitted) { LazyListState() }
+        LazyColumn(state = resultScroll, contentPadding = PaddingValues(bottom = 12.dp)) {
             if (sources.isNotEmpty() && local.isEmpty() && query.trim() != submitted) item {
                 Text("书架暂无匹配，点击搜索查找在线书籍", Modifier.padding(vertical = 14.dp), color = Ink.copy(.7f), fontSize = 14.sp)
             }
-            if (local.isNotEmpty()) item { Text("我的书架 · ${local.size}",color = Jade, fontSize = 14.sp,fontWeight = FontWeight.Medium) }
-            items(local,key = { "local:"+it.bookUrl }) { book ->
-                SearchRow(book.name,book.author,book.getDisplayCover(),book.origin,book.durChapterTitle ?: "开始阅读") {
-                    host.startActivityForBook(book)
+            if (!searched || section != 2) {
+                if (searched && section == 1 && local.isEmpty()) item {
+                    Text("书架中没有匹配的书籍", Modifier.padding(16.dp), color = Ink.copy(.7f))
+                }
+                if (local.isNotEmpty()) item { Text("我的书架 · ${local.size}",color = Jade, fontSize = 14.sp,fontWeight = FontWeight.Medium) }
+                items(local,key = { "local:"+it.bookUrl }) { book ->
+                    SearchRow(book.name,book.author,book.getDisplayCover(),book.origin,book.durChapterTitle ?: "开始阅读") {
+                        host.startActivityForBook(book)
+                    }
                 }
             }
             if (sources.isEmpty()) item {
                 Text("当前仅搜索本地书架。添加书源后可在线搜索。",Modifier.padding(vertical = 16.dp),color = Ink.copy(.7f))
-            } else if (submitted.isNotEmpty() && query.trim() == submitted) {
+            } else if (searched && section != 1) {
                 item {
                     Text(when {
                         busy -> "正在搜索 · 已找到 ${remote.size} 本"
@@ -167,7 +192,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 }
                 itemsIndexed(remote) { index, result ->
                     DiscoveryBook(result, null, index == 0, index == remote.lastIndex,
-                        books.any { it.name == result.name && it.author == result.author }, result.origins.size) {
+                        (result.name to result.author) in shelfKeys, result.origins.size) {
                         host.startActivity<BookInfoActivity> {
                             putExtra("name",result.name)
                             putExtra("author",result.author)
@@ -176,7 +201,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     }
                 }
                 if (remote.isNotEmpty() && vm.hasMore && !busy) item {
-                    TextButton({ vm.search("") }) { Text("加载更多") }
+                    TextButton({ vm.search("") }, Modifier.fillMaxWidth()) { Text("加载更多", color = Jade) }
                 }
             }
         }

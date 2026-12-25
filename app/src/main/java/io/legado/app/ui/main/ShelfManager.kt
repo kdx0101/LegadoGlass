@@ -35,6 +35,11 @@ internal fun ShelfManager(host: MainActivity, books: List<Book>, close: () -> Un
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("书架管理", Modifier.weight(1f), color = Ink, fontSize = 21.sp,
                         fontWeight = FontWeight.Bold)
+                    TextButton(onClick = {
+                        close()
+                        io.legado.app.ui.book.group.GroupManageDialog()
+                            .show(host.supportFragmentManager, "shelfGroups")
+                    }) { Text("分组", color = Jade) }
                     TextButton(onClick = close) { Text("完成", color = Jade) }
                 }
                 if (books.isNotEmpty()) {
@@ -70,7 +75,7 @@ internal fun ShelfManager(host: MainActivity, books: List<Book>, close: () -> Un
                     TextButton(onClick = {
                         close()
                         host.startActivity<BookshelfManageActivity>()
-                    }) { Text("分组与更多", color = Jade) }
+                    }) { Text("批量管理", color = Jade) }
                     if (chosen.isEmpty()) {
                         TextButton(onClick = {
                             close()

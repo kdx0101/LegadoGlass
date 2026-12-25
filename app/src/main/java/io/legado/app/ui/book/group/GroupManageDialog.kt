@@ -2,6 +2,7 @@ package io.legado.app.ui.book.group
 
 import android.content.Context
 import android.os.Bundle
+import io.legado.app.ui.main.*
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
@@ -20,11 +21,8 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.databinding.DialogRecyclerViewBinding
 import io.legado.app.databinding.ItemBookGroupManageBinding
-import io.legado.app.lib.theme.accentColor
-import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
-import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.setLayout
 import io.legado.app.utils.showDialogFragment
@@ -49,11 +47,14 @@ class GroupManageDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
 
     override fun onStart() {
         super.onStart()
-        setLayout(0.9f, 0.9f)
+        inkSheet()
+        setLayout(1f, .79f)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.toolBar.setBackgroundColor(primaryColor)
+        inkDialog(view, binding.toolBar)
+        binding.toolBar.subtitle = "长按拖动排序 · 开关控制显示"
         binding.toolBar.setTitle(R.string.group_manage)
         initView()
         initData()
@@ -62,12 +63,14 @@ class GroupManageDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
 
     private fun initView() {
         binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
-        binding.recyclerView.addItemDecoration(VerticalDivider(requireContext()))
+        binding.recyclerView.inkRows()
         binding.recyclerView.adapter = adapter
         val itemTouchCallback = ItemTouchCallback(adapter)
         itemTouchCallback.isCanDrag = true
         ItemTouchHelper(itemTouchCallback).attachToRecyclerView(binding.recyclerView)
-        binding.tvOk.setTextColor(requireContext().accentColor)
+        binding.tvOk.inkAction(primary = true)
+        binding.tvOk.text = "完成"
+        binding.root.setPadding(0, 0, 0, requireContext().dp(12))
         binding.tvOk.visible()
         binding.tvOk.setOnClickListener {
             dismissAllowingStateLoss()
@@ -120,8 +123,11 @@ class GroupManageDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
             payloads: MutableList<Any>
         ) {
             binding.run {
-                root.setBackgroundColor(context.backgroundColor)
-                tvGroup.text = item.getManageName(context)
+                swShow.inkSwitch()
+                tvGroup.setTextColor(InkPalette.text)
+                tvEdit.inkAction()
+                tvGroup.text = item.getManageName(context).removeSuffix("(${item.groupName})")
+                tvGroup.textSize = 16f
                 swShow.isChecked = item.show
             }
         }
