@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.*
 
 internal fun Modifier.shelfFade(top: Dp, bottom: Dp, paper: Color) = drawWithCache {
@@ -50,24 +49,23 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
     val bottom = if (last) 19.dp else 0.dp
     val unread = entry.unread
     val dark = isSystemInDarkTheme()
-    val secondary = Ink.copy(.76f)
+    val reading = current && entry.read > 0
+    val secondary = Ink.copy(.70f)
     val surface = if (dark) Color(0xff192b2c) else Color.White
     // Contiguous lazy rows share one surface, including when only a window of the list is composed.
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)
         .padding(top = if (first) 7.dp else 0.dp)
         .clip(RoundedCornerShape(top,top,bottom,bottom)).background(surface)
-        .background(if (current) Jade.copy(.075f) else Color.Transparent).then(action)
+        .background(Brush.horizontalGradient(listOf(
+            Jade.copy(if (reading) .13f else 0f), Jade.copy(if (reading) .035f else 0f)))).then(action)
         .padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 13.dp),
+        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(62.dp))
             Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
-                    Text(book.name,Modifier.weight(1f).padding(end = 7.dp),color = Ink,
-                        fontWeight = FontWeight.Bold,fontSize = 17.sp,lineHeight = 22.sp,
-                        style = androidx.compose.material3.LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
-                        maxLines = 2,overflow = TextOverflow.Ellipsis)
+                    ShelfTitle(book.name, 17.sp, 22.sp, Modifier.weight(1f).padding(end = 7.dp))
                     if (unread > 0) Row(Modifier.background(Jade.copy(.11f), CircleShape)
                         .clearAndSetSemantics { contentDescription = "未读 $unread 章" }
                         .padding(horizontal = 8.dp,vertical = 3.dp),
@@ -83,9 +81,9 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                         if (book.author.isNotBlank()) Text(book.author,Modifier.weight(1f,fill = false),
                             color = secondary,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                         if (entry.completed) ListTag("完结") else if (entry.ongoing) ListTag("连载中")
-                        if (current && entry.read > 0) ListTag("在读",true)
+
                     }
-                    Text(if (entry.read == 0) "待读" else "已读 ${entry.percent}",
+                    if (entry.read == 0) Text("待读",
                         color = secondary,fontSize = 12.sp,maxLines = 1)
                 }
                 val info = listOfNotNull(
@@ -96,11 +94,13 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                 if (info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
                     fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 if (entry.read > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("读至第${entry.read}章",color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
-                    ReadTrack(entry,Modifier.padding(start = 9.dp).weight(1f).height(4.dp))
+                    if (reading) ListTag("在读", true)
+                    Text("读至第${entry.read}章",Modifier.padding(start = if (reading) 6.dp else 0.dp),color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
+                    ReadTrack(entry,Modifier.padding(start = 9.dp).weight(1f).height(3.dp))
+                    Text(entry.percent, Modifier.padding(start = 7.dp), color = Jade, fontSize = 12.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ListTag("最新",true)
+                    if (entry.hasUpdates) ChapterUpdateBadge(entry.updateCount) else ListTag("最新",true)
                     Text(entry.latest ?: "暂无章节信息",Modifier.weight(1f).padding(start = 7.dp),
                         color = Ink,fontSize = 13.5.sp,lineHeight = 19.sp,
                         maxLines = 1,overflow = TextOverflow.Ellipsis)
@@ -110,10 +110,7 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                         java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.CHINA)
                             .format(java.util.Date(book.latestChapterTime))
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        ChapterUpdateBadge(entry.updateCount)
-                        Text("$stamp 检测到",color = secondary,fontSize = 12.sp)
-                    }
+                    Text("$stamp 检测到更新",color = secondary,fontSize = 11.sp,lineHeight = 14.sp)
                 }
             }
         }

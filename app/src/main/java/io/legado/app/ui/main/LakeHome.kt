@@ -265,9 +265,9 @@ internal fun Jacket(name: String, author: String, cover: String?, origin: String
 internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean) {
     val book = entry.book
     val shape = RoundedCornerShape(10.dp)
-    Box(modifier.shadow(10.dp,shape,clip = false,ambientColor = Color(0x66324441),
-        spotColor = Color(0x80324441)).shadow(3.dp,shape)
-        .border(if (current) 2.dp else .6.dp, if (current) Jade.copy(.75f) else Color.White.copy(.38f),shape)) {
+    Box(modifier.shadow(7.dp,shape,clip = false,ambientColor = Color(0x42324441),
+        spotColor = Color(0x60324441)).shadow(1.dp,shape)
+        .border(if (current) 1.25.dp else .6.dp, if (current) Jade.copy(.75f) else Color.White.copy(.38f),shape)) {
         val layer = rememberGraphicsLayer()
         var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         Jacket(book.name,book.author,book.getDisplayCover(),book.origin,
@@ -438,7 +438,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                 if (listMode) {
                     ShelfListRow(entry, index == 0, index == displayed.lastIndex,
                         recent?.book?.bookUrl == book.bookUrl, action)
-                } else GridBook(entry, recent === entry, Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 4.dp).then(action))
+                } else GridBook(entry, recent === entry && entry.read > 0, Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 4.dp).then(action))
             }
         }
     }

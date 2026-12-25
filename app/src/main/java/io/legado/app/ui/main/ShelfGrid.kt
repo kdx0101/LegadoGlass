@@ -39,9 +39,39 @@ internal fun List<ShelfEntry>.sortedForShelf(order: Int): List<ShelfEntry> = whe
 internal fun ReadTrack(entry: ShelfEntry, modifier: Modifier) {
     val progress = entry.progress
     val tint = gridTeal
-    Box(modifier.clip(CircleShape).background(tint.copy(.16f)).progressSemantics(progress)) {
+    Box(modifier.clip(CircleShape).background(tint.copy(.125f)).progressSemantics(progress)) {
         if (progress > 0f) Spacer(Modifier.widthIn(min = 5.dp).fillMaxWidth(progress)
-            .fillMaxHeight().background(tint.copy(.84f),CircleShape))
+            .fillMaxHeight().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                listOf(tint.copy(.72f), tint)), CircleShape))
+    }
+}
+
+@Composable
+internal fun ShelfTitle(name: String, size: TextUnit, line: TextUnit, modifier: Modifier = Modifier,
+                        grid: Boolean = false) {
+    BoxWithConstraints(modifier) {
+        val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+        val width = constraints.maxWidth
+        val style = LocalTextStyle.current.copy(fontSize = size, lineHeight = line,
+            fontWeight = if (grid) FontWeight.SemiBold else FontWeight.Bold, lineBreak = LineBreak.Heading)
+        val (label, typography) = remember(name, width, style, measurer, grid) {
+            val title = name.trim()
+            val split = title.indices.filter { title[it] in "：:，,！!？?、" && it < title.lastIndex }
+                .minByOrNull { kotlin.math.abs(title.length - 2 * (it + 1)) }
+                ?: return@remember title to style
+            val first = title.take(split + 1)
+            val second = title.drop(split + 1).trimStart()
+            // Preserve the two-line baseline and system font scaling even on a narrow grid.
+            for (step in 0..(if (grid) 5 else 2)) {
+                val candidate = style.copy(fontSize = (size.value - step * .5f).sp)
+                fun fits(part: String) = measurer.measure(part, candidate, softWrap = false).size.width <= width
+                if (step == 0 && fits(title)) break
+                if (fits(first) && fits(second)) return@remember "$first\n$second" to candidate
+            }
+            title to style
+        }
+        Text(label, color = Ink, style = typography, minLines = if (grid) 2 else 1,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start)
     }
 }
 
@@ -50,16 +80,8 @@ internal fun GridBook(entry: ShelfEntry, current: Boolean, modifier: Modifier) {
     val book = entry.book
     Column(modifier) {
         ShelfCover(entry, Modifier.fillMaxWidth(),current = current)
-        val title = book.name.trim()
-        // Prefer a title/subtitle break over splitting the first word after the colon.
-        val colon = title.indexOfAny(charArrayOf('：',':','，',','))
-        val label = if (colon in 1..5 && title.length > 7 && title.length-colon <= 8)
-            title.take(colon+1) + "\n" + title.drop(colon+1).trimStart() else title
-        Text(label,Modifier.fillMaxWidth().padding(top = 5.dp),color = Ink,
-            fontSize = 14.5.sp,lineHeight = 18.5.sp,fontWeight = FontWeight.SemiBold,
-            minLines = 2,maxLines = 2,overflow = TextOverflow.Ellipsis,textAlign = TextAlign.Start,
-            style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
-        ReadTrack(entry,Modifier.padding(top = 3.dp).fillMaxWidth().height(5.dp))
+        ShelfTitle(book.name, 14.5.sp, 19.sp, Modifier.fillMaxWidth().padding(top = 7.dp), grid = true)
+        ReadTrack(entry,Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp))
         val read = entry.read
         Text(if (read == 0) "待读" else "第${read}章 · ${entry.percent}",
             Modifier.padding(top = 2.dp),color = if (current) Jade else Ink.copy(.76f),fontSize = 12.sp,
@@ -78,9 +100,7 @@ private fun RecentCard(entry: ShelfEntry, open: () -> Unit) {
             Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(58.dp))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(if (read > 0) "最近阅读" else "待读",color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
-                Text(book.name,fontSize = 16.sp,lineHeight = 21.sp,fontWeight = FontWeight.Bold,
-                    style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
-                    color = Ink,maxLines = 2,overflow = TextOverflow.Ellipsis)
+                ShelfTitle(book.name, 16.sp, 21.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (read > 0) Text(chapter,Modifier.weight(1f,fill = false),color = Ink.copy(.78f),
                         fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
@@ -106,12 +126,12 @@ private fun RecentCard(entry: ShelfEntry, open: () -> Unit) {
 @Composable
 internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier) {
     val dark = isSystemInDarkTheme()
-    val fill = if (dark) Color(0xff194a4b) else Color(0xffd2f4ef)
+    val fill = if (dark) Color(0xff194a4b) else Color(0xffdbf1ed)
     val ink = if (dark) Color(0xffbaf9ee) else Color(0xff155957)
     Text("更新 +$count", modifier
         .clearAndSetSemantics { contentDescription = "新增 $count 章" }
         .background(fill.copy(.97f),CircleShape)
-        .border(.7.dp,ink.copy(.16f),CircleShape)
+        .border(.7.dp,ink.copy(.10f),CircleShape)
         .padding(horizontal = 7.dp,vertical = 3.dp),
         fontSize = 11.sp,lineHeight = 15.sp,fontWeight = FontWeight.SemiBold,
         color = ink,maxLines = 1,style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
@@ -149,8 +169,8 @@ internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit, order
                     val selected = filter == i
                     Box(Modifier.heightIn(min = 44.dp).selectable(selected,role = Role.Tab) { if (!selected) view.inkTick(); choose(i) },
                         contentAlignment = Alignment.Center) {
-                        Text(name,Modifier.background(if (selected) gridTeal else gridTeal.copy(.10f),CircleShape)
-                            .padding(horizontal = 9.dp,vertical = 5.dp),fontSize = 13.sp,lineHeight = 17.sp,
+                        Text(name,Modifier.background(if (selected) Jade else gridTeal.copy(.065f),CircleShape)
+                            .padding(horizontal = 9.dp,vertical = 4.dp),fontSize = 13.sp,lineHeight = 17.sp,
                             color = if (selected) Paper else Jade,
                             fontWeight = FontWeight.Medium)
                     }

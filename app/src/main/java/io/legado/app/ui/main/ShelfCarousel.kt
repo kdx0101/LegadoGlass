@@ -81,7 +81,7 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
     room: Dp, modifier: Modifier, filter: Int, choose: (Int) -> Unit, order: Int, sort: (Int) -> Unit, focusUrl: String?, focus: (String) -> Unit) {
     Column(modifier.fillMaxWidth()) {
         ShelfSummary(entries)
-        Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.64f),CircleShape)) {
+        Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.38f),CircleShape)) {
             ShelfControls(entries.size,filter,choose,order,sort)
         }
         if (visible.isNotEmpty()) key(filter,order,visible.size) {
@@ -124,7 +124,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val width = minOf(maxWidth * .51f, 272.dp, ((room - 528.dp) * (5f/7f)).coerceAtLeast(142.dp))
-        val shift = (maxWidth - width * .89f) * (if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f)
+        val shift = (maxWidth - width * .86f) * (if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f)
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             // A blurred copy follows the actual cover palette, including offline artwork.
             androidx.compose.animation.Crossfade(selected.book, Modifier.align(Alignment.Center),
@@ -134,13 +134,17 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
             }
         }
         HorizontalPager(state = pager,
+            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
+                state = pager, snapPositionalThreshold = .38f,
+                snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = .91f, stiffness = 320f)
+            ),
             contentPadding = PaddingValues(top = 20.dp,bottom = 15.dp),
             beyondViewportPageCount = 2, modifier = Modifier.fillMaxWidth()) { page ->
             val entry = items[page % count]
             val book = entry.book
             val distance = page - pager.currentPage - pager.currentPageOffsetFraction
             val tilt = distance.coerceIn(-1f,1f)
-            val depth = abs(tilt)
+            val depth = abs(tilt) * abs(tilt) * (3f - 2f * abs(tilt))
             Box(Modifier.fillMaxWidth().zIndex(2f - abs(distance)).graphicsLayer {
                 translationX = -distance * shift.toPx()
             },contentAlignment = Alignment.Center) {
@@ -148,10 +152,13 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                 Box(Modifier.width(width).graphicsLayer {
                     cameraDistance = 12f * density
                     rotationY = -tilt * 42f
-                    scaleX = 1f - .19f * depth
+                    scaleX = 1f - .18f * depth
                     scaleY = scaleX
                     alpha = 1f - .20f * depth
-                }.then(if (depth > .55f) Modifier.blur(.8.dp) else Modifier).shadow(18.dp,shape,clip = false,ambientColor = Color(0x88412e24),spotColor = Color(0x99412e24))
+                    translationY = 4.dp.toPx() * depth
+                }.then(if (depth > .35f) Modifier.blur(((depth - .35f) * 1.8f).dp) else Modifier)
+                    .shadow((23f - 11f * depth).dp, shape, clip = false,
+                        ambientColor = Color(0x70334846), spotColor = Color(0x9442352d))
                     .shadow(5.dp,shape).background(Paper).combinedClickable(
                         onLongClick = { details(book) },
                         onClick = {
