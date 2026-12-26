@@ -1521,7 +1521,11 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
         }
     }
 
-    override fun addBookmark() {
+    override fun addBookmark() = saveReadingPosition(toggle = false)
+
+    override fun toggleQuickMark() = saveReadingPosition(toggle = true)
+
+    private fun saveReadingPosition(toggle: Boolean) {
         val book = ReadBook.book
         val page = ReadBook.curTextChapter?.getPage(ReadBook.durPageIndex)
         if (book != null && page != null) {
@@ -1531,7 +1535,21 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
                 chapterName = page.title
                 bookText = page.text.trim()
             }
-            showDialogFragment(BookmarkDialog(bookmark))
+            lifecycleScope.launch {
+                try {
+                    val added = withContext(IO) {
+                        if (toggle) appDb.bookmarkDao.toggleQuickMark(bookmark)
+                        else appDb.bookmarkDao.addAtPosition(bookmark)
+                    }
+                    if (!toggle) toastOnUi(if (added) "已添加书签" else "此处已有书签")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    toastOnUi(R.string.create_bookmark_error)
+                }
+            }
+        } else {
+            toastOnUi(R.string.create_bookmark_error)
         }
     }
 

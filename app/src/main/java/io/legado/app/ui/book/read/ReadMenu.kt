@@ -165,7 +165,9 @@ class ReadMenu @JvmOverloads constructor(
             ReadBook.simulatedChapterSize, if (slider.max == 0) ReadBook.durChapterIndex else slider.progress,
             if (slider.max == 0) (ReadBook.simulatedChapterSize - 1).coerceAtLeast(0) else slider.max,
             !ColorUtils.isColorLight(bgColor), AppConfig.progressBarBehavior == "chapter" || slider.max == 0,
-            brightnessAuto(), AppConfig.readBrightness, AppConfig.isNightTheme)
+            brightnessAuto(), AppConfig.readBrightness, AppConfig.isNightTheme,
+            io.legado.app.service.BaseReadAloudService.isPlay(),
+            ReadBook.book?.name.orEmpty(), ReadBook.book?.author.orEmpty(), ReadBook.durChapterPos)
     }
 
     init {
@@ -204,6 +206,9 @@ class ReadMenu @JvmOverloads constructor(
                                 binding.ivBrightnessAuto.performClick()
                                 refreshDock()
                             }
+                            11 -> runMenuOut { callBack.onClickReadAloud() }
+                            12 -> callBack.toggleQuickMark()
+                            13 -> runMenuOut { callBack.showReadAloudDialog() }
                             4 -> binding.fabSearch.performClick()
                             5 -> binding.fabAutoPage.performClick()
                             6 -> binding.fabNightTheme.performClick()
@@ -665,6 +670,7 @@ class ReadMenu @JvmOverloads constructor(
         fun showMoreSetting()
         fun showReadAloudDialog()
         fun upSystemUiVisibility()
+        fun toggleQuickMark()
         fun onClickReadAloud()
         fun showHelp()
         fun showLogin()

@@ -8,6 +8,32 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface BookmarkDao {
 
+    @Query("""SELECT EXISTS(SELECT 1 FROM bookmarks WHERE bookName = :name
+        AND bookAuthor = :author AND chapterIndex = :chapter AND chapterPos = :position)""")
+    fun hasPosition(name: String, author: String, chapter: Int, position: Int): Boolean
+
+    @Query("""SELECT EXISTS(SELECT 1 FROM bookmarks WHERE bookName = :name
+        AND bookAuthor = :author AND chapterIndex = :chapter AND chapterPos = :position AND content = '')""")
+    fun watchQuickMark(name: String, author: String, chapter: Int, position: Int): Flow<Boolean>
+
+    @Query("""DELETE FROM bookmarks WHERE bookName = :name AND bookAuthor = :author
+        AND chapterIndex = :chapter AND chapterPos = :position AND content = ''""")
+    fun removeQuickMark(name: String, author: String, chapter: Int, position: Int): Int
+
+    @Transaction
+    fun toggleQuickMark(mark: Bookmark): Boolean {
+        if (removeQuickMark(mark.bookName, mark.bookAuthor, mark.chapterIndex, mark.chapterPos) > 0) return false
+        insert(mark)
+        return true
+    }
+
+    @Transaction
+    fun addAtPosition(mark: Bookmark): Boolean {
+        if (hasPosition(mark.bookName, mark.bookAuthor, mark.chapterIndex, mark.chapterPos)) return false
+        insert(mark)
+        return true
+    }
+
     @get:Query(
         """
         select * from bookmarks order by bookName collate localized, bookAuthor collate localized, chapterIndex, chapterPos

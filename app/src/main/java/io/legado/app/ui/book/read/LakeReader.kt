@@ -26,7 +26,8 @@ import kotlin.math.roundToInt
 
 internal data class Position(val url: String = "", val index: Int = 0, val count: Int = 0,
     val page: Int = 0, val max: Int = 0, val night: Boolean = false, val chapterMode: Boolean = false,
-    val automatic: Boolean = true, val light: Int = 100, val nightTheme: Boolean = false)
+    val automatic: Boolean = true, val light: Int = 100, val nightTheme: Boolean = false, val playing: Boolean = false,
+    val bookName: String = "", val author: String = "", val chapterPos: Int = 0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,6 +58,13 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
     val jade = if (state.night) Color(0xff80daca) else Color(0xff007268)
     var panel by remember(state.url) { mutableIntStateOf(-1) }
     var sliding by remember(state.url,state.index,state.max) { mutableStateOf<Float?>(null) }
+    val marked = key(state.bookName, state.author, state.index, state.chapterPos) {
+        remember {
+            io.legado.app.data.appDb.bookmarkDao.watchQuickMark(
+                state.bookName, state.author, state.index, state.chapterPos
+            )
+        }.collectAsState(initial = false).value
+    }
     val current = sliding ?: state.page.toFloat()
     if (panel == 2) DisposableEffect(Unit) {
         preview(true)
@@ -88,22 +96,32 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                         }
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = jade.copy(.12f))
-                    Row {
-                        listOf("目录","亮度","排版","更多").forEachIndexed { n, name ->
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).inkClick {
-                                if (n == 0 && state.url.isBlank()) actions(0) else panel = n
-                            }.padding(vertical = 5.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(Modifier.height(27.dp),contentAlignment = Alignment.Center) {
-                                    when(n) {
-                                        2 -> Text("Aa",fontSize = 20.sp,fontWeight = FontWeight.Medium)
-                                        3 -> Icon(painterResource(R.drawable.ic_more), null, Modifier.size(23.dp))
-                                        else -> Icon(painterResource(if(n==0) R.drawable.ic_toc else R.drawable.ic_brightness),
-                                            null,Modifier.size(23.dp))
-                                    }
-                                }
-                                Text(name,fontSize = 13.sp)
+                    @Composable fun RowScope.tool(name: String, icon: Int?, click: () -> Unit) {
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                            .inkClick(tick = true, action = click).padding(vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.height(27.dp), contentAlignment = Alignment.Center) {
+                                if (icon == null) Text("Aa", fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                                else Icon(painterResource(icon), null, Modifier.size(23.dp),
+                                    tint = if (icon == R.drawable.ic_ink_bookmark_filled) jade else ink)
                             }
+                            Text(name, fontSize = 13.sp)
                         }
+                    }
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(jade.copy(.075f))) {
+                        tool(if (state.playing) "暂停" else "朗读",
+                            if (state.playing) R.drawable.ic_pause_24dp else R.drawable.ic_read_aloud) { actions(11) }
+                        tool(if (state.nightTheme) "日间" else "夜间",
+                            if (state.nightTheme) R.drawable.ic_daytime else R.drawable.ic_brightness) { actions(6) }
+                        tool("搜索", R.drawable.ic_search) { actions(4) }
+                        tool(if (marked) "已标记" else "书签",
+                            if (marked) R.drawable.ic_ink_bookmark_filled else R.drawable.ic_bookmark) { actions(12) }
+                    }
+                    Row {
+                        tool("目录", R.drawable.ic_toc) { if (state.url.isBlank()) actions(0) else panel = 0 }
+                        tool("亮度", R.drawable.ic_daytime) { panel = 1 }
+                        tool("排版", null) { panel = 2 }
+                        tool("更多", R.drawable.ic_more) { panel = 3 }
                     }
                 }
             }
@@ -145,12 +163,11 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                             !state.automatic,{ light = it }) { brightness(light.roundToInt()) }
                                         Text(if(state.automatic) "自动" else "${(light/2.55f).roundToInt()}%",fontSize = 14.sp)
                                     }
-                                    TextButton({ open(6) }) { Text(if(state.nightTheme) "切换日间模式" else "切换夜间模式") }
                                 }
                                 2 -> TypographyPanel(::open, tab, { tab = it })
                                 3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
                                     val tools = buildList {
-                                        add(4 to "全文搜索")
+                                        add(13 to "朗读设置")
                                         if (!ReadBook.isLocalBook) {
                                             add(8 to "书源操作")
                                             add(9 to "章节原文")
