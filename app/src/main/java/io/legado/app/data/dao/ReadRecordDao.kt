@@ -22,6 +22,25 @@ interface ReadRecordDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun saveDay(row: DailyReading)
 
+    @Query("SELECT * FROM dailyReading ORDER BY day, bookName")
+    fun dailyRows(): List<DailyReading>
+
+    // recordSession writes both tables together. Read them at the same point in time.
+    @Transaction
+    fun readingSnapshot(): Pair<List<ReadRecord>, List<DailyReading>> = all to dailyRows()
+
+    @Transaction
+    fun restoreReading(records: List<ReadRecord>, days: List<DailyReading>) {
+        for (row in records) {
+            val local = getReadTime(row.deviceId, row.bookName)
+            if (local == null || row.readTime > local) insert(row)
+        }
+        for (row in days) {
+            if (row.millis <= 0 || row.bookName.isNullOrBlank()) continue
+            if (row.millis > (dayTime(row.day, row.bookName) ?: 0L)) saveDay(row)
+        }
+    }
+
     @Transaction
     fun recordSession(title: String, start: Long, end: Long, zone: ZoneId) {
         if (title.isBlank() || start <= 0 || start >= end) return
