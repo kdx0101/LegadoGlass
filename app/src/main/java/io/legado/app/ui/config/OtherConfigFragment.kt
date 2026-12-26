@@ -1,6 +1,6 @@
 package io.legado.app.ui.config
 
-import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkPreferences
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.SharedPreferences
@@ -79,7 +79,7 @@ class OtherConfigFragment : PreferenceFragment(),
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
         listView.setEdgeEffectColor(primaryColor)
         setDivider(null)
-        listView.inkRows()
+        listView.inkPreferences()
     }
 
     override fun onDestroy() {

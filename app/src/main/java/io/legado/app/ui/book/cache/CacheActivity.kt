@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.cache
 
+import io.legado.app.ui.main.inkOptions
 import io.legado.app.ui.main.inkRows
 import io.legado.app.ui.main.inkSurface
 import android.annotation.SuppressLint
@@ -134,7 +135,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
                 inflate(R.menu.book_cache_download)
                 this.menu.applyOpenTint(this@CacheActivity)
                 setOnMenuItemClickListener(this@CacheActivity)
-            }.show()
+            }.also { popup -> it.inkOptions(popup.menu, "缓存下载") { popup.show() } }
         }
         return super.onCompatCreateOptionsMenu(menu)
     }

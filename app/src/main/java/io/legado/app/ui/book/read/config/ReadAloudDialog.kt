@@ -70,12 +70,21 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
             dismiss()
             return
         }
-        binding.narrationTitle.text = io.legado.app.model.ReadBook.book?.name
+        val title = listOfNotNull(ReadBook.book?.name, ReadBook.curTextChapter?.title).joinToString(" · ")
+        fun expand(full: Boolean) {
+            binding.narrationControls.visibility = if (full) View.VISIBLE else View.GONE
+            binding.narrationTitle.text = title + if (full) "  ▴" else "  ▾"
+            binding.narrationTitle.contentDescription = title + if (full) "，收起朗读控制" else "，展开朗读控制"
+        }
+        expand(resources.configuration.screenHeightDp >= 420)
+        binding.narrationTitle.setOnClickListener {
+            expand(binding.narrationControls.visibility != View.VISIBLE)
+        }
         val bg = requireContext().bottomBackground
         val isLight = ColorUtils.isColorLight(bg)
         val textColor = if (io.legado.app.help.config.AppConfig.isEInkMode) requireContext().getPrimaryTextColor(isLight) else InkPalette.text
         binding.run {
-            rootView.setBackgroundColor(bg)
+            rootView.setBackgroundColor(if (AppConfig.isEInkMode) bg else android.graphics.Color.TRANSPARENT)
             tvPre.setTextColor(textColor)
             tvNext.setTextColor(textColor)
             ivPlayPrev.setColorFilter(textColor)
@@ -224,7 +233,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
 
     @SuppressLint("SetTextI18n")
     private fun upTtsSpeechRateText(value: Int) {
-        binding.tvTtsSpeedValue.text = ((value + 5) / 10f).toString()
+        binding.tvTtsSpeedValue.text = ((value + 5) / 10f).toString() + "×"
     }
 
     private fun upTtsSpeechRate() {

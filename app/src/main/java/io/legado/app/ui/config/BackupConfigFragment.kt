@@ -1,6 +1,6 @@
 package io.legado.app.ui.config
 
-import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkPreferences
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -145,7 +145,7 @@ class BackupConfigFragment : PreferenceFragment(),
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
         listView.setEdgeEffectColor(primaryColor)
         setDivider(null)
-        listView.inkRows()
+        listView.inkPreferences()
         activity?.addMenuProvider(this, viewLifecycleOwner)
         val command = activity?.intent?.getStringExtra("glassAction")
         activity?.intent?.removeExtra("glassAction")

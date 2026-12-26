@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.ui.main.inkPopup
+import io.legado.app.ui.main.InkPalette
 import android.annotation.SuppressLint
 import android.app.SearchManager
 import android.content.Context
@@ -51,6 +53,7 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
     init {
         @SuppressLint("InflateParams")
         contentView = binding.root
+        binding.root.inkPopup()
 
         isTouchable = true
         isOutsideTouchable = false
@@ -110,60 +113,28 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
         endX: Int,
         endBottomY: Int
     ) {
-        if (expandTextMenu) {
-            when {
-                startTopY > 500 -> {
-                    showAtLocation(
-                        view,
-                        Gravity.BOTTOM or Gravity.START,
-                        startX,
-                        windowHeight - startTopY
-                    )
-                }
-
-                endBottomY - startBottomY > 500 -> {
-                    showAtLocation(view, Gravity.TOP or Gravity.START, startX, startBottomY)
-                }
-
-                else -> {
-                    showAtLocation(view, Gravity.TOP or Gravity.START, endX, endBottomY)
-                }
-            }
-        } else {
-            contentView.measure(
-                View.MeasureSpec.UNSPECIFIED,
-                View.MeasureSpec.UNSPECIFIED,
-            )
-            val popupHeight = contentView.measuredHeight
-            when {
-                startBottomY > 500 -> {
-                    showAtLocation(
-                        view,
-                        Gravity.TOP or Gravity.START,
-                        startX,
-                        startTopY - popupHeight
-                    )
-                }
-
-                endBottomY - startBottomY > 500 -> {
-                    showAtLocation(
-                        view,
-                        Gravity.TOP or Gravity.START,
-                        startX,
-                        startBottomY
-                    )
-                }
-
-                else -> {
-                    showAtLocation(
-                        view,
-                        Gravity.TOP or Gravity.START,
-                        endX,
-                        endBottomY
-                    )
-                }
-            }
+        val gap = (8 * context.resources.displayMetrics.density).toInt()
+        val available = (view.rootView.width - gap * 2).coerceAtLeast(1)
+        val insets = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+            ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        val top = (insets?.top ?: 0) + gap
+        val bottom = (windowHeight - (insets?.bottom ?: 0) - gap).coerceAtLeast(top + 1)
+        contentView.measure(
+            View.MeasureSpec.makeMeasureSpec(available, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(bottom - top, View.MeasureSpec.AT_MOST)
+        )
+        val height = contentView.measuredHeight
+        val above = startTopY - height - gap
+        val below = endBottomY + gap
+        val y = when {
+            above >= top -> above
+            below + height <= bottom -> below
+            else -> startBottomY + gap
         }
+        val width = contentView.measuredWidth
+        val anchor = if (y == below) endX else startX
+        val x = (anchor - width / 2).coerceIn(gap, gap + (available - width).coerceAtLeast(0))
+        showAtLocation(view, Gravity.TOP or Gravity.START, x, y.coerceIn(top, (bottom - height).coerceAtLeast(top)))
     }
 
     inner class Adapter(context: Context) :
@@ -184,6 +155,7 @@ class TextActionMenu(private val context: Context, private val callBack: CallBac
             payloads: MutableList<Any>
         ) {
             with(binding) {
+                textView.setTextColor(InkPalette.text)
                 textView.text = item.title
             }
         }

@@ -1,5 +1,8 @@
 package io.legado.app.ui.widget.keyboard
 
+import io.legado.app.ui.main.inkInset
+import io.legado.app.ui.main.inkPopup
+import io.legado.app.ui.main.InkPalette
 import android.content.Context
 import android.graphics.Rect
 import android.view.Gravity
@@ -51,6 +54,7 @@ class KeyboardToolPop(
 
     init {
         contentView = binding.root
+        binding.root.inkPopup()
 
         isTouchable = true
         isOutsideTouchable = false
@@ -94,6 +98,8 @@ class KeyboardToolPop(
         binding.recyclerView.adapter = adapter
         adapter.addHeaderView {
             ItemFilletTextBinding.inflate(context.layoutInflater, it, false).apply {
+                textView.inkInset(12)
+                textView.setTextColor(InkPalette.accent)
                 textView.text = toolsChar
                 root.setOnClickListener {
                     showTools()
@@ -145,6 +151,8 @@ class KeyboardToolPop(
             payloads: MutableList<Any>
         ) {
             binding.run {
+                textView.inkInset(12)
+                textView.setTextColor(InkPalette.accent)
                 textView.text = item.key
             }
         }

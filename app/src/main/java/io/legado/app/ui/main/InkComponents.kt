@@ -1,5 +1,6 @@
 package io.legado.app.ui.main
 
+import io.legado.app.R
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
@@ -9,10 +10,15 @@ import android.graphics.drawable.GradientDrawable
 import android.view.*
 import android.widget.*
 import androidx.core.view.children
+import androidx.core.view.descendants
 import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.help.config.AppConfig
+import io.legado.app.utils.activity
 
 internal object InkGlass {
+    fun opacity(base: Float, floor: Float) =
+        (base + (10 - InkAppearance.transparency) / 100f).coerceIn(floor, 1f)
+
     const val dim = .26f
     const val shadow = 5
     const val surfaceAlpha = .94f
@@ -39,6 +45,7 @@ internal fun View.frost(radius: Int, dark: Boolean = false) {
         if (dark) intArrayOf(0xf52a454a.toInt(), 0xf5152c33.toInt())
         else intArrayOf(0xfaffffff.toInt(), 0xdee3f0f1.toInt(), 0xf4ffffff.toInt())
     ).apply {
+        alpha = (255 * InkGlass.opacity(1f, .82f)).toInt()
         cornerRadius = context.dp(radius).toFloat()
         setStroke(context.dp(1), if (dark) 0x1ebce0dc else Color.WHITE)
     }
@@ -59,6 +66,9 @@ internal fun Window.inkBottom() {
     setBackgroundDrawableResource(android.R.color.transparent)
     addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
     setDimAmount(InkGlass.dim)
+    if (android.os.Build.VERSION.SDK_INT >= 31 && !AppConfig.isEInkMode) {
+        setBackgroundBlurRadius(context.dp(18) * InkAppearance.blur / 100)
+    }
     setGravity(Gravity.BOTTOM)
     decorView.setPadding(gap, 0, gap, gap)
 }
@@ -91,6 +101,29 @@ internal fun View.inkCard(horizontal: Int = 14, vertical: Int = 4) {
     }
 }
 
+internal fun RecyclerView.inkPreferences() {
+    if (AppConfig.isEInkMode) return
+    inkRows()
+    fun style(row: View) {
+        row.minimumHeight = context.dp(56)
+        row.findViewById<TextView>(android.R.id.title)?.apply {
+            setTextColor(InkPalette.text)
+            textSize = 16f
+        }
+        row.findViewById<TextView>(android.R.id.summary)?.apply {
+            setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.text, 175))
+            textSize = 13f
+        }
+        row.findViewById<ImageView>(android.R.id.icon)?.setColorFilter(InkPalette.accent)
+        if (row is ViewGroup) row.descendants.filterIsInstance<androidx.appcompat.widget.SwitchCompat>().forEach { it.inkSwitch() }
+    }
+    children.forEach { style(it) }
+    addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+        override fun onChildViewAttachedToWindow(view: View) = style(view)
+        override fun onChildViewDetachedFromWindow(view: View) = Unit
+    })
+}
+
 internal fun RecyclerView.inkRows() {
     if (AppConfig.isEInkMode) return
     clipToPadding = false
@@ -100,6 +133,25 @@ internal fun RecyclerView.inkRows() {
         override fun onChildViewAttachedToWindow(view: View) { view.inkCard() }
         override fun onChildViewDetachedFromWindow(view: View) = Unit
     })
+}
+
+// Reuse the original menu callbacks, visibility and enablement, including nested actions.
+internal fun View.inkOptions(menu: Menu, title: String, fallback: () -> Unit) {
+    val host = activity
+    if (host == null || AppConfig.isEInkMode) return fallback()
+    val visible = (0 until menu.size()).map { menu.getItem(it) }.filter { it.isVisible }
+    if (visible.isEmpty()) return
+    host.inkMenu(title, mapOf("" to visible)) { item ->
+        val nested = item.subMenu
+        if (nested != null) inkOptions(nested, item.title.toString(), fallback)
+        else menu.performIdentifierAction(item.itemId, 0)
+    }
+}
+
+internal fun View.inkPopup() {
+    if (AppConfig.isEInkMode) return
+    inkSurface(22)
+    elevation = context.dp(4).toFloat()
 }
 
 internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>, select: (MenuItem) -> Unit) {
@@ -133,10 +185,26 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(16), dp(5), dp(14), dp(5))
                 minimumHeight = dp(48)
+                val symbol = when (item.itemId) {
+                    R.id.menu_top, R.id.menu_bottom -> R.drawable.ic_arrow_down
+                    R.id.menu_search -> R.drawable.ic_search
+                    R.id.menu_del -> R.drawable.ic_outline_delete
+                    R.id.menu_login -> R.drawable.ic_bottom_person
+                    R.id.menu_enable_explore -> R.drawable.ic_bottom_explore
+                    else -> null
+                }
+                val tone = if (item.itemId == R.id.menu_del)
+                    (if (AppConfig.isNightTheme) 0xffffaca4 else 0xffa53e38).toInt() else InkPalette.text
+                if (symbol != null || item.icon != null) addView(ImageView(context).apply {
+                    if (symbol != null) setImageResource(symbol)
+                    else setImageDrawable(item.icon?.constantState?.newDrawable()?.mutate())
+                    setColorFilter(if (item.itemId == R.id.menu_del) tone else InkPalette.accent)
+                    if (item.itemId == R.id.menu_top) rotation = 180f
+                }, LinearLayout.LayoutParams(dp(21), dp(21)).apply { marginEnd = dp(12) })
                 addView(TextView(context).apply {
                     text = item.title
                     textSize = 16f
-                    setTextColor(InkPalette.text)
+                    setTextColor(tone)
                 }, LinearLayout.LayoutParams(0, -2, 1f))
                 if (item.isCheckable) addView(androidx.appcompat.widget.SwitchCompat(context).apply {
                     inkSwitch()
@@ -148,7 +216,7 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
                     textSize = 21f
                     setTextColor(InkPalette.accent)
                 })
-                setOnClickListener { sheet.dismiss(); select(item) }
+                setOnClickListener { inkTick(); sheet.dismiss(); select(item) }
                 isEnabled = item.isEnabled
                 alpha = if (item.isEnabled) 1f else .45f
             }
@@ -159,7 +227,7 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
     body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     sheet.setContentView(body)
     sheet.show()
-    if (!AppConfig.isEInkMode) {
+    if (InkAppearance.motion && !AppConfig.isEInkMode) {
         body.translationY = dp(22).toFloat()
         body.alpha = 0f
         body.animate().translationY(0f).alpha(1f).setDuration(InkGlass.motion.toLong()).start()

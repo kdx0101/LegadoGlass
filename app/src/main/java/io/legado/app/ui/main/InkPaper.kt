@@ -105,7 +105,7 @@ internal fun android.widget.TextView.inkAction(primary: Boolean = false) {
         duration = if (target < 1f) 85L else 210L
         if (target == 1f) interpolator = android.view.animation.OvershootInterpolator(1.2f)
     }
-    stateListAnimator = android.animation.StateListAnimator().apply {
+    stateListAnimator = if (!InkAppearance.motion) null else android.animation.StateListAnimator().apply {
         addState(intArrayOf(android.R.attr.state_pressed), zoom(.955f))
         addState(intArrayOf(), zoom(1f))
     }

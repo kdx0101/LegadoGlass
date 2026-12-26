@@ -1,6 +1,6 @@
 package io.legado.app.ui.file
 
-import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkCard
 import io.legado.app.ui.main.inkInset
 import io.legado.app.ui.main.inkTool
 import android.annotation.SuppressLint
@@ -12,8 +12,6 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
-import androidx.core.content.res.ResourcesCompat
-import androidx.core.graphics.drawable.DrawableCompat
 import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -33,7 +31,6 @@ import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.file.HandleFileContract.Companion.FILE
 import io.legado.app.ui.file.utils.FilePickerIcon
-import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.ConvertUtils
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.applyTint
@@ -103,7 +100,7 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
                 getString(R.string.file_chooser)
             }
         }
-        binding.rvFile.inkRows()
+        binding.rvFile.clipToPadding = false
     }
 
     private fun initMenu() {
@@ -116,7 +113,6 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
         binding.rvPath.layoutManager = LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false)
         binding.rvPath.adapter = pathAdapter
 
-        binding.rvFile.addItemDecoration(VerticalDivider(requireContext()))
         binding.rvFile.layoutManager = LinearLayoutManager(activity)
         binding.rvFile.adapter = fileAdapter
 
@@ -221,10 +217,6 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
         private val upIcon = ConvertUtils.toDrawable(FilePickerIcon.getUpDir())!!
         private val folderIcon = ConvertUtils.toDrawable(FilePickerIcon.getFolder())!!
         private val fileIcon = ConvertUtils.toDrawable(FilePickerIcon.getFile())!!
-        private val selectDrawable =
-            ResourcesCompat.getDrawable(resources, R.drawable.shape_radius_1dp, null)!!.apply {
-                DrawableCompat.setTint(this, primaryTextColor)
-            }
         var selectFile: File? = null
 
         override fun getViewBinding(parent: ViewGroup): ItemFilePickerBinding {
@@ -288,11 +280,10 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
                     }
                 }
             }
+            binding.root.inkCard(12, 4)
             binding.root.isSelected = item == selectFile
             if (item == selectFile) {
-                binding.root.background = selectDrawable
-            } else {
-                binding.root.setBackgroundColor(getCompatColor(R.color.transparent))
+                binding.root.inkInset(16)
             }
         }
 

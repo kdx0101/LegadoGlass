@@ -1,5 +1,6 @@
 package io.legado.app.ui.replace
 
+import io.legado.app.ui.main.inkOptions
 import android.content.Context
 import android.os.Bundle
 import android.view.View
@@ -167,7 +168,7 @@ class ReplaceRuleAdapter(context: Context, var callBack: CallBack) :
             }
             true
         }
-        popupMenu.show()
+        view.inkOptions(popupMenu.menu, "替换规则") { popupMenu.show() }
     }
 
     override fun swap(srcPosition: Int, targetPosition: Int): Boolean {

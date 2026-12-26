@@ -1,5 +1,9 @@
 package io.legado.app.ui.widget
 
+import io.legado.app.ui.main.inkOptions
+import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkAction
 import android.content.Context
 import android.graphics.PorterDuff
 import android.util.AttributeSet
@@ -49,7 +53,15 @@ class SelectActionBar @JvmOverloads constructor(
             }
             binding.btnRevertSelection.setOnClickListener { callBack?.revertSelection() }
             binding.btnSelectActionMain.setOnClickListener { callBack?.onClickSelectBarMainAction() }
-            binding.ivMenuMore.setOnClickListener { selMenu?.show() }
+            if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+                inkSurface(22)
+                binding.cbSelectedAll.setTextColor(InkPalette.text)
+                binding.btnRevertSelection.setTextColor(InkPalette.accent)
+                binding.btnSelectActionMain.inkAction(true)
+            }
+            binding.ivMenuMore.setOnClickListener { anchor ->
+                selMenu?.let { popup -> anchor.inkOptions(popup.menu, "批量操作") { popup.show() } }
+            }
             applyNavigationBarPadding()
         }
     }

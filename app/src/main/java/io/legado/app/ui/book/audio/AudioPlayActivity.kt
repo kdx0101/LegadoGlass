@@ -100,6 +100,11 @@ class AudioPlayActivity :
         }
         viewModel.initData(intent)
         initView()
+        binding.root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            val w = right - left
+            val h = bottom - top
+            if (w > 0 && h > 0) arrangePlayer(w, h)
+        }
         if (!io.legado.app.help.config.AppConfig.isEInkMode) {
             inkPage(this, binding.root)
             binding.run {
@@ -161,6 +166,26 @@ class AudioPlayActivity :
             R.id.menu_log -> showDialogFragment<AppLogDialog>()
         }
         return super.onCompatOptionsItemSelected(item)
+    }
+
+    private var lastPlayerSize = 0 to 0
+
+    private fun arrangePlayer(width: Int, height: Int) = binding.run {
+        if (lastPlayerSize == (width to height)) return@run
+        lastPlayerSize = width to height
+        val wide = width > height && width >= 560 * resources.displayMetrics.density
+        val inset = if (wide) width / 3 else 0
+        listOf(tvSubTitle, llPlayerProgress, llPlayMenu, ivPlayMode).forEach { view ->
+            val lp = view.layoutParams as android.view.ViewGroup.MarginLayoutParams
+            lp.marginStart = inset + if (view === ivPlayMode) (16 * resources.displayMetrics.density).toInt() else 0
+            view.layoutParams = lp
+        }
+        val cover = ivCover.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        cover.rightMargin = if (wide) width - inset else 0
+        cover.bottomToTop = if (wide) -1 else ivPlayMode.id
+        cover.bottomToBottom = if (wide) 0 else -1
+        cover.bottomMargin = (resources.displayMetrics.density * if (wide) 12 else 42).toInt()
+        ivCover.layoutParams = cover
     }
 
     private fun initView() {
@@ -300,6 +325,12 @@ class AudioPlayActivity :
         }
         observeEventSticky<Int>(EventBus.AUDIO_STATE) {
             AudioPlay.status = it
+            val playing = it == Status.PLAY
+            binding.fabPlayStop.contentDescription = getString(if (playing) R.string.pause else R.string.audio_play)
+            if (io.legado.app.ui.main.InkAppearance.motion && !io.legado.app.help.config.AppConfig.isEInkMode) {
+                val scale = if (playing) 1f else .93f
+                binding.ivCover.animate().scaleX(scale).scaleY(scale).setDuration(210L).start()
+            }
             if (it == Status.PLAY) {
                 binding.fabPlayStop.setImageResource(R.drawable.ic_pause_24dp)
             } else {

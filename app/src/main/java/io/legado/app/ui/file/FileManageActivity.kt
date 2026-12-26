@@ -1,5 +1,6 @@
 package io.legado.app.ui.file
 
+import io.legado.app.ui.main.inkOptions
 import io.legado.app.ui.main.inkRows
 import android.annotation.SuppressLint
 import android.os.Bundle
@@ -227,7 +228,7 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
                 }
                 true
             }
-            popupMenu.show()
+            view.inkOptions(popupMenu.menu, "文件操作") { popupMenu.show() }
         }
 
     }

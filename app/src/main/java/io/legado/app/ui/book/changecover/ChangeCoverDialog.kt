@@ -113,6 +113,7 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
 
     override fun preview(book: io.legado.app.data.entities.SearchBook) {
         val url = book.coverUrl?.takeIf { it.isNotBlank() } ?: return
+        adapter.selection = url
         binding.run {
             preview.visibility = View.VISIBLE
             preview.inkInset()
@@ -128,7 +129,10 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
                 callBack?.coverChangeTo(url)
                 dismissAllowingStateLoss()
             }
-            previewCover.setOnClickListener { preview.visibility = View.GONE }
+            previewCover.setOnClickListener {
+                preview.visibility = View.GONE
+                adapter.selection = null
+            }
         }
     }
 

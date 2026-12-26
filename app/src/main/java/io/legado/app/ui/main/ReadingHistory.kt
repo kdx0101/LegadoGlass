@@ -30,12 +30,13 @@ import io.legado.app.utils.putInt
 import io.legado.app.utils.startActivityForBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun ReadingHistory(host: MainActivity, books: List<Book>, back: () -> Unit, statsPage: () -> Unit) {
+internal fun ReadingHistory(host: MainActivity, books: List<Book>, libraryKey: Any, back: () -> Unit, statsPage: () -> Unit) {
     val stats = readingStats()
     val today = currentDay()
     val night = isSystemInDarkTheme()
@@ -47,7 +48,7 @@ internal fun ReadingHistory(host: MainActivity, books: List<Book>, back: () -> U
     var remove by remember { mutableStateOf<String?>(null) }
     var clear by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
-    val rows = remember(stats, query, sort) {
+    val rows = remember(stats?.books, query, sort) {
         val key = query.trim()
         val matches = stats?.books.orEmpty().filter { it.bookName.contains(key, true) }
         when (sort) {
@@ -56,7 +57,18 @@ internal fun ReadingHistory(host: MainActivity, books: List<Book>, back: () -> U
             else -> matches.sortedByDescending { it.lastRead }
         }
     }
-    val shelf = books.asReversed().associateBy { it.name }
+    val grouped = remember(rows, sort, today) {
+        if (sort != 2) mapOf("" to rows) else rows.groupBy {
+            val day = Instant.ofEpochMilli(it.lastRead).atZone(ZoneId.systemDefault()).toLocalDate()
+            when (day) {
+                today -> "今天"
+                today.minusDays(1) -> "昨天"
+                else -> "更早"
+            }
+        }
+    }
+    // Key by the library emission; Book equality alone ignores cover and progress changes.
+    val shelf = remember(libraryKey) { books.asReversed().associateBy { it.name } }
     val scope = rememberCoroutineScope()
     PageFrame("阅读记录", back) {
         if (stats == null) {
@@ -113,11 +125,16 @@ internal fun ReadingHistory(host: MainActivity, books: List<Book>, back: () -> U
             }
             if (!enabled) item { InkStatus("已暂停记录阅读时长", action = "管理") { options = true } }
             if (rows.isEmpty()) item { InkStatus(if (query.isBlank()) "还没有阅读记录" else "没有找到相关书籍") }
-            items(rows, key = { it.bookName }) { row ->
-                val book = shelf[row.bookName]
-                HistoryBook(row, book, { remove = row.bookName }) {
-                    if (book != null) host.startActivityForBook(book)
-                    else SearchActivity.start(host, row.bookName)
+            grouped.forEach { (day, records) ->
+                if (day.isNotEmpty()) item(key = "date:$day") {
+                    Text("$day · ${records.size} 本", color = Jade, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                items(records, key = { "record:" + it.bookName }) { row ->
+                    val book = shelf[row.bookName]
+                    HistoryBook(row, book, today, { remove = row.bookName }) {
+                        if (book != null) host.startActivityForBook(book)
+                        else SearchActivity.start(host, row.bookName)
+                    }
                 }
             }
         }
@@ -144,14 +161,21 @@ internal fun ReadingHistory(host: MainActivity, books: List<Book>, back: () -> U
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun HistoryBook(row: ReadRecordShow, book: Book?, remove: () -> Unit, open: () -> Unit) {
+private fun HistoryBook(row: ReadRecordShow, book: Book?, today: LocalDate, remove: () -> Unit, open: () -> Unit) {
     val state = rememberSwipeToDismissBoxState(confirmValueChange = {
         if (it == SwipeToDismissBoxValue.EndToStart) remove()
         false
     })
-    val time = remember(row.lastRead) {
+    val time = remember(row.lastRead, today) {
         if (row.lastRead <= 0) "暂无时间" else Instant.ofEpochMilli(row.lastRead)
-            .atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm"))
+            .atZone(ZoneId.systemDefault()).let {
+                val clock = it.format(DateTimeFormatter.ofPattern("HH:mm"))
+                when (it.toLocalDate()) {
+                    today -> "今天 $clock"
+                    today.minusDays(1) -> "昨天 $clock"
+                    else -> it.format(DateTimeFormatter.ofPattern("yyyy.MM.dd HH:mm"))
+                }
+            }
     }
     SwipeToDismissBox(state, enableDismissFromStartToEnd = false, backgroundContent = {
         if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
@@ -168,7 +192,15 @@ private fun HistoryBook(row: ReadRecordShow, book: Book?, remove: () -> Unit, op
                 Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(row.bookName, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                         maxLines = 2, lineHeight = 21.sp, overflow = TextOverflow.Ellipsis)
-                    Text(time, color = Ink.copy(.65f), fontSize = 12.sp)
+                    val chapter = book?.durChapterTitle?.takeIf { it.isNotBlank() }
+                    Text(if (chapter == null) time else "$time · $chapter", color = Ink.copy(.68f),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
+                    if (book != null && book.totalChapterNum > 0) {
+                        val fraction = ((book.durChapterIndex + 1f) / book.totalChapterNum).coerceIn(0f, 1f)
+                        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(50)).background(Jade.copy(.13f))) {
+                            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Jade))
+                        }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(duration(row.readTime), Modifier.weight(1f), color = Jade, fontSize = 14.sp)
                         Text(if (book == null) "搜书" else "继续阅读",

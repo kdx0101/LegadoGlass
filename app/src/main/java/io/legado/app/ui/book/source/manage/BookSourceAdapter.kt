@@ -1,7 +1,7 @@
 package io.legado.app.ui.book.source.manage
 
+import io.legado.app.ui.main.inkOptions
 import android.content.Context
-import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -16,12 +16,10 @@ import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.base.adapter.RecyclerAdapter
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.databinding.ItemBookSourceBinding
-import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.model.Debug
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
-import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.buildMainHandler
 import io.legado.app.utils.gone
 import io.legado.app.utils.invisible
@@ -98,7 +96,6 @@ class BookSourceAdapter(
     ) {
         binding.run {
             if (payloads.isEmpty()) {
-                root.setBackgroundColor(ColorUtils.withAlpha(context.backgroundColor, 0.5f))
                 cbBookSource.text = item.getDisPlayNameGroup()
                 swtEnabled.isChecked = item.enabled
                 cbBookSource.isChecked = selected.contains(item)
@@ -201,7 +198,7 @@ class BookSourceAdapter(
             }
             true
         }
-        popupMenu.show()
+        view.inkOptions(popupMenu.menu, "书源操作") { popupMenu.show() }
     }
 
     private fun upShowExplore(iv: ImageView, source: BookSourcePart) {
@@ -211,13 +208,13 @@ class BookSourceAdapter(
             }
 
             source.enabledExplore -> {
-                iv.setColorFilter(Color.GREEN)
+                iv.setColorFilter(io.legado.app.ui.main.InkPalette.accent)
                 iv.visible()
                 iv.contentDescription = context.getString(R.string.tag_explore_enabled)
             }
 
             else -> {
-                iv.setColorFilter(Color.RED)
+                iv.setColorFilter(0xff899a99.toInt())
                 iv.visible()
                 iv.contentDescription = context.getString(R.string.tag_explore_disabled)
             }

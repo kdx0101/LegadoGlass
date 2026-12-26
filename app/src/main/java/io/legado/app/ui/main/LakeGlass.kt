@@ -68,8 +68,8 @@ internal fun GlassPane(
     val shape = RoundedCornerShape(radius)
     val live = source != null && Build.VERSION.SDK_INT >= 31
     val tint = if (dark) Color(0xff1a353b) else if (navigation) Color.White else Color(0xfff3fbfc)
-    val alpha = ((if (live && !navigation) .76f else InkGlass.surfaceAlpha) +
-        (10 - InkAppearance.transparency) / 100f).coerceIn(if (navigation) .85f else .48f, 1f)
+    val alpha = InkGlass.opacity(if (live && !navigation) .76f else InkGlass.surfaceAlpha,
+        if (navigation) .85f else .48f)
     Box(modifier.shadow(if (navigation) 10.dp else InkGlass.shadow.dp, shape, ambientColor = Color(0x55436368),
         spotColor = Color(0x66436368)).clip(shape)
         .border(1.dp, Color.White.copy(alpha = if (dark) .085f else .92f),shape)) {

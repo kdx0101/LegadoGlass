@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget
 
+import io.legado.app.ui.main.inkPopup
+import io.legado.app.ui.main.InkPalette
 import android.content.Context
 import android.view.ViewGroup
 import android.widget.PopupWindow
@@ -23,6 +25,7 @@ class PopupAction(private val context: Context) :
 
     init {
         contentView = binding.root
+        binding.root.inkPopup()
 
         isTouchable = true
         isOutsideTouchable = false
@@ -53,6 +56,7 @@ class PopupAction(private val context: Context) :
             payloads: MutableList<Any>
         ) {
             with(binding) {
+                textView.setTextColor(InkPalette.text)
                 textView.text = item.title
             }
         }

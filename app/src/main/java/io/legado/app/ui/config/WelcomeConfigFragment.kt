@@ -1,6 +1,6 @@
 package io.legado.app.ui.config
 
-import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkPreferences
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.net.Uri
@@ -68,7 +68,7 @@ class WelcomeConfigFragment : PreferenceFragment(),
         activity?.setTitle(R.string.welcome_style)
         listView.setEdgeEffectColor(primaryColor)
         setDivider(null)
-        listView.inkRows()
+        listView.inkPreferences()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

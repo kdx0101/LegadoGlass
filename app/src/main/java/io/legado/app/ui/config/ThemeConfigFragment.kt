@@ -1,6 +1,6 @@
 package io.legado.app.ui.config
 
-import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkPreferences
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.net.Uri
@@ -108,7 +108,7 @@ class ThemeConfigFragment : PreferenceFragment(),
         activity?.setTitle(R.string.theme_setting)
         listView.setEdgeEffectColor(primaryColor)
         setDivider(null)
-        listView.inkRows()
+        listView.inkPreferences()
         activity?.addMenuProvider(this, viewLifecycleOwner)
     }
 

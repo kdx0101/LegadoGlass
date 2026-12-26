@@ -133,7 +133,7 @@ internal fun LakeHome(host: MainActivity) {
                         ReadingDetails({ if (!nav.popBackStack("readingHistory", false)) nav.navigate("readingHistory") }) { nav.popBackStack() }
                     }
                     composable("readingHistory") {
-                        ReadingHistory(host, books, { nav.popBackStack() }) {
+                        ReadingHistory(host, books, all, { nav.popBackStack() }) {
                             if (!nav.popBackStack("readingStats", false)) nav.navigate("readingStats")
                         }
                     }

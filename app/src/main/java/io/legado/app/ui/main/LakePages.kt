@@ -70,18 +70,18 @@ internal fun PageFrame(title: String, back: (() -> Unit)? = null, body: @Composa
 @Composable
 internal fun SearchRow(name: String, author: String, cover: String?, origin: String,
                       note: String, action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp))
-        .background(if (isSystemInDarkTheme()) Color(0xff192b2c) else Color.White.copy(.86f))
-        .clickable(onClick = action).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Jacket(name,author,cover,origin,Modifier.width(56.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(name, color = Ink, fontSize = 18.sp,fontWeight = FontWeight.Bold,
-                maxLines = 2,lineHeight = 23.sp,overflow = TextOverflow.Ellipsis)
-            Text(author,color = Ink.copy(.74f), fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-            Text(note,color = Jade,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+    GlassPane(Modifier.fillMaxWidth().padding(vertical = 5.dp), 20.dp, dark = isSystemInDarkTheme()) {
+        Row(Modifier.fillMaxWidth().inkClick(action = action).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Jacket(name,author,cover,origin,Modifier.width(56.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, color = Ink, fontSize = 18.sp,fontWeight = FontWeight.Bold,
+                    maxLines = 2,lineHeight = 23.sp,overflow = TextOverflow.Ellipsis)
+                Text(author,color = Ink.copy(.74f), fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                Text(note,color = Jade,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+            }
+            Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(22.dp),tint = Jade)
         }
-        Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(22.dp),tint = Jade)
     }
 }
 
@@ -97,12 +97,17 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val local = remember(books,query) {
         books.filter { it.name.contains(query.trim(),true) || it.author.contains(query.trim(),true) }
     }
+    val history by remember { appDb.searchKeywordDao.flowByTime() }
+        .collectAsStateWithLifecycle(emptyList())
     val focus = LocalFocusManager.current
     fun submit() {
         focus.clearFocus()
         section = 0
         submitted = query.trim()
-        if (submitted.isNotEmpty() && sources.isNotEmpty()) vm.search(submitted)
+        if (submitted.isNotEmpty()) {
+            vm.saveSearchKey(submitted)
+            if (sources.isNotEmpty()) vm.search(submitted)
+        }
     }
     val requester = remember { FocusRequester() }
     BackHandler(onBack = close)
@@ -163,13 +168,32 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     Text(title, Modifier.weight(1f).clip(CircleShape)
                         .background(if (active) Jade else Color.Transparent)
                         .selectable(active, role = Role.Tab) { section = index }.padding(vertical = 9.dp),
-                        textAlign = TextAlign.Center, color = if (active) Color.White else Ink,
+                        textAlign = TextAlign.Center, color = if (active) Paper else Ink,
                         fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         val resultScroll = remember(query.trim(), section, submitted) { LazyListState() }
         LazyColumn(state = resultScroll, contentPadding = PaddingValues(bottom = 12.dp)) {
+            if (query.isBlank() && history.isNotEmpty()) item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(vertical = 8.dp)) {
+                    items(history.take(12), key = { it.word }) { key ->
+                        Row(Modifier.clip(CircleShape).background(Jade.copy(.1f)),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(key.word, Modifier.widthIn(max = 170.dp).inkClick {
+                                query = key.word
+                                submit()
+                            }.padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink, fontSize = 14.sp)
+                            IconButton({ vm.deleteHistory(key) }, Modifier.size(40.dp)) {
+                                Icon(painterResource(R.drawable.ic_baseline_close), "删除搜索记录 ${key.word}",
+                                    Modifier.size(16.dp), tint = Jade)
+                            }
+                        }
+                    }
+                }
+            }
             if (sources.isNotEmpty() && local.isEmpty() && query.trim() != submitted) item {
                 Text("书架暂无匹配，点击搜索查找在线书籍", Modifier.padding(vertical = 14.dp), color = Ink.copy(.7f), fontSize = 14.sp)
             }
@@ -193,6 +217,9 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                         remote.isEmpty() -> "暂无在线结果，试试其他书名或作者"
                         else -> "在线结果 · ${remote.size} 本"
                     }, Modifier.padding(vertical = 10.dp), color = Jade, fontSize = 14.sp)
+                }
+                if (remote.isEmpty()) item {
+                    if (busy) InkRipple() else TextButton({ submit() }) { Text("重新搜索", color = Jade) }
                 }
                 itemsIndexed(remote) { index, result ->
                     DiscoveryBook(result, null, index == 0, index == remote.lastIndex,

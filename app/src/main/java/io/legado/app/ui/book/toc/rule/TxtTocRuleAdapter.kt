@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.toc.rule
 
+import io.legado.app.ui.main.inkOptions
 import android.content.Context
 import android.os.Bundle
 import android.view.View
@@ -13,10 +14,8 @@ import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.base.adapter.RecyclerAdapter
 import io.legado.app.data.entities.TxtTocRule
 import io.legado.app.databinding.ItemTxtTocRuleBinding
-import io.legado.app.lib.theme.backgroundColor
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
-import io.legado.app.utils.ColorUtils
 
 class TxtTocRuleAdapter(context: Context, private val callBack: CallBack) :
     RecyclerAdapter<TxtTocRule, ItemTxtTocRuleBinding>(context),
@@ -78,7 +77,6 @@ class TxtTocRuleAdapter(context: Context, private val callBack: CallBack) :
     ) {
         binding.run {
             if (payloads.isEmpty()) {
-                root.setBackgroundColor(ColorUtils.withAlpha(context.backgroundColor, 0.5f))
                 cbSource.text = item.name
                 swtEnabled.isChecked = item.enable
                 cbSource.isChecked = selected.contains(item)
@@ -145,7 +143,7 @@ class TxtTocRuleAdapter(context: Context, private val callBack: CallBack) :
             }
             true
         }
-        popupMenu.show()
+        view.inkOptions(popupMenu.menu, "目录规则") { popupMenu.show() }
     }
 
     fun selectAll() {
