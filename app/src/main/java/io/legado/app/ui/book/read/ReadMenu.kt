@@ -226,8 +226,8 @@ class ReadMenu @JvmOverloads constructor(
                                 binding.ivBrightnessAuto.performClick()
                                 refreshDock()
                             }
-                            11 -> runMenuOut { callBack.onClickReadAloud() }
-                            13 -> runMenuOut { callBack.showReadAloudDialog() }
+                            11 -> runMenuOut { callBack.showReadAloudDialog() }
+                            13 -> runMenuOut { callBack.showReadAloudSettings() }
                             5 -> binding.fabAutoPage.performClick()
                             6 -> binding.fabNightTheme.performClick()
                             7 -> binding.fabReplaceRule.performClick()
@@ -699,6 +699,7 @@ class ReadMenu @JvmOverloads constructor(
         fun showReadStyle()
         fun showMoreSetting()
         fun showReadAloudDialog()
+        fun showReadAloudSettings()
         fun upSystemUiVisibility()
         fun toggleQuickMark()
         fun onClickReadAloud()

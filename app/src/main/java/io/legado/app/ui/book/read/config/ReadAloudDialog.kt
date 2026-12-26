@@ -1,252 +1,238 @@
 package io.legado.app.ui.book.read.config
 
-import io.legado.app.ui.main.inkProgress
-import io.legado.app.ui.main.inkInset
-import io.legado.app.ui.main.InkPalette
-import io.legado.app.ui.main.inkTool
-import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.os.Bundle
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
-import android.widget.SeekBar
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
-import io.legado.app.constant.EventBus
-import io.legado.app.databinding.DialogReadAloudBinding
 import io.legado.app.help.config.AppConfig
-import io.legado.app.lib.dialogs.selector
-import io.legado.app.lib.theme.bottomBackground
-import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.model.ReadAloud
 import io.legado.app.model.ReadBook
 import io.legado.app.service.BaseReadAloudService
 import io.legado.app.ui.book.read.ReadBookActivity
-import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
-import io.legado.app.utils.*
-import io.legado.app.utils.viewbindingdelegate.viewBinding
+import io.legado.app.ui.book.read.InkSlider
+import io.legado.app.ui.book.read.page.provider.ChapterProvider
+import io.legado.app.ui.main.*
+import kotlinx.coroutines.delay
 
-
-class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
-    private val callBack: CallBack? get() = activity as? CallBack
-    private val binding by viewBinding(DialogReadAloudBinding::bind)
+class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEngineDialog.CallBack {
+    private val callBack get() = activity as? CallBack
+    private var revision by mutableIntStateOf(0)
+    override fun upSpeakEngineSummary() { revision++ }
 
     override fun onStart() {
         super.onStart()
-        dialog?.window?.run {
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setBackgroundDrawableResource(R.color.background)
+        dialog?.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
             decorView.setPadding(0, 0, 0, 0)
-            val attr = attributes
-            attr.dimAmount = 0.0f
-            attr.gravity = Gravity.BOTTOM
-            attributes = attr
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        inkTool(sheet = true)
-        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
-            binding.run {
-                narrationTitle.setTextColor(InkPalette.text)
-                ivPlayPause.inkInset(22)
-                seekTimer.inkProgress()
-                seekTtsSpeechRate.inkProgress()
-                tvTimer.setTextColor(InkPalette.accent)
-                tvTtsSpeedValue.setTextColor(InkPalette.accent)
-                cbTtsFollowSys.buttonTintList = android.content.res.ColorStateList.valueOf(InkPalette.accent)
-            }
+            setLayout(-1, -1)
         }
     }
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        (activity as ReadBookActivity).bottomDialog--
+        (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        val bottomDialog = (activity as ReadBookActivity).bottomDialog++
-        if (bottomDialog > 0) {
+        if ((activity as ReadBookActivity).bottomDialog++ > 0) {
             dismiss()
             return
         }
-        val title = listOfNotNull(ReadBook.book?.name, ReadBook.curTextChapter?.title).joinToString(" · ")
-        fun expand(full: Boolean) {
-            binding.narrationControls.visibility = if (full) View.VISIBLE else View.GONE
-            binding.narrationTitle.text = title + if (full) "  ▴" else "  ▾"
-            binding.narrationTitle.contentDescription = title + if (full) "，收起朗读控制" else "，展开朗读控制"
-        }
-        expand(resources.configuration.screenHeightDp >= 420)
-        binding.narrationTitle.setOnClickListener {
-            expand(binding.narrationControls.visibility != View.VISIBLE)
-        }
-        val bg = requireContext().bottomBackground
-        val isLight = ColorUtils.isColorLight(bg)
-        val textColor = if (io.legado.app.help.config.AppConfig.isEInkMode) requireContext().getPrimaryTextColor(isLight) else InkPalette.text
-        binding.run {
-            rootView.setBackgroundColor(if (AppConfig.isEInkMode) bg else android.graphics.Color.TRANSPARENT)
-            tvPre.setTextColor(textColor)
-            tvNext.setTextColor(textColor)
-            ivPlayPrev.setColorFilter(textColor)
-            ivPlayPause.setColorFilter(textColor)
-            ivPlayNext.setColorFilter(textColor)
-            ivStop.setColorFilter(textColor)
-            ivTimer.setColorFilter(textColor)
-            tvTimer.setTextColor(textColor)
-            ivTtsSpeechReduce.setColorFilter(textColor)
-            tvTtsSpeed.setTextColor(textColor)
-            tvTtsSpeedValue.setTextColor(textColor)
-            ivTtsSpeechAdd.setColorFilter(textColor)
-            ivCatalog.setColorFilter(textColor)
-            tvCatalog.setTextColor(textColor)
-            ivMainMenu.setColorFilter(textColor)
-            tvMainMenu.setTextColor(textColor)
-            ivToBackstage.setColorFilter(textColor)
-            tvToBackstage.setTextColor(textColor)
-            ivSetting.setColorFilter(textColor)
-            tvSetting.setTextColor(textColor)
-            cbTtsFollowSys.setTextColor(textColor)
-        }
-        initData()
-        initEvent()
+        view.background = null
+        view.clipToOutline = false
+        (view as ComposeView).setContent { MaterialTheme { Player() } }
     }
 
-    private fun initData() = binding.run {
-        upPlayState()
-        upTimerText(BaseReadAloudService.timeMinute)
-        cbTtsFollowSys.isChecked = requireContext().getPrefBoolean("ttsFollowSys", true)
-        upTtsSpeechRateEnabled(!cbTtsFollowSys.isChecked)
-        upSeekTimer()
+    @Composable
+    private fun Player() {
+        val ctx = requireContext()
+        var sheet by remember { mutableStateOf("") }
+        var playing by remember { mutableStateOf(false) }
+        var chapter by remember { mutableStateOf(ReadBook.curTextChapter) }
+        var position by remember { mutableIntStateOf(ReadBook.durChapterPos) }
+        var index by remember { mutableIntStateOf(ReadBook.durChapterIndex) }
+        var timer by remember { mutableIntStateOf(AppConfig.ttsTimer) }
+        var ready by remember { mutableStateOf(false) }
+        LaunchedEffect(revision) {
+            while (true) {
+                playing = BaseReadAloudService.isPlay()
+                timer = if (BaseReadAloudService.isRun) BaseReadAloudService.timeMinute else AppConfig.ttsTimer
+                chapter = ReadBook.curTextChapter
+                ready = chapter?.isCompleted == true
+                index = ReadBook.durChapterIndex
+                position = ReadBook.durChapterPos
+                delay(300)
+            }
+        }
+        val book = ReadBook.book ?: return
+        val total = book.totalChapterNum
+        val text = remember(chapter, ready) { if (ready) chapter?.getContent().orEmpty() else "" }
+        val pos = position.coerceIn(0, (text.length - 1).coerceAtLeast(0))
+        val start = text.lastIndexOf('\n', pos - 1) + 1
+        val lines = remember(text, start) { text.substring(start, minOf(start + 600, text.length))
+            .replace(ChapterProvider.reviewChar, "").replace(ChapterProvider.srcReplaceChar, "")
+            .lineSequence().filter { it.isNotBlank() }.take(3).toList() }
+        var drag by remember(chapter) { mutableStateOf<Float?>(null) }
+        val fraction = drag ?: (pos.toFloat() / (text.length - 1).coerceAtLeast(1))
+        val jade = Jade
+        BoxWithConstraints(Modifier.fillMaxSize().background(Paper)) {
+            LakeArt(Modifier.fillMaxWidth().height(280.dp))
+            val height = maxHeight
+            val cover = (height * .19f).coerceIn(88.dp, 176.dp)
+            val scroll = if (height < 620.dp) Modifier.verticalScroll(rememberScrollState()) else Modifier
+            Column(Modifier.fillMaxSize().then(scroll).padding(horizontal = 18.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Bubble(R.drawable.ic_arrow_back, "返回") { dismiss() }
+                    Spacer(Modifier.weight(1f))
+                    Bubble(R.drawable.ic_more, "朗读设置") { ReadAloudConfigDialog().show(childFragmentManager, "config") }
+                    Spacer(Modifier.width(10.dp))
+                    Bubble(R.drawable.ic_baseline_close, "停止朗读") { ReadAloud.stop(ctx); dismiss() }
+                }
+                val body = if (height < 620.dp) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState())
+                Column(body.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.size(cover * 1.54f)) {
+                            repeat(3) {
+                                drawCircle(jade.copy(.24f), size.width * (.49f - it * .035f),
+                                    style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 12f))))
+                            }
+                        }
+                        Jacket(book.name, book.author, book.getDisplayCover(), book.origin, Modifier.width(cover))
+                    }
+                    Caption(book.name, 21, true)
+                    Caption(listOf(book.author, "共 $total 章").filter { it.isNotBlank() }.joinToString("   ·   "), 13)
+                    Caption(chapter?.title.orEmpty(), 18, true)
+                    Spacer(Modifier.height(8.dp))
+                    lines.forEachIndexed { i, line ->
+                        Text(line, Modifier.fillMaxWidth().background(jade.copy(if (i == 0) .12f else 0f),
+                            RoundedCornerShape(14.dp)).padding(12.dp, 8.dp),
+                            color = if (i == 0) Ink else Ink.copy(.58f), fontSize = 16.sp,
+                            lineHeight = 24.sp, maxLines = if (i == 0) 4 else 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Tool(R.drawable.ic_timer_black_24dp, "定时关闭", if (timer > 0) "$timer 分钟" else "未设置") { sheet = "定时关闭" }
+                    Tool(R.drawable.ic_read_aloud, "朗读音色", ReadAloud.httpTTS?.name ?: "系统引擎") {
+                        SpeakEngineDialog().show(childFragmentManager, "engines")
+                    }
+                    Tool(R.drawable.ic_volume_up, "语速", if (AppConfig.ttsFlowSys) "默认速度" else "${(AppConfig.ttsSpeechRate + 5) / 10f}×") { sheet = "语速" }
+                }
+                MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = jade)) {
+                    CompositionLocalProvider(LocalContentColor provides Ink) {
+                        InkSlider(fraction, 1, Modifier.fillMaxWidth(), text.isNotEmpty(), { drag = it }) {
+                            val current = chapter
+                            if (current != null && current === ReadBook.curTextChapter && text.isNotEmpty()) {
+                                val target = (fraction * (text.length - 1)).toInt()
+                                val page = current.getPageIndexByCharIndex(target).coerceAtLeast(0)
+                                ReadBook.setPageIndex(page)
+                                ReadBook.durChapterPos = target
+                                if (!BaseReadAloudService.isRun) ReadAloud.upReadAloudClass()
+                                ReadAloud.play(ctx, true, page, target - current.getReadLength(page))
+                            }
+                            drag = null
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Caption("本章进度  ${(fraction * 100).toInt()}%", 12)
+                    Caption("第 ${index + 1} / $total 章", 12)
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    Action(R.drawable.ic_lake_open_book, "原文") { dismiss() }
+                    Action(R.drawable.ic_skip_previous, "上一章", index > 0) { ReadBook.moveToPrevChapter(true, false) }
+                    Box(Modifier.size(68.dp).background(jade, CircleShape).inkClick(true) { callBack?.onClickReadAloud() },
+                        contentAlignment = Alignment.Center) {
+                        Icon(painterResource(if (playing) R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp),
+                            if (playing) "暂停" else "播放", Modifier.size(34.dp), tint = Paper)
+                    }
+                    Action(R.drawable.ic_skip_next, "下一章", index + 1 < total) { ReadBook.moveToNextChapter(true) }
+                    Action(R.drawable.ic_toc, "目录") { dismiss(); callBack?.openChapterList() }
+                }
+            }
+        }
+        if (sheet.isNotEmpty()) Options(sheet) { sheet = ""; revision++ }
     }
 
-    private fun initEvent() = binding.run {
-        llMainMenu.setOnClickListener {
-            callBack?.showMenuBar()
-            dismissAllowingStateLoss()
-        }
-        llSetting.setOnClickListener {
-            ReadAloudConfigDialog().show(childFragmentManager, "readAloudConfigDialog")
-        }
-        tvPre.setOnClickListener { ReadBook.moveToPrevChapter(upContent = true, toLast = false) }
-        tvNext.setOnClickListener { ReadBook.moveToNextChapter(true) }
-        ivStop.setOnClickListener {
-            ReadAloud.stop(requireContext())
-            dismissAllowingStateLoss()
-        }
-        ivPlayPause.setOnClickListener { callBack?.onClickReadAloud() }
-        ivPlayPrev.setOnClickListener { ReadAloud.prevParagraph(requireContext()) }
-        ivPlayNext.setOnClickListener { ReadAloud.nextParagraph(requireContext()) }
-        llCatalog.setOnClickListener { callBack?.openChapterList() }
-        llToBackstage.setOnClickListener { callBack?.finish() }
-        cbTtsFollowSys.setOnCheckedChangeListener { _, isChecked ->
-            AppConfig.ttsFlowSys = isChecked
-            upTtsSpeechRateEnabled(!isChecked)
-            upTtsSpeechRate()
-        }
-        ivTtsSpeechReduce.setOnClickListener {
-            seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate - 1
-            AppConfig.ttsSpeechRate -= 1
-            upTtsSpeechRate()
-        }
-        ivTtsSpeechAdd.setOnClickListener {
-            seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate + 1
-            AppConfig.ttsSpeechRate += 1
-            upTtsSpeechRate()
-        }
-        ivTimer.setOnClickListener {
-            AppConfig.ttsTimer = seekTimer.progress
-            toastOnUi("保存设定时间成功！")
-        }
-        tvTimer.setOnClickListener {
-            val times = intArrayOf(0, 5, 10, 15, 30, 60, 90, 180)
-            val timeKeys = times.map { "$it 分钟" }
-            context?.selector("设定时间", timeKeys) { _, index ->
-                ReadAloud.setTimer(requireContext(), times[index])
-            }
-        }
-        //设置保存的默认值
-        seekTtsSpeechRate.progress = AppConfig.ttsSpeechRate
-        seekTtsSpeechRate.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                super.onProgressChanged(seekBar, progress, fromUser)
-                upTtsSpeechRateText(progress)
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                AppConfig.ttsSpeechRate = seekBar.progress
-                upTtsSpeechRate()
-            }
-        })
-        seekTimer.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                upTimerText(progress)
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                ReadAloud.setTimer(requireContext(), seekTimer.progress)
-            }
-        })
+    @Composable
+    private fun Caption(label: String, size: Int, bold: Boolean = false) {
+        Text(label, Modifier.padding(vertical = 3.dp), color = Ink.copy(if (bold) 1f else .68f),
+            fontSize = size.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            textAlign = TextAlign.Center, maxLines = if (bold) 2 else 1, overflow = TextOverflow.Ellipsis)
     }
 
-    private fun upTtsSpeechRateEnabled(enabled: Boolean) {
-        binding.run {
-            upTtsSpeechRateText(AppConfig.ttsSpeechRate)
-            tvTtsSpeedValue.visible(enabled)
-            seekTtsSpeechRate.isEnabled = enabled
-            ivTtsSpeechReduce.isEnabled = enabled
-            ivTtsSpeechAdd.isEnabled = enabled
-        }
-    }
-
-    private fun upPlayState() {
-        if (!BaseReadAloudService.pause) {
-            binding.ivPlayPause.setImageResource(R.drawable.ic_pause_24dp)
-            binding.ivPlayPause.contentDescription = getString(R.string.pause)
-        } else {
-            binding.ivPlayPause.setImageResource(R.drawable.ic_play_24dp)
-            binding.ivPlayPause.contentDescription = getString(R.string.audio_play)
-        }
-        val bg = requireContext().bottomBackground
-        val isLight = ColorUtils.isColorLight(bg)
-        val textColor = if (io.legado.app.help.config.AppConfig.isEInkMode) requireContext().getPrimaryTextColor(isLight) else InkPalette.text
-        binding.ivPlayPause.setColorFilter(textColor)
-    }
-
-    private fun upSeekTimer() {
-        binding.seekTimer.post {
-            if (BaseReadAloudService.timeMinute > 0) {
-                binding.seekTimer.progress = BaseReadAloudService.timeMinute
-            } else {
-                binding.seekTimer.progress = AppConfig.ttsTimer
+    @Composable
+    private fun RowScope.Tool(icon: Int, title: String, value: String, click: () -> Unit) {
+        GlassPane(Modifier.weight(1f).inkClick(true, click), 19.dp, dark = isSystemInDarkTheme()) {
+            Column(Modifier.fillMaxWidth().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Jade)
+                Caption(title, 13)
+                Caption(value, 11)
             }
         }
     }
 
-    private fun upTimerText(timeMinute: Int) {
-        if (timeMinute < 0) {
-            binding.tvTimer.text = requireContext().getString(R.string.timer_m, 0)
-        } else {
-            binding.tvTimer.text = requireContext().getString(R.string.timer_m, timeMinute)
+    @Composable
+    private fun Action(icon: Int, name: String, enabled: Boolean = true, click: () -> Unit) {
+        val color = Ink.copy(if (enabled) .94f else .3f)
+        Column(Modifier.size(54.dp).then(if (enabled) Modifier.inkClick(true, click) else Modifier),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(painterResource(icon), null, Modifier.size(24.dp), tint = color)
+            Text(name, color = color, fontSize = 12.sp)
         }
     }
 
-    @SuppressLint("SetTextI18n")
-    private fun upTtsSpeechRateText(value: Int) {
-        binding.tvTtsSpeedValue.text = ((value + 5) / 10f).toString() + "×"
-    }
-
-    private fun upTtsSpeechRate() {
-        ReadAloud.upTtsSpeechRate(requireContext())
-        if (!BaseReadAloudService.pause) {
-            ReadAloud.pause(requireContext())
-            ReadAloud.resume(requireContext())
+    @Composable
+    private fun Options(sheet: String, close: () -> Unit) {
+        val ctx = requireContext()
+        InkSheet(close) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Caption(sheet, 19, true)
+                when (sheet) {
+                    "定时关闭" -> listOf(0, 10, 15, 30, 45, 60, 90, 120, 180).forEach { minute ->
+                        Choice(if (minute == 0) "关闭定时" else "$minute 分钟",
+                            minute == (if (BaseReadAloudService.isRun) BaseReadAloudService.timeMinute else AppConfig.ttsTimer)) {
+                            if (BaseReadAloudService.isRun) ReadAloud.setTimer(ctx, minute) else AppConfig.ttsTimer = minute
+                            close()
+                        }
+                    }
+                    "语速" -> listOf(0, 5, 8, 10, 12, 15, 18, 20, 25, 30).forEach { rate ->
+                        Choice(if (rate == 0) "默认速度" else "${rate / 10f}×",
+                            rate == (if (AppConfig.ttsFlowSys) 0 else AppConfig.ttsSpeechRate + 5)) {
+                            AppConfig.ttsFlowSys = rate == 0
+                            if (rate > 0) AppConfig.ttsSpeechRate = rate - 5
+                            if (BaseReadAloudService.isRun) ReadAloud.upTtsSpeechRate(ctx)
+                            close()
+                        }
+                    }
+                }
+            }
         }
     }
 
-    override fun observeLiveBus() {
-        observeEvent<Int>(EventBus.ALOUD_STATE) { upPlayState() }
-        observeEvent<Int>(EventBus.READ_ALOUD_DS) { binding.seekTimer.progress = it }
+    @Composable
+    private fun Choice(label: String, active: Boolean = false, click: () -> Unit) {
+        Text(label, Modifier.fillMaxWidth().padding(3.dp).background(Jade.copy(if (active) .17f else .05f),
+            RoundedCornerShape(16.dp)).inkClick(true, click).padding(vertical = 12.dp),
+            color = if (active) Jade else Ink, textAlign = TextAlign.Center)
     }
 
     interface CallBack {

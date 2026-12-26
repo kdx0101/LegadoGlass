@@ -144,7 +144,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                         tool("排版", null) { panel = 2 }
                         tool(if (state.nightTheme) "日间" else "夜间",
                             if (state.nightTheme) R.drawable.ic_daytime else R.drawable.ic_brightness) { actions(6) }
-                        tool(if (state.playing) "暂停" else "朗读",
+                        tool(if (state.playing) "听书" else "朗读",
                             if (state.playing) R.drawable.ic_pause_24dp else R.drawable.ic_read_aloud) { actions(11) }
                         tool("更多", R.drawable.ic_more) { panel = 3 }
                     }

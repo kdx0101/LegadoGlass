@@ -1139,7 +1139,12 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
     /**
      * 显示朗读菜单
      */
+    override fun showReadAloudSettings() {
+        showDialogFragment<io.legado.app.ui.book.read.config.ReadAloudConfigDialog>()
+    }
+
     override fun showReadAloudDialog() {
+        autoPageStop()
         showDialogFragment<ReadAloudDialog>()
     }
 
