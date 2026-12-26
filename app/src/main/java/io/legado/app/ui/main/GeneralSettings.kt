@@ -48,7 +48,7 @@ private fun GeneralRow(icon: Int, label: String, description: String, input: Mod
 }
 
 @Composable
-private fun ToggleRow(key: String, default: Boolean, icon: Int, label: String, description: String) {
+internal fun ToggleRow(key: String, default: Boolean, icon: Int, label: String, description: String, changed: (Boolean) -> Unit = {}) {
     val view = LocalView.current
     val context = view.context
     var checked by remember(key) { mutableStateOf(context.getPrefBoolean(key, default)) }
@@ -56,6 +56,7 @@ private fun ToggleRow(key: String, default: Boolean, icon: Int, label: String, d
         view.inkTick()
         context.putPrefBoolean(key, it)
         checked = it
+        changed(it)
     }, checked)
 }
 
@@ -141,7 +142,7 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
 }
 
 @Composable
-private fun SheetTitle(title: String, detail: String) {
+internal fun SheetTitle(title: String, detail: String) {
     Text(title, Modifier.padding(horizontal = 22.dp, vertical = 8.dp), color = Ink,
         fontSize = 19.sp, fontWeight = FontWeight.Bold)
     Text(detail, Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = Ink.copy(.7f),

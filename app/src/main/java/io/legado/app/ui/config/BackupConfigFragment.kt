@@ -155,6 +155,8 @@ class BackupConfigFragment : PreferenceFragment(),
             backup()
         } else if (savedInstanceState == null && command == "restore") {
             restore()
+        } else if (savedInstanceState == null && command == "ignore") {
+            backupIgnore()
         } else if (!LocalConfig.backupHelpVersionIsLast) {
             showHelp("webDavHelp")
         }

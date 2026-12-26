@@ -35,6 +35,10 @@ import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.getPrefString
+import io.legado.app.constant.PreferKey
+import io.legado.app.ui.file.HandleFileContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.map
 
@@ -315,42 +319,113 @@ internal fun LakeBackup(host: MainActivity) {
         }
     }
     var last by remember { mutableLongStateOf(0L) }
-    var directory by remember { mutableStateOf(false) }
+    var directory by remember { mutableStateOf(AppConfig.backupPath) }
     var remote by remember { mutableStateOf(false) }
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+    var sync by remember { mutableStateOf(AppConfig.syncBookProgress) }
+    var pending by rememberSaveable { mutableStateOf("") }
+    val picker = rememberLauncherForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let { uri ->
+            directory = if (uri.scheme == "content") uri.toString() else uri.path
+            AppConfig.backupPath = directory
+        }
+    }
+    LifecycleResumeEffect(Unit) {
         last = io.legado.app.help.config.LocalConfig.lastBackup
-        directory = !AppConfig.backupPath.isNullOrBlank()
-        remote = !host.getPrefString(io.legado.app.constant.PreferKey.webDavUrl).isNullOrBlank()
+        directory = AppConfig.backupPath
+        remote = !host.getPrefString(PreferKey.webDavUrl).isNullOrBlank()
+        sync = AppConfig.syncBookProgress
         onPauseOrDispose { }
     }
-    val dark = isSystemInDarkTheme()
+    val folder = directory?.takeIf { it.isNotBlank() }?.let {
+        android.net.Uri.parse(it).lastPathSegment?.substringAfterLast(':')?.substringAfterLast('/')
+            ?.takeIf(String::isNotBlank) ?: "已设置"
+    }
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     PageFrame("备份与同步", back = { host.onBackPressedDispatcher.onBackPressed() }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 130.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            InkPanel(dark, Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("最近备份活动", color = Jade, fontSize = 14.sp)
+        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+            InkPanel(isSystemInDarkTheme(), Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SettingsIcon(R.drawable.ic_outline_cloud_24)
+                        Text("最近备份", Modifier.padding(start = 10.dp), color = Jade, fontSize = 15.sp)
+                    }
                     Text(if (last > 0) java.text.SimpleDateFormat("yyyy年M月d日  HH:mm", java.util.Locale.CHINA)
-                        .format(java.util.Date(last)) else "暂无备份记录", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    HorizontalDivider(color = Jade.copy(.14f))
-                    listOf("本地目录" to directory, "WebDAV 地址" to remote).forEach { (name, ready) ->
-                        Row {
-                            Text(name, Modifier.weight(1f), color = Ink)
-                            Text(if (ready) "已设置" else "未设置", color = if (ready) Jade else Ink.copy(.59f))
+                        .format(java.util.Date(last)) else "暂无备份记录", color = Ink, fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button({ pending = "backup" }, Modifier.weight(1f).heightIn(min = 46.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
+                            Text("立即备份")
+                        }
+                        Button({ pending = "restore" }, Modifier.weight(1f).heightIn(min = 46.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Jade.copy(.12f), contentColor = Jade)) {
+                            Text("恢复备份")
                         }
                     }
                 }
             }
-            GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = dark) {
-                Column {
-                    SettingRow("备份目录与 WebDAV") { open("") }
-                    HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = Jade.copy(.13f))
-                    SettingRow("选择备份恢复") { open("restore") }
+            Spacer(Modifier.height(18.dp))
+            SettingsGroup("备份位置") {
+                SettingsLink("本地目录", R.drawable.ic_folder_outline,
+                    folder?.let { if (it.length > 9) it.take(8) + "…" else it } ?: "未设置") {
+                    pending = "folder"
+                }
+                SettingsLine()
+                SettingsLink("WebDAV 与高级设置", R.drawable.ic_outline_cloud_24,
+                    if (remote) "已填地址" else "未设置") { open("") }
+            }
+            SettingsGroup("阅读进度") {
+                ToggleRow(PreferKey.syncBookProgress, true, R.drawable.ic_lake_open_book,
+                    "同步阅读进度", if (remote) "通过 WebDAV 同步各设备的阅读位置" else "需先配置 WebDAV 才能跨设备同步") {
+                    sync = it
+                }
+                if (sync) {
+                    SettingsLine()
+                    ToggleRow(PreferKey.syncBookProgressPlus, false, R.drawable.ic_update,
+                        "检查云端进度", "返回阅读页或恢复联网时检查")
                 }
             }
-            Button({ open("backup") }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
-                Text("立即备份", fontSize = 16.sp)
+            SettingsGroup("保留与恢复") {
+                ToggleRow(PreferKey.onlyLatestBackup, true, R.drawable.ic_history,
+                    "只保留最新备份", "仅影响本地备份文件")
+                SettingsLine()
+                ToggleRow(PreferKey.autoCheckNewBackup, true, R.drawable.ic_update,
+                    "检查新备份", "启动墨舟时检查，发现新备份后提示")
+                SettingsLine()
+                SettingsLink("恢复时忽略的内容", R.drawable.ic_toc) { open("ignore") }
+            }
+        }
+    }
+    if (pending.isNotEmpty()) InkSheet({ pending = "" }) {
+        val action = pending
+        val label = when (action) {
+            "folder" -> {
+                SheetTitle("本地备份目录", folder?.let { "当前目录 · $it。更换目录不会移动已有备份。" }
+                    ?: "选择用于保存墨舟备份的文件夹。")
+                "选择文件夹"
+            }
+            "restore" -> {
+                SheetTitle("恢复备份", "下一步选择备份文件。恢复可能覆盖当前书架、阅读进度和设置，建议先备份。")
+                "选择备份"
+            }
+            else -> {
+                SheetTitle("立即备份", if (folder == null) "请先选择本地目录。已配置 WebDAV 时也会尝试上传。"
+                    else "备份到「$folder」。已配置 WebDAV 时也会尝试上传。")
+                "继续备份"
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TextButton({ pending = "" }, Modifier.weight(1f)) { Text("取消", color = Ink) }
+            Button({
+                pending = ""
+                if (action == "folder") picker.launch({
+                    title = "本地备份目录"
+                    mode = HandleFileContract.DIR_SYS
+                }) else open(action)
+            }, Modifier.weight(1.4f), colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
+                Text(label)
             }
         }
     }
