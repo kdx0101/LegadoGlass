@@ -27,7 +27,9 @@ import io.legado.app.utils.delete
 import io.legado.app.utils.find
 import io.legado.app.utils.getFile
 import io.legado.app.utils.list
-import io.legado.app.utils.setLayout
+import io.legado.app.lib.dialogs.alert
+import io.legado.app.ui.main.inkDialog
+import io.legado.app.ui.main.inkSheet
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.viewbindingdelegate.viewBinding
@@ -43,7 +45,7 @@ class CrashLogsDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
 
     override fun onStart() {
         super.onStart()
-        setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkSheet()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -54,14 +56,24 @@ class CrashLogsDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
         binding.recyclerView.layoutManager = LinearLayoutManager(requireContext())
         binding.recyclerView.adapter = adapter
         viewModel.logLiveData.observe(viewLifecycleOwner) {
+            binding.tvMsg.apply {
+                text = "暂无崩溃日志"
+                gravity = android.view.Gravity.CENTER
+                visibility = if (it.isEmpty()) View.VISIBLE else View.GONE
+            }
             adapter.setItems(it)
         }
+        inkDialog(view, binding.toolBar)
         viewModel.initData()
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_clear -> viewModel.clearCrashLog()
+            R.id.menu_clear -> alert("清空崩溃日志？") {
+                setMessage("将同时清空本机和备份目录中的崩溃日志，清空后无法恢复。")
+                cancelButton()
+                okButton { viewModel.clearCrashLog() }
+            }
         }
         return true
     }

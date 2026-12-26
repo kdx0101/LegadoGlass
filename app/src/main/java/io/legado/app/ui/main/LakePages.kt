@@ -267,6 +267,10 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                 SettingsGroup("数据与应用") {
                     SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
                         if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
+                    SettingsLine()
+                    SettingsLink("数据管理", R.drawable.ic_folder_outline, "存储与缓存") { open("storage") }
+                    SettingsLine()
+                    SettingsLink("应用管理", R.drawable.ic_settings, "日志与更新") { open("application") }
                 }
                 Text(host.getString(R.string.ink_launch_tagline), Modifier.align(Alignment.CenterHorizontally)
                     .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,

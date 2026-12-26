@@ -145,6 +145,8 @@ internal fun LakeHome(host: MainActivity) {
                     composable("general") { GeneralSettings(host) { nav.popBackStack() } }
                     composable("readingStats") { ReadingDetails { nav.popBackStack() } }
                     composable("sources") { LakeSources(host) }
+                    composable("storage") { StoragePage(host) { nav.popBackStack() } }
+                    composable("application") { ApplicationPage(host) { nav.popBackStack() } }
                     composable("backup") { LakeBackup(host) }
                 }
             }

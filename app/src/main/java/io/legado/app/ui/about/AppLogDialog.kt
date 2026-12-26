@@ -17,7 +17,9 @@ import io.legado.app.databinding.ItemAppLogBinding
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.widget.dialog.TextDialog
 import io.legado.app.utils.LogUtils
-import io.legado.app.utils.setLayout
+import io.legado.app.lib.dialogs.alert
+import io.legado.app.ui.main.inkDialog
+import io.legado.app.ui.main.inkSheet
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import splitties.views.onClick
@@ -33,7 +35,7 @@ class AppLogDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
 
     override fun onStart() {
         super.onStart()
-        setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkSheet()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -45,14 +47,25 @@ class AppLogDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
             recyclerView.layoutManager = LinearLayoutManager(requireContext())
             recyclerView.adapter = adapter
         }
+        inkDialog(view, binding.toolBar)
+        binding.tvMsg.apply {
+            text = "暂无运行日志"
+            gravity = android.view.Gravity.CENTER
+            visibility = if (AppLog.logs.isEmpty()) View.VISIBLE else View.GONE
+        }
         adapter.setItems(AppLog.logs)
     }
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
-            R.id.menu_clear -> {
-                AppLog.clear()
-                adapter.clearItems()
+            R.id.menu_clear -> alert("清空运行日志？") {
+                setMessage("清空后无法恢复。")
+                cancelButton()
+                okButton {
+                    AppLog.clear()
+                    adapter.clearItems()
+                    binding.tvMsg.visibility = View.VISIBLE
+                }
             }
         }
         return true
