@@ -45,8 +45,6 @@ import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
 import io.legado.app.ui.book.source.manage.BookSourceActivity
-import io.legado.app.ui.config.ConfigActivity
-import io.legado.app.ui.config.ConfigTag
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 
@@ -264,9 +262,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     }
                     SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
                     SettingsLine()
-                    SettingsLink("封面设置",R.drawable.ic_image) {
-                        host.startActivity<ConfigActivity> { putExtra("configTag",ConfigTag.COVER_CONFIG) }
-                    }
+                    SettingsLink("外观设置",R.drawable.ic_image) { open("appearance") }
                 }
                 SettingsGroup("数据与应用") {
                     SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
@@ -323,7 +319,7 @@ internal fun SettingsLink(label: String, icon: Int, detail: String? = null, acti
 }
 
 @Composable
-private fun ThemeSelector(host: MainActivity) {
+internal fun ThemeSelector(host: MainActivity) {
     var mode by remember { mutableStateOf(AppConfig.themeMode) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)

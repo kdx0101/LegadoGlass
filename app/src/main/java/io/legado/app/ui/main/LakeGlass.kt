@@ -68,7 +68,8 @@ internal fun GlassPane(
     val shape = RoundedCornerShape(radius)
     val live = source != null && Build.VERSION.SDK_INT >= 31
     val tint = if (dark) Color(0xff1a353b) else if (navigation) Color.White else Color(0xfff3fbfc)
-    val alpha = if (live && !navigation) .76f else InkGlass.surfaceAlpha
+    val alpha = ((if (live && !navigation) .76f else InkGlass.surfaceAlpha) +
+        (10 - InkAppearance.transparency) / 100f).coerceIn(if (navigation) .85f else .48f, 1f)
     Box(modifier.shadow(if (navigation) 10.dp else InkGlass.shadow.dp, shape, ambientColor = Color(0x55436368),
         spotColor = Color(0x66436368)).clip(shape)
         .border(1.dp, Color.White.copy(alpha = if (dark) .085f else .92f),shape)) {
@@ -76,9 +77,10 @@ internal fun GlassPane(
             var position by remember { mutableStateOf(Offset.Zero) }
             var pixels by remember { mutableStateOf(IntSize.Zero) }
             val density = androidx.compose.ui.platform.LocalDensity.current
-            val effect = remember(pixels, radius, density, navigation) {
-                if (pixels == IntSize.Zero) null else with(density) {
-                    lensEffect(pixels, radius.toPx(), (if (navigation) 19.dp else 7.dp).toPx())
+            val blur = InkAppearance.blur
+            val effect = remember(pixels, radius, density, navigation, blur) {
+                if (pixels == IntSize.Zero || blur == 0) null else with(density) {
+                    lensEffect(pixels, radius.toPx(), (if (navigation) 19.dp else 7.dp).toPx() * blur / 100f)
                 }
             }
             Spacer(Modifier.matchParentSize().onGloballyPositioned {
@@ -163,7 +165,7 @@ internal fun InkConfirm(title: String, message: String, label: String, close: ()
 internal fun InkToggle(checked: Boolean, change: ((Boolean) -> Unit)? = null) {
     val tint by animateColorAsState(if (checked) Color(InkPalette.jade) else
         MaterialTheme.colorScheme.onSurface.copy(.2f), label = "track")
-    val position by animateDpAsState(if (checked) 19.dp else 3.dp, androidx.compose.animation.core.spring(.76f, 650f), label = "thumb")
+    val position by animateDpAsState(if (checked) 19.dp else 3.dp, if (InkAppearance.motion) androidx.compose.animation.core.spring(.76f, 650f) else androidx.compose.animation.core.snap(), label = "thumb")
     val view = androidx.compose.ui.platform.LocalView.current
     val input = if (change == null) Modifier else Modifier.toggleable(checked, role = Role.Switch) {
         view.inkTick()

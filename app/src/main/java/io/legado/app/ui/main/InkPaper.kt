@@ -30,7 +30,7 @@ private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
                 Color.TRANSPARENT, Shader.TileMode.CLAMP)
         }
         lake?.setBounds(0,0,bounds.width(),height)
-        lake?.alpha = if (dark) (255 * InkGlass.darkLakeAlpha).toInt() else 160
+        lake?.alpha = (InkAppearance.wash * (if (dark) 255 * InkGlass.darkLakeAlpha else 160f)).toInt()
     }
     override fun draw(canvas: Canvas) {
         canvas.drawColor(paper)

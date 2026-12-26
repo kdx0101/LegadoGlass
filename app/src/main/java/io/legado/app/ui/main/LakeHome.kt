@@ -128,10 +128,10 @@ internal fun LakeHome(host: MainActivity) {
                 drawLayer(layer)
             }.background(Paper)) {
                 NavHost(nav,"shelf",
-                    enterTransition = { fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { it / 44 } },
-                    exitTransition = { fadeOut(tween(145)) },
-                    popEnterTransition = { fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { -it / 44 } },
-                    popExitTransition = { fadeOut(tween(145)) + androidx.compose.animation.slideOutVertically(tween(180)) { it / 44 } }) {
+                    enterTransition = { if (!InkAppearance.motion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { it / 44 } },
+                    exitTransition = { if (!InkAppearance.motion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(145)) },
+                    popEnterTransition = { if (!InkAppearance.motion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { -it / 44 } },
+                    popExitTransition = { if (!InkAppearance.motion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(145)) + androidx.compose.animation.slideOutVertically(tween(180)) { it / 44 } }) {
                     composable("shelf") {
                         var managing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                         Shelf(host, all, grid, searching, updates, { managing = true })
@@ -141,6 +141,7 @@ internal fun LakeHome(host: MainActivity) {
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
                     composable("readingOptions") { ReadingOptions(host, false) { nav.popBackStack() } }
                     composable("rules") { ReadingOptions(host, true) { nav.popBackStack() } }
+                    composable("appearance") { AppearancePage(host) { nav.popBackStack() } }
                     composable("general") { GeneralSettings(host) { nav.popBackStack() } }
                     composable("readingStats") { ReadingDetails { nav.popBackStack() } }
                     composable("sources") { LakeSources(host) }
@@ -159,7 +160,7 @@ internal fun LakeHome(host: MainActivity) {
                         val active = pages.indexOf(page).let { if (it < 0) 2 else it }
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val width = maxWidth / pages.size
-                            val x = animateDpAsState(width * active, spring(.82f, 470f), label = "active tab")
+                            val x = animateDpAsState(width * active, if (InkAppearance.motion) spring(.82f, 470f) else androidx.compose.animation.core.snap(), label = "active tab")
                             Spacer(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.roundToPx(), 0) }
                                 .width(width).fillMaxHeight().padding(5.dp)
                                 .background(Jade.copy(.16f), RoundedCornerShape(29.dp)))
@@ -218,7 +219,7 @@ internal fun LakeArt(modifier: Modifier, carousel: Boolean = false, grid: Boolea
         val mist = Brush.radialGradient(listOf(base.copy(.74f),Color.Transparent),
             center = androidx.compose.ui.geometry.Offset(size.width * .15f, size.height * .37f),
             radius = size.width * .48f)
-        val moon = if (night) Brush.radialGradient(
+        val moon = if (night && InkAppearance.wash != 0f) Brush.radialGradient(
             listOf(Color(InkPalette.moonGlow), Color(0x167fb9bf), Color.Transparent),
             center = androidx.compose.ui.geometry.Offset(size.width * .61f, size.height * .34f),
             radius = minOf(size.width * .34f, size.height * .52f)
@@ -229,7 +230,7 @@ internal fun LakeArt(modifier: Modifier, carousel: Boolean = false, grid: Boolea
             if (carousel || grid) drawRect(mist)
             if (moon != null) drawRect(moon)
         }
-    },contentScale = ContentScale.FillBounds, alpha = if (night) InkGlass.darkLakeAlpha else 1f)
+    },contentScale = ContentScale.FillBounds, alpha = InkAppearance.wash * (if (night) InkGlass.darkLakeAlpha else 1f))
 }
 
 @Composable
