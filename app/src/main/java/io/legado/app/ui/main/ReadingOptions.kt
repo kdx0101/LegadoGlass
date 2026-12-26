@@ -1,0 +1,139 @@
+package io.legado.app.ui.main
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.legado.app.R
+import io.legado.app.data.appDb
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.ui.book.read.TypographyPanel
+import io.legado.app.ui.book.read.config.*
+import io.legado.app.ui.book.toc.rule.TxtTocRuleActivity
+import io.legado.app.ui.dict.rule.DictRuleActivity
+import io.legado.app.ui.font.FontSelectDialog
+import io.legado.app.ui.replace.ReplaceRuleActivity
+import io.legado.app.utils.showDialogFragment
+import io.legado.app.utils.startActivity
+
+@Composable
+internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit) {
+    var panel by rememberSaveable { mutableIntStateOf(-1) }
+    var speed by remember { mutableIntStateOf(ReadBookConfig.autoReadSpeed) }
+    var preload by remember { mutableIntStateOf(AppConfig.preDownloadNum) }
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val title = if (rules) "规则管理" else "阅读设置"
+    PageFrame(title, back) {
+        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+            if (rules) {
+                val replacements by remember { appDb.replaceRuleDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
+                val toc by remember { appDb.txtTocRuleDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
+                val dictionary by remember { appDb.dictRuleDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
+                SettingsGroup("正文处理") {
+                    SettingsLink("正文替换", R.drawable.ic_edit, "已启用 ${replacements.count { it.isEnabled }} 条") {
+                        host.startActivity<ReplaceRuleActivity>()
+                    }
+                    SettingsLine()
+                    SettingsLink("高亮规则", R.drawable.ic_image, "对话与提示") { panel = 3 }
+                }
+                SettingsGroup("目录与查词") {
+                    SettingsLink("TXT 目录识别", R.drawable.ic_toc, "已启用 ${toc.count { it.enable }} 条") {
+                        host.startActivity<TxtTocRuleActivity>()
+                    }
+                    SettingsLine()
+                    SettingsLink("字典规则", R.drawable.ic_translate, "已启用 ${dictionary.count { it.enabled }} 条") {
+                        host.startActivity<DictRuleActivity>()
+                    }
+                }
+            } else {
+                SettingsGroup("正文与排版") {
+                    SettingsLink("字体与排版", R.drawable.ic_edit) { panel = 0 }
+                    SettingsLine()
+                    SettingsLink("背景与配色", R.drawable.ic_image) { panel = 1 }
+                    SettingsLine()
+                    SettingsLink("高亮规则", R.drawable.ic_translate, "对话与提示") { panel = 3 }
+                    SettingsLine()
+                    SettingsLink("页面边距", R.drawable.ic_shelf_depth) { host.showDialogFragment<PaddingConfigDialog>() }
+                    SettingsLine()
+                    SettingsLink("页眉与页脚", R.drawable.ic_history) { host.showDialogFragment<TipConfigDialog>() }
+                }
+                SettingsGroup("翻页与显示") {
+                    SettingsLink("翻页动画", R.drawable.ic_lake_open_book) { panel = 2 }
+                    SettingsLine()
+                    SettingsLink("自动翻页速度", R.drawable.ic_timer_black_24dp, "每页 ${speed} 秒") { panel = 4 }
+                    SettingsLine()
+                    SettingsLink("屏幕与交互", R.drawable.ic_settings) { host.showDialogFragment<MoreConfigDialog>() }
+                }
+                SettingsGroup("阅读增强") {
+                    SettingsLink("预下载章节", R.drawable.ic_download_line,
+                        if (preload == 0) "关闭" else "${preload} 章") { panel = 5 }
+                    SettingsLine()
+                    SettingsLink("朗读设置", R.drawable.ic_read_aloud) { host.showDialogFragment<ReadAloudConfigDialog>() }
+                }
+            }
+        }
+    }
+    if (panel < 0) return
+    val palette = if (isSystemInDarkTheme()) darkColorScheme(primary = Jade, surface = Paper, onSurface = Ink)
+        else lightColorScheme(primary = Jade, surface = Paper, onSurface = Ink)
+    MaterialTheme(colorScheme = palette) {
+        CompositionLocalProvider(LocalContentColor provides Ink) {
+            InkSheet({ panel = -1 }) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 560.dp)) {
+                    if (panel in 0..3) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("阅读排版", Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                            TextButton({ panel = -1 }) { Text("完成") }
+                        }
+                        TypographyPanel(initial = panel, global = true, open = { action ->
+                            panel = -1
+                            when (action) {
+                                10 -> host.showDialogFragment<FontSelectDialog>()
+                                2 -> host.showDialogFragment<BgTextConfigDialog>()
+                            }
+                        })
+                    } else {
+                        val auto = panel == 4
+                        var input by rememberSaveable(panel) { mutableStateOf((if (auto) speed else preload).toString()) }
+                        val range = if (auto) 1..120 else 0..9999
+                        val value = input.toIntOrNull()
+                        Column(Modifier.verticalScroll(rememberScrollState()).imePadding()) {
+                            Text(if (auto) "自动翻页速度" else "预下载章节", fontSize = 19.sp,
+                                color = Ink, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(input, { if (it.length <= 4 && it.all(Char::isDigit)) input = it },
+                                Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true,
+                                label = { Text(if (auto) "每页秒数（1–120）" else "章节数（0–9999，0 为关闭）") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            Row(Modifier.align(Alignment.End)) {
+                                TextButton({ panel = -1 }) { Text("取消") }
+                                TextButton({
+                                    if (value != null && value in range) {
+                                        if (auto) {
+                                            ReadBookConfig.autoReadSpeed = value
+                                            speed = value
+                                        } else {
+                                            AppConfig.preDownloadNum = value
+                                            preload = value
+                                        }
+                                        panel = -1
+                                    }
+                                }, enabled = value != null && value in range) { Text("保存") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -2,6 +2,9 @@ package io.legado.app.ui.dict.rule
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import io.legado.app.ui.main.inkPage
+import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkCard
 import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.viewModels
@@ -25,7 +28,6 @@ import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
-import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.ACache
 import io.legado.app.utils.GSON
 import io.legado.app.utils.isAbsUrl
@@ -78,6 +80,8 @@ class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewMod
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        inkPage(this, binding.root)
+        binding.selectActionBar.inkCard(12, 6)
         initRecyclerView()
         initSelectActionView()
         observeDictRuleData()
@@ -92,7 +96,7 @@ class DictRuleActivity : VMBaseActivity<ActivityDictRuleBinding, DictRuleViewMod
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter
-        binding.recyclerView.addItemDecoration(VerticalDivider(this))
+        binding.recyclerView.inkRows()
         val itemTouchCallback = ItemTouchCallback(adapter)
         itemTouchCallback.isCanDrag = true
         val dragSelectTouchHelper: DragSelectTouchHelper =

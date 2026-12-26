@@ -40,6 +40,7 @@ class DictRuleEditDialog() : BaseDialogFragment(R.layout.dialog_dict_rule_edit, 
         binding.toolBar.inflateMenu(R.menu.dict_rule_edit)
         binding.toolBar.menu.applyTint(requireContext())
         binding.toolBar.setOnMenuItemClickListener(this)
+        io.legado.app.ui.main.inkDialog(binding.root, binding.toolBar)
         viewModel.initData(arguments?.getString("name")) {
             upRuleView(viewModel.dictRule)
         }

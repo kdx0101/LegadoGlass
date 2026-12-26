@@ -324,7 +324,7 @@ internal fun LakeBackup(host: MainActivity) {
         onPauseOrDispose { }
     }
     val dark = isSystemInDarkTheme()
-    PageFrame("备份与恢复", back = { host.onBackPressedDispatcher.onBackPressed() }) {
+    PageFrame("备份与同步", back = { host.onBackPressedDispatcher.onBackPressed() }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 130.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             InkPanel(dark, Modifier.fillMaxWidth()) {

@@ -45,7 +45,7 @@ import kotlin.coroutines.resume
  */
 @Suppress("PrivatePropertyName")
 class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
-    ChangeBookSourceDialog.CallBack {
+    ChangeBookSourceDialog.CallBack, io.legado.app.ui.book.read.ReaderAppearanceHost {
     private val shelfSource by viewModels<BookInfoViewModel>()
 
     override val oldBook: Book? get() = shelfSource.bookData.value

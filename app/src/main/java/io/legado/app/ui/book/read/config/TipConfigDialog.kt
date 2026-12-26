@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkBottom
+import io.legado.app.ui.main.inkSurface
+
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -32,10 +35,14 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_tip_config) {
 
     override fun onStart() {
         super.onStart()
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog?.window?.run {
+            inkBottom()
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        view.inkSurface(26)
         initView()
         initEvent()
         observeEvent<String>(EventBus.TIP_COLOR) {
@@ -44,7 +51,18 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_tip_config) {
         }
     }
 
+    override fun onDismiss(dialog: android.content.DialogInterface) {
+        super.onDismiss(dialog)
+        ReadBookConfig.save()
+    }
+
     private fun initView() {
+        val colors = android.content.res.ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(io.legado.app.ui.main.InkPalette.accent, io.legado.app.ui.main.InkPalette.text))
+        for (i in binding.rgTitleMode.indices) {
+            (binding.rgTitleMode.getChildAt(i) as? android.widget.RadioButton)?.buttonTintList = colors
+        }
         if (ReadBookConfig.titleMode !in binding.rgTitleMode.indices) {
             ReadBookConfig.titleMode = 0
         }

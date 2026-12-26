@@ -7,13 +7,15 @@ import androidx.core.view.postDelayed
 import io.legado.app.base.BaseActivity
 import io.legado.app.constant.PreferKey
 import io.legado.app.constant.Theme
-import io.legado.app.data.appDb
+import androidx.lifecycle.lifecycleScope
+import io.legado.app.ui.main.lastReadableBook
+import io.legado.app.utils.startActivityForBook
+import kotlinx.coroutines.launch
 import io.legado.app.databinding.ActivityWelcomeBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.ui.main.InkPalette
 import io.legado.app.lib.theme.backgroundColor
-import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.main.MainActivity
 import io.legado.app.utils.BitmapUtils
 import io.legado.app.utils.fullScreen
@@ -83,11 +85,13 @@ open class WelcomeActivity : BaseActivity<ActivityWelcomeBinding>() {
     }
 
     private fun startMainActivity() {
-        startActivity<MainActivity>()
-        if (getPrefBoolean(PreferKey.defaultToRead) && appDb.bookDao.lastReadBook != null) {
-            startActivity<ReadBookActivity>()
+        lifecycleScope.launch {
+            val last = if (getPrefBoolean(PreferKey.defaultToRead)) lastReadableBook() else null
+            if (isFinishing) return@launch
+            startActivity<MainActivity>()
+            if (last != null) startActivityForBook(last)
+            finish()
         }
-        finish()
     }
 
 }

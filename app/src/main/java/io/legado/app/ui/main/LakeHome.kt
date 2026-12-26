@@ -60,6 +60,17 @@ internal val Ink @Composable get() = if (isSystemInDarkTheme()) Color(InkPalette
 internal val Jade @Composable get() = if (isSystemInDarkTheme()) Color(InkPalette.mint) else Color(InkPalette.jade)
 internal val Paper @Composable get() = if (isSystemInDarkTheme()) Color(InkPalette.midnight) else Color(0xfff7faf9)
 
+internal suspend fun android.content.Context.lastReadableBook(): Book? = withContext(Dispatchers.IO) {
+    val url = getSharedPreferences("lake_shelf", android.content.Context.MODE_PRIVATE)
+        .getString(ReadBookActivity.LAST_READER_BOOK, null)
+    if (url != null) appDb.bookDao.getBook(url)?.takeUnless { it.isNotShelf || it.isAudio }
+        ?.let { return@withContext it }
+    val history = appDb.readRecordDao.allShow.mapTo(hashSetOf()) { it.bookName }
+    appDb.bookDao.all.asSequence().filterNot { it.isNotShelf || it.isAudio }
+        .filter { it.durChapterIndex > 0 || it.durChapterPos > 0 || it.name in history }
+        .maxByOrNull { it.durChapterTime }
+}
+
 // Book.equals compares only the URL. A fresh emission must also redraw progress and cover changes.
 private class Library(val books: List<Book>)
 
@@ -90,18 +101,7 @@ internal fun LakeHome(host: MainActivity) {
         openingReader = true
         scope.launch {
             try {
-                val lastUrl = host.getSharedPreferences("lake_shelf", android.content.Context.MODE_PRIVATE)
-                    .getString(ReadBookActivity.LAST_READER_BOOK,null)
-                val last = withContext(Dispatchers.IO) {
-                    val readable = books.filterNot { it.isAudio }
-                    readable.firstOrNull { it.bookUrl == lastUrl } ?: run {
-                        // Older installations have progress but no explicit last-reader key.
-                        val history = appDb.readRecordDao.allShow.mapTo(hashSetOf()) { it.bookName }
-                        readable.firstOrNull {
-                            it.durChapterIndex > 0 || it.durChapterPos > 0 || it.name in history
-                        }
-                    }
-                }
+                val last = host.lastReadableBook()
                 if (last != null) host.startActivityForBook(last)
                 else host.toastOnUi("暂无阅读记录，请先从书架打开一本书")
             } finally {
@@ -139,6 +139,9 @@ internal fun LakeHome(host: MainActivity) {
                     }
                     composable("discover") { LakeDiscover(host,searching,{ searching = false }) { nav.navigate("sources") } }
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
+                    composable("readingOptions") { ReadingOptions(host, false) { nav.popBackStack() } }
+                    composable("rules") { ReadingOptions(host, true) { nav.popBackStack() } }
+                    composable("general") { GeneralSettings(host) { nav.popBackStack() } }
                     composable("readingStats") { ReadingDetails { nav.popBackStack() } }
                     composable("sources") { LakeSources(host) }
                     composable("backup") { LakeBackup(host) }
@@ -184,9 +187,9 @@ internal fun LakeHome(host: MainActivity) {
                         IconButton({ if (resume) resumeReading() else searching = true }, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
                             Icon(painterResource(if (resume) R.drawable.ic_lake_open_book else R.drawable.ic_search),
                                 when (page) {
-                                    "settings","sources","backup","readingStats" -> "继续阅读"
+                                    "shelf" -> "搜索书籍"
                                     "discover" -> "搜索书源"
-                                    else -> "搜索书籍"
+                                    else -> "继续阅读"
                                 },
                                 Modifier.size(28.dp),tint = Ink)
                         }

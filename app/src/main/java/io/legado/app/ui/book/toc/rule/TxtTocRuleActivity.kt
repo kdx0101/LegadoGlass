@@ -2,6 +2,9 @@ package io.legado.app.ui.book.toc.rule
 
 import android.annotation.SuppressLint
 import android.os.Bundle
+import io.legado.app.ui.main.inkPage
+import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkCard
 import android.view.Menu
 import android.view.MenuItem
 import androidx.activity.viewModels
@@ -24,7 +27,6 @@ import io.legado.app.ui.qrcode.QrCodeResult
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
-import io.legado.app.ui.widget.recycler.VerticalDivider
 import io.legado.app.utils.ACache
 import io.legado.app.utils.GSON
 import io.legado.app.utils.isAbsUrl
@@ -81,6 +83,8 @@ class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleV
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        inkPage(this, binding.root)
+        binding.selectActionBar.inkCard(12, 6)
         initView()
         initBottomActionBar()
         initData()
@@ -88,7 +92,7 @@ class TxtTocRuleActivity : VMBaseActivity<ActivityTxtTocRuleBinding, TxtTocRuleV
 
     private fun initView() = binding.run {
         recyclerView.setEdgeEffectColor(primaryColor)
-        recyclerView.addItemDecoration(VerticalDivider(this@TxtTocRuleActivity))
+        recyclerView.inkRows()
         recyclerView.adapter = adapter
         // When this page is opened, it is in selection mode
         val dragSelectTouchHelper =

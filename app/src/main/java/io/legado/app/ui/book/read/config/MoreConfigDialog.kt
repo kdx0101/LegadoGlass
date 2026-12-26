@@ -55,7 +55,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        (activity as ReadBookActivity).bottomDialog++
+        (activity as? ReadBookActivity)?.let { it.bottomDialog++ }
         val view = LinearLayout(context)
         view.orientation = LinearLayout.VERTICAL
         view.inkSurface(26)
@@ -76,7 +76,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        (activity as ReadBookActivity).bottomDialog--
+        (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
     }
 
     class ReadPreferenceFragment : PreferenceFragment(),
@@ -209,7 +209,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
 
                 PreferKey.doublePageHorizontal -> {
                     ChapterProvider.upLayout()
-                    ReadBook.loadContent(false)
+                    if (activity is ReadBookActivity) ReadBook.loadContent(false)
                 }
 
                 PreferKey.showReadTitleAddition,
@@ -241,7 +241,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
             when (preference.key) {
                 "customPageKey" -> PageKeyDialog(requireContext()).show()
                 "clickRegionalConfig" -> {
-                    (activity as? ReadBookActivity)?.showClickRegionalConfig()
+                    ClickActionConfigDialog().show(parentFragmentManager, "readerClickRegions")
                 }
 
                 PreferKey.pageTouchSlop -> {

@@ -53,6 +53,7 @@ class TxtTocRuleEditDialog() : BaseDialogFragment(R.layout.dialog_toc_regex_edit
         binding.toolBar.inflateMenu(R.menu.txt_toc_rule_edit)
         binding.toolBar.menu.applyTint(requireContext())
         binding.toolBar.setOnMenuItemClickListener(this)
+        io.legado.app.ui.main.inkDialog(binding.root, binding.toolBar)
     }
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {

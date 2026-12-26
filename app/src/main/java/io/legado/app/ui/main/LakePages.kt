@@ -245,34 +245,43 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                 SettingsGroup("我的阅读") {
                     SettingsLink("我的书签",R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
                     SettingsLine()
+                    SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingOptions") }
+                    SettingsLine()
                     SettingsLink("离线缓存",R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
                 }
-                SettingsGroup("书籍来源") {
+                SettingsGroup("书籍与资源") {
                     SettingsLink("书源管理",R.drawable.ic_bottom_books_e,
                         enabled?.let { "已启用 $it 个" }) { open("sources") }
                     SettingsLine()
+                    SettingsLink("规则管理", R.drawable.ic_toc) { open("rules") }
+                    SettingsLine()
                     SettingsLink("导入本地书籍",R.drawable.ic_folder_outline) { host.startActivity<ImportBookActivity>() }
                 }
-                SettingsGroup("界面外观") {
+                SettingsGroup("个性化") {
                     if (!AppConfig.isEInkMode) {
                         ThemeSelector(host)
                         SettingsLine()
                     }
+                    SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
+                    SettingsLine()
                     SettingsLink("封面设置",R.drawable.ic_image) {
                         host.startActivity<ConfigActivity> { putExtra("configTag",ConfigTag.COVER_CONFIG) }
                     }
                 }
-                SettingsGroup("数据备份") {
-                    SettingsLink("备份与恢复",R.drawable.ic_outline_cloud_24,
+                SettingsGroup("数据与应用") {
+                    SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
                         if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
                 }
+                Text(host.getString(R.string.ink_launch_tagline), Modifier.align(Alignment.CenterHorizontally)
+                    .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,
+                    fontSize = 13.sp, letterSpacing = 1.5.sp)
             }
         }
     }
 }
 
 @Composable
-private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(title,Modifier.padding(start = 7.dp, bottom = 9.dp).semantics { heading() },
         color = Jade, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
         fontSize = 18.5.sp, lineHeight = 24.sp)
@@ -283,12 +292,12 @@ private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> 
 }
 
 @Composable
-private fun SettingsLine() {
+internal fun SettingsLine() {
     HorizontalDivider(Modifier.padding(start = 68.dp,end = 16.dp),thickness = .7.dp,color = Ink.copy(.10f))
 }
 
 @Composable
-private fun SettingsIcon(icon: Int? = null) {
+internal fun SettingsIcon(icon: Int? = null) {
     val color = Jade
     Box(Modifier.size(36.dp).background(color.copy(.085f),RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center) {
@@ -301,7 +310,7 @@ private fun SettingsIcon(icon: Int? = null) {
 }
 
 @Composable
-private fun SettingsLink(label: String, icon: Int, detail: String? = null, action: () -> Unit) {
+internal fun SettingsLink(label: String, icon: Int, detail: String? = null, action: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = action)
         .heightIn(min = 56.dp).padding(horizontal = 16.dp,vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {

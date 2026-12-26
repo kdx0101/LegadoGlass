@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkBottom
+import io.legado.app.ui.main.inkSurface
+
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
@@ -20,16 +23,14 @@ class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
 
     override fun onStart() {
         super.onStart()
-        dialog?.window?.let {
-            it.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            val attr = it.attributes
-            attr.dimAmount = 0.0f
-            it.attributes = attr
+        dialog?.window?.run {
+            inkBottom()
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        view.inkSurface(26)
         initData()
         initView()
     }

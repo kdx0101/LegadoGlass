@@ -197,8 +197,8 @@ private fun refreshStyle() {
 }
 
 @Composable
-private fun TypographyPanel(open: (Int) -> Unit) {
-    var tab by remember { mutableIntStateOf(0) }
+internal fun TypographyPanel(open: (Int) -> Unit, initial: Int = 0, global: Boolean = false) {
+    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(initial) }
     val jade = MaterialTheme.colorScheme.primary
     var revision by remember { mutableIntStateOf(0) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -269,15 +269,15 @@ private fun TypographyPanel(open: (Int) -> Unit) {
                         }
                     }
                 }
-                TextButton({ open(2) }) { Text("自定义配色与边距") }
+                TextButton({ open(2) }) { Text(if (global) "自定义配色与背景" else "自定义配色与边距") }
             }
             3 -> HighlightPanel()
             2 -> {
-                var anim by remember { mutableIntStateOf(ReadBook.book?.getPageAnim() ?: ReadBookConfig.pageAnim) }
+                var anim by remember { mutableIntStateOf(if (global) ReadBookConfig.pageAnim else ReadBook.book?.getPageAnim() ?: ReadBookConfig.pageAnim) }
                 listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { i, label ->
                     Row(Modifier.fillMaxWidth().inkClick {
                         anim = i
-                        ReadBook.book?.setPageAnim(-1)
+                        if (!global) ReadBook.book?.setPageAnim(-1)
                         ReadBookConfig.pageAnim = i
                         postEvent(EventBus.UP_CONFIG, arrayListOf(12, 5))
                         ReadBookConfig.save()

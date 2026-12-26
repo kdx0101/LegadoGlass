@@ -1,5 +1,9 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkBottom
+import io.legado.app.ui.main.inkHeader
+import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkSurface
 import android.content.SharedPreferences
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -36,8 +40,8 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
     override fun onStart() {
         super.onStart()
         dialog?.window?.run {
-            setBackgroundDrawableResource(R.color.transparent)
-            setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+            inkBottom()
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * .74f).toInt())
         }
     }
 
@@ -47,7 +51,9 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         savedInstanceState: Bundle?
     ): View {
         val view = LinearLayout(requireContext())
-        view.setBackgroundColor(requireContext().backgroundColor)
+        view.orientation = LinearLayout.VERTICAL
+        view.inkSurface(26)
+        view.addView(requireContext().inkHeader("朗读设置") { dismiss() })
         view.id = R.id.tag1
         container?.addView(view)
         return view
@@ -80,6 +86,7 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
             addPreferencesFromResource(R.xml.pref_config_aloud)
+            preferenceScreen.getPreference(0).title = "播放与音频"
             upSpeakEngineSummary()
             findPreference<SwitchPreference>(PreferKey.pauseReadAloudWhilePhoneCalls)?.let {
                 it.isEnabled = AppConfig.ignoreAudioFocus
@@ -89,6 +96,8 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
             listView.setEdgeEffectColor(primaryColor)
+            setDivider(null)
+            listView.inkRows()
         }
 
         override fun onResume() {

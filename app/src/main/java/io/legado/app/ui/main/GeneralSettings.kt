@@ -1,0 +1,149 @@
+package io.legado.app.ui.main
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.legado.app.R
+import io.legado.app.constant.PreferKey
+import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.utils.getPrefString
+import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.putPrefBoolean
+import io.legado.app.utils.putPrefString
+
+private val languages = linkedMapOf("auto" to "跟随系统", "zh" to "简体中文",
+    "tw" to "繁體中文", "en" to "English")
+
+@Composable
+private fun GeneralRow(icon: Int, label: String, description: String, input: Modifier,
+                       checked: Boolean? = null) {
+    Row(Modifier.fillMaxWidth().then(input).heightIn(min = 70.dp)
+        .padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SettingsIcon(icon)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(label, color = Ink, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+            Text(description, color = Ink.copy(.69f), fontSize = 12.5.sp, lineHeight = 17.sp,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        if (checked != null) InkToggle(checked)
+        else Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(18.dp), tint = Ink.copy(.55f))
+    }
+}
+
+@Composable
+private fun ToggleRow(key: String, default: Boolean, icon: Int, label: String, description: String) {
+    val view = LocalView.current
+    val context = view.context
+    var checked by remember(key) { mutableStateOf(context.getPrefBoolean(key, default)) }
+    GeneralRow(icon, label, description, Modifier.toggleable(checked, role = Role.Switch) {
+        view.inkTick()
+        context.putPrefBoolean(key, it)
+        checked = it
+    }, checked)
+}
+
+@Composable
+internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
+    var folder by remember { mutableStateOf(AppConfig.defaultBookTreeUri) }
+    var language by remember { mutableStateOf(host.getPrefString(PreferKey.language) ?: "auto") }
+    var showLanguages by remember { mutableStateOf(false) }
+    var showFolder by remember { mutableStateOf(false) }
+    val directory = rememberLauncherForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let {
+            AppConfig.defaultBookTreeUri = it.toString()
+            folder = it.toString()
+        }
+    }
+    val location = folder?.let { Uri.parse(it).lastPathSegment?.substringAfter(':') }
+        ?.takeIf { it.isNotBlank() } ?: if (folder == null) "未设置" else "已设置"
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    PageFrame("通用设置", back) {
+        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+            SettingsGroup("启动与更新") {
+                ToggleRow(PreferKey.defaultToRead, false, R.drawable.ic_lake_open_book,
+                    "启动时继续阅读", "直接打开上次阅读的书籍")
+                SettingsLine()
+                ToggleRow(PreferKey.autoRefresh, false, R.drawable.ic_update,
+                    "自动检查章节更新", "启动时检查允许更新的网络书籍")
+            }
+            SettingsGroup("阅读习惯") {
+                ToggleRow(PreferKey.enableReadRecord, true, R.drawable.ic_history,
+                    "记录阅读时长", "关闭后保留已有统计和阅读进度")
+                SettingsLine()
+                ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,
+                    "试读结束时询问加入书架", "关闭后退出试读不会自动收藏")
+            }
+            SettingsGroup("文件与缓存") {
+                GeneralRow(R.drawable.ic_folder_outline, "默认书籍目录", location,
+                    Modifier.clickable(role = Role.Button) { showFolder = true })
+                SettingsLine()
+                ToggleRow(PreferKey.autoClearExpired, true, R.drawable.ic_clear_all,
+                    "清理过期搜索缓存", "启动时清理超过一天的搜索结果")
+            }
+            SettingsGroup("语言") {
+                GeneralRow(R.drawable.ic_translate, "应用语言", languages[language] ?: "跟随系统",
+                    Modifier.clickable(role = Role.Button) { showLanguages = true })
+            }
+        }
+    }
+    if (showLanguages) InkSheet({ showLanguages = false }) {
+        SheetTitle("应用语言", "重启墨舟后生效，部分新版页面仍显示简体中文。")
+        Column(Modifier.selectableGroup()) {
+            languages.forEach { (code, label) ->
+                val selected = language == code
+                Row(Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton) {
+                    if (!selected) {
+                        host.window.decorView.inkTick()
+                        host.putPrefString(PreferKey.language, code)
+                        language = code
+                    }
+                    showLanguages = false
+                }.padding(horizontal = 22.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), color = if (selected) Jade else Ink, fontSize = 16.sp)
+                    InkCheck(selected)
+                }
+            }
+        }
+    }
+    if (showFolder) InkSheet({ showFolder = false }) {
+        SheetTitle("默认书籍目录", "用于保存本地书籍。更改目录不会移动已有文件。")
+        Text("选择文件夹", Modifier.fillMaxWidth().inkClick {
+            showFolder = false
+            directory.launch({
+                title = host.getString(R.string.select_book_folder)
+                mode = HandleFileContract.DIR_SYS
+            })
+        }.padding(horizontal = 22.dp, vertical = 16.dp), color = Jade, fontSize = 16.sp)
+        if (folder != null) Text("取消默认目录", Modifier.fillMaxWidth().inkClick {
+            AppConfig.defaultBookTreeUri = null
+            folder = null
+            showFolder = false
+        }.padding(horizontal = 22.dp, vertical = 16.dp), color = Ink, fontSize = 16.sp)
+    }
+}
+
+@Composable
+private fun SheetTitle(title: String, detail: String) {
+    Text(title, Modifier.padding(horizontal = 22.dp, vertical = 8.dp), color = Ink,
+        fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Text(detail, Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = Ink.copy(.7f),
+        fontSize = 13.sp, lineHeight = 19.sp)
+}

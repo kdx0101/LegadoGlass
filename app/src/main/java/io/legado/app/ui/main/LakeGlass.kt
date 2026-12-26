@@ -160,15 +160,16 @@ internal fun InkConfirm(title: String, message: String, label: String, close: ()
 }
 
 @Composable
-internal fun InkToggle(checked: Boolean, change: (Boolean) -> Unit) {
+internal fun InkToggle(checked: Boolean, change: ((Boolean) -> Unit)? = null) {
     val tint by animateColorAsState(if (checked) Color(InkPalette.jade) else
         MaterialTheme.colorScheme.onSurface.copy(.2f), label = "track")
     val position by animateDpAsState(if (checked) 19.dp else 3.dp, androidx.compose.animation.core.spring(.76f, 650f), label = "thumb")
     val view = androidx.compose.ui.platform.LocalView.current
-    Box(Modifier.size(50.dp,48.dp).toggleable(checked, role = Role.Switch, onValueChange = {
+    val input = if (change == null) Modifier else Modifier.toggleable(checked, role = Role.Switch) {
         view.inkTick()
         change(it)
-    }),
+    }
+    Box(Modifier.size(50.dp,48.dp).then(input),
         contentAlignment = Alignment.Center) {
         Box(Modifier.size(48.dp,32.dp).background(tint, RoundedCornerShape(16.dp))) {
             Spacer(Modifier.offset(x = position,y = 3.dp).size(26.dp)
