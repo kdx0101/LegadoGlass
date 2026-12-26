@@ -50,6 +50,43 @@ internal fun InkSlider(value: Float, max: Int, modifier: Modifier, enabled: Bool
         },onValueChangeFinished = finish)
 }
 
+@Composable
+internal fun ReaderHeader(state: Position, back: () -> Unit, details: () -> Unit,
+                          search: () -> Unit, bookmark: () -> Unit, options: () -> Unit) {
+    val marked = key(state.bookName, state.author, state.index, state.chapterPos) {
+        remember {
+            io.legado.app.data.appDb.bookmarkDao.watchQuickMark(
+                state.bookName, state.author, state.index, state.chapterPos
+            )
+        }.collectAsState(initial = false).value
+    }
+    val ink = if (state.night) Color(0xffebf6f4) else Color(0xff16292a)
+    val jade = if (state.night) Color(0xff80daca) else Color(0xff007268)
+    InkPanel(state.night, Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 3.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            IconButton(back) {
+                Icon(painterResource(R.drawable.ic_arrow_right), "返回", Modifier.size(24.dp).rotate(180f), tint = ink)
+            }
+            Text(state.bookName, Modifier.weight(1f).inkClick(action = details)
+                .heightIn(min = 44.dp).wrapContentHeight().padding(vertical = 9.dp),
+                color = ink, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold,
+                style = LocalTextStyle.current.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            IconButton(search) {
+                Icon(painterResource(R.drawable.ic_search), "全文搜索", Modifier.size(24.dp), tint = ink)
+            }
+            IconButton(bookmark) {
+                Icon(painterResource(if (marked) R.drawable.ic_ink_bookmark_filled else R.drawable.ic_bookmark),
+                    if (marked) "取消书签" else "添加书签", Modifier.size(26.dp), tint = if (marked) jade else ink)
+            }
+            IconButton(options) {
+                Icon(painterResource(R.drawable.ic_more), "阅读选项", Modifier.size(23.dp), tint = ink)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Unit,
@@ -58,13 +95,6 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
     val jade = if (state.night) Color(0xff80daca) else Color(0xff007268)
     var panel by remember(state.url) { mutableIntStateOf(-1) }
     var sliding by remember(state.url,state.index,state.max) { mutableStateOf<Float?>(null) }
-    val marked = key(state.bookName, state.author, state.index, state.chapterPos) {
-        remember {
-            io.legado.app.data.appDb.bookmarkDao.watchQuickMark(
-                state.bookName, state.author, state.index, state.chapterPos
-            )
-        }.collectAsState(initial = false).value
-    }
     val current = sliding ?: state.page.toFloat()
     if (panel == 2) DisposableEffect(Unit) {
         preview(true)
@@ -103,24 +133,19 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             Box(Modifier.height(27.dp), contentAlignment = Alignment.Center) {
                                 if (icon == null) Text("Aa", fontSize = 20.sp, fontWeight = FontWeight.Medium)
                                 else Icon(painterResource(icon), null, Modifier.size(23.dp),
-                                    tint = if (icon == R.drawable.ic_ink_bookmark_filled) jade else ink)
+                                    tint = ink)
                             }
                             Text(name, fontSize = 13.sp)
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(jade.copy(.075f))) {
-                        tool(if (state.playing) "暂停" else "朗读",
-                            if (state.playing) R.drawable.ic_pause_24dp else R.drawable.ic_read_aloud) { actions(11) }
-                        tool(if (state.nightTheme) "日间" else "夜间",
-                            if (state.nightTheme) R.drawable.ic_daytime else R.drawable.ic_brightness) { actions(6) }
-                        tool("搜索", R.drawable.ic_search) { actions(4) }
-                        tool(if (marked) "已标记" else "书签",
-                            if (marked) R.drawable.ic_ink_bookmark_filled else R.drawable.ic_bookmark) { actions(12) }
                     }
                     Row {
                         tool("目录", R.drawable.ic_toc) { if (state.url.isBlank()) actions(0) else panel = 0 }
                         tool("亮度", R.drawable.ic_daytime) { panel = 1 }
                         tool("排版", null) { panel = 2 }
+                        tool(if (state.nightTheme) "日间" else "夜间",
+                            if (state.nightTheme) R.drawable.ic_daytime else R.drawable.ic_brightness) { actions(6) }
+                        tool(if (state.playing) "暂停" else "朗读",
+                            if (state.playing) R.drawable.ic_pause_24dp else R.drawable.ic_read_aloud) { actions(11) }
                         tool("更多", R.drawable.ic_more) { panel = 3 }
                     }
                 }

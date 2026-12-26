@@ -24,7 +24,6 @@ import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.ViewReadMenuBinding
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.help.coroutine.Coroutine
@@ -131,7 +130,7 @@ class ReadMenu @JvmOverloads constructor(
 
         @SuppressLint("RtlHardcoded")
         override fun onAnimationEnd(animation: Animation) {
-            binding.vwMenuBg.setOnClickListener { runMenuOut() }
+            binding.vwMenuBg.setOnClickListener { dismissOptionsOrMenu() }
             callBack.upSystemUiVisibility()
 
         }
@@ -157,6 +156,12 @@ class ReadMenu @JvmOverloads constructor(
         override fun onAnimationRepeat(animation: Animation) = Unit
     }
 
+    private val optionsSheet = androidx.compose.runtime.mutableStateOf<ReadingOptionGrid?>(null)
+
+    internal fun showOptionGrid(title: String, items: List<android.view.MenuItem>, select: (android.view.MenuItem) -> Unit) {
+        optionsSheet.value = ReadingOptionGrid(title, items, select)
+    }
+
     private val dockPosition = androidx.compose.runtime.mutableStateOf(Position())
 
     private fun refreshDock() {
@@ -179,7 +184,22 @@ class ReadMenu @JvmOverloads constructor(
             view.setPadding(0,insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars()).top,0,0)
             insets
         }
-        binding.headerGlass.setContent { InkPanel(dockPosition.value.night, Modifier.fillMaxSize()) {} }
+        binding.readerOptions.setContent {
+            optionsSheet.value?.let { grid ->
+                ReadingOptionsSheet(grid, dockPosition.value.night) { optionsSheet.value = null }
+            }
+        }
+        binding.headerGlass.setContent {
+            ReaderHeader(dockPosition.value,
+                back = { (activity as? ReadBookActivity)?.onBackPressedDispatcher?.onBackPressed() },
+                details = { callBack.openBookInfoActivity() },
+                search = { binding.fabSearch.performClick() },
+                bookmark = { callBack.toggleQuickMark() },
+                options = {
+                    if (optionsSheet.value != null) optionsSheet.value = null
+                    else (activity as? ReadBookActivity)?.openInkOptions()
+                })
+        }
         binding.bottomMenu.addView(androidx.compose.ui.platform.ComposeView(context).apply {
             setContent {
                 ReaderDock(dockPosition.value,
@@ -207,9 +227,7 @@ class ReadMenu @JvmOverloads constructor(
                                 refreshDock()
                             }
                             11 -> runMenuOut { callBack.onClickReadAloud() }
-                            12 -> callBack.toggleQuickMark()
                             13 -> runMenuOut { callBack.showReadAloudDialog() }
-                            4 -> binding.fabSearch.performClick()
                             5 -> binding.fabAutoPage.performClick()
                             6 -> binding.fabNightTheme.performClick()
                             7 -> binding.fabReplaceRule.performClick()
@@ -379,10 +397,24 @@ class ReadMenu @JvmOverloads constructor(
         }
     }
 
+    private fun dismissOptionsOrMenu() {
+        if (optionsSheet.value != null) optionsSheet.value = null else runMenuOut()
+    }
+
+    override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN && optionsSheet.value != null &&
+            event.y >= binding.bottomMenu.top) {
+            // Collapse the panel without consuming the tap or drag intended for the dock.
+            optionsSheet.value = null
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
     fun runMenuOut(anim: Boolean = !AppConfig.isEInkMode, onMenuOutEnd: (() -> Unit)? = null) {
         if (isMenuOutAnimating) {
             return
         }
+        optionsSheet.value = null
         callBack.onMenuHide()
         this.onMenuOutEnd = onMenuOutEnd
         if (this.isVisible) {
@@ -401,7 +433,7 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     private fun bindEvent() = binding.run {
-        vwMenuBg.setOnClickListener { runMenuOut() }
+        vwMenuBg.setOnClickListener { dismissOptionsOrMenu() }
         titleBar.toolbar.setOnClickListener {
             callBack.openBookInfoActivity()
         }
@@ -489,7 +521,7 @@ class ReadMenu @JvmOverloads constructor(
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar) {
-                binding.vwMenuBg.setOnClickListener { runMenuOut() }
+                binding.vwMenuBg.setOnClickListener { dismissOptionsOrMenu() }
                 when (AppConfig.progressBarBehavior) {
                     "page" -> ReadBook.skipToPage(seekBar.progress)
                     "chapter" -> {
@@ -589,12 +621,10 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     fun upBookView() {
-        binding.titleBar.title = ReadBook.book?.name
-        binding.titleBar.toolbar.subtitle = ReadBook.curTextChapter?.title
-            ?.takeIf { AppConfig.showReadTitleBarAddition }
+        refreshDock()
         ReadBook.curTextChapter?.let {
             binding.tvChapterName.text = it.title
-            binding.tvChapterName.visible()
+            binding.tvChapterName.gone()
             if (!ReadBook.isLocalBook) {
                 binding.tvChapterUrl.text = it.chapter.getAbsoluteURL()
                 binding.tvChapterUrl.gone()
@@ -672,7 +702,6 @@ class ReadMenu @JvmOverloads constructor(
         fun upSystemUiVisibility()
         fun toggleQuickMark()
         fun onClickReadAloud()
-        fun showHelp()
         fun showLogin()
         fun payAction()
         fun disableSource()

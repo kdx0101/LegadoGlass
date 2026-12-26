@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.Menu
-import io.legado.app.ui.main.inkMenu
 import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
@@ -103,7 +102,6 @@ import io.legado.app.utils.buildMainHandler
 import io.legado.app.utils.dismissDialogFragment
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefString
-import io.legado.app.utils.iconItemOnLongClick
 import io.legado.app.utils.invisible
 import io.legado.app.utils.isAbsUrl
 import io.legado.app.utils.isTrue
@@ -113,7 +111,6 @@ import io.legado.app.utils.observeEvent
 import io.legado.app.utils.observeEventSticky
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.showDialogFragment
-import io.legado.app.utils.showHelp
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 import io.legado.app.utils.sysScreenOffTime
@@ -383,17 +380,6 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.book_read_bar, menu)
-        fun actions(anchor: android.view.View, resource: Int, title: String) {
-            val options = PopupMenu(this, anchor).apply { inflate(resource) }.menu
-            val items = (0 until options.size()).map(options::getItem).filter { it.isVisible }
-            inkMenu(title, mapOf("" to items)) { onMenuItemClick(it) }
-        }
-        menu.iconItemOnLongClick(R.id.menu_change_source) {
-            actions(it, R.menu.book_read_change_source, "换源范围")
-        }
-        menu.iconItemOnLongClick(R.id.menu_refresh) {
-            actions(it, R.menu.book_read_refresh, "刷新范围")
-        }
         binding.readMenu.refreshMenuColorFilter()
         return super.onCompatCreateOptionsMenu(menu)
     }
@@ -405,19 +391,43 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
         return super.onPrepareOptionsMenu(menu)
     }
 
-    private fun openInkOptions() {
+    private fun showReadingScope(changeSource: Boolean) {
+        val resource = if (changeSource) R.menu.book_read_change_source else R.menu.book_read_refresh
+        val options = PopupMenu(this, binding.readMenu).apply { inflate(resource) }.menu
+        val items = (0 until options.size()).map(options::getItem).filter { it.isVisible }
+        binding.readMenu.showOptionGrid(if (changeSource) "换源范围" else "刷新范围", items) { onMenuItemClick(it) }
+    }
+
+    internal fun openInkOptions() {
+        if (menu == null || toolbarMenu == null) {
+            menu = PopupMenu(this, binding.readMenu).apply { inflate(R.menu.book_read) }.menu
+            toolbarMenu = PopupMenu(this, binding.readMenu).apply { inflate(R.menu.book_read_bar) }.menu
+            upMenu()
+        }
         val menu = menu ?: return
         menu.findItem(R.id.menu_same_title_removed)?.isChecked =
             ReadBook.curTextChapter?.sameTitleRemoved == true
-        val items = (0 until menu.size()).map(menu::getItem).filter { it.isVisible }
-        val bookActions = setOf(R.id.menu_download, R.id.menu_add_bookmark, R.id.menu_edit_content,
-            R.id.menu_get_progress, R.id.menu_cover_progress, R.id.menu_update_toc)
-        val advanced = setOf(R.id.menu_log, R.id.menu_help, R.id.menu_effective_replaces)
-        inkMenu("阅读选项", linkedMapOf(
-            "书籍操作" to items.filter { it.itemId in bookActions },
-            "阅读优化" to items.filter { it.itemId !in bookActions && it.itemId !in advanced },
-            "高级功能" to items.filter { it.itemId in advanced }
-        )) { onCompatOptionsItemSelected(it) }
+        val actions = listOfNotNull(
+            toolbarMenu?.findItem(R.id.menu_change_source),
+            toolbarMenu?.findItem(R.id.menu_refresh),
+            menu.findItem(R.id.menu_download),
+            menu.findItem(R.id.menu_update_toc),
+            menu.findItem(R.id.menu_edit_content),
+            menu.findItem(R.id.menu_enable_replace),
+            menu.findItem(R.id.menu_same_title_removed),
+            menu.findItem(R.id.menu_re_segment),
+            toolbarMenu?.findItem(R.id.menu_toc_regex),
+            toolbarMenu?.findItem(R.id.menu_set_charset),
+            menu.findItem(R.id.menu_del_ruby_tag),
+            menu.findItem(R.id.menu_del_h_tag)
+        ).filter { it.isVisible }
+        binding.readMenu.showOptionGrid("阅读选项", actions) { item ->
+            when (item.itemId) {
+                R.id.menu_change_source -> showReadingScope(true)
+                R.id.menu_refresh -> showReadingScope(false)
+                else -> onCompatOptionsItemSelected(item)
+            }
+        }
     }
 
     /**
@@ -633,7 +643,6 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
 
             R.id.menu_effective_replaces -> showDialogFragment<EffectiveReplacesDialog>()
 
-            R.id.menu_help -> showHelp()
         }
         return super.onCompatOptionsItemSelected(item)
     }
@@ -1387,10 +1396,6 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
 
             else -> ReadAloud.pause(this)
         }
-    }
-
-    override fun showHelp() {
-        showHelp("readMenuHelp")
     }
 
     /**

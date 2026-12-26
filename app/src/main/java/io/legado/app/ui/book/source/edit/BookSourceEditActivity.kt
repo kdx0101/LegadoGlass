@@ -23,7 +23,6 @@ import io.legado.app.data.entities.rule.ExploreRule
 import io.legado.app.data.entities.rule.SearchRule
 import io.legado.app.data.entities.rule.TocRule
 import io.legado.app.databinding.ActivityBookSourceEditBinding
-import io.legado.app.help.config.LocalConfig
 import io.legado.app.lib.dialogs.SelectItem
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
@@ -51,7 +50,6 @@ import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
 import io.legado.app.utils.share
 import io.legado.app.utils.shareWithQr
 import io.legado.app.utils.showDialogFragment
-import io.legado.app.utils.showHelp
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
@@ -107,9 +105,6 @@ class BookSourceEditActivity :
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
-        if (!LocalConfig.ruleHelpVersionIsLast) {
-            showHelp("ruleHelp")
-        }
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
@@ -144,7 +139,6 @@ class BookSourceEditActivity :
                 ErrorCorrectionLevel.L
             )
 
-            R.id.menu_help -> showHelp("ruleHelp")
             R.id.menu_login -> viewModel.save(getSource()) { source ->
                 startActivity<SourceLoginActivity> {
                     putExtra("type", "bookSource")
@@ -585,39 +579,33 @@ class BookSourceEditActivity :
         }
     }
 
-    override fun helpActions(): List<SelectItem<String>> {
-        val helpActions = arrayListOf(
+    override fun toolActions(): List<SelectItem<String>> {
+        val toolActions = arrayListOf(
             SelectItem("插入URL参数", "urlOption"),
-            SelectItem("书源教程", "ruleHelp"),
-            SelectItem("js教程", "jsHelp"),
-            SelectItem("正则教程", "regexHelp"),
         )
         val view = window.decorView.findFocus()
         if (view is EditText) {
             when (view.getTag(R.id.tag)) {
                 "bookSourceGroup" -> {
-                    helpActions.add(
+                    toolActions.add(
                         SelectItem("插入分组", "addGroup")
                     )
                 }
 
                 else -> {
-                    helpActions.add(
+                    toolActions.add(
                         SelectItem("选择文件", "selectFile")
                     )
                 }
             }
         }
-        return helpActions
+        return toolActions
     }
 
-    override fun onHelpActionSelect(action: String) {
+    override fun onToolActionSelect(action: String) {
         when (action) {
             "addGroup" -> alertGroups()
             "urlOption" -> UrlOptionDialog(this) { sendText(it) }.show()
-            "ruleHelp" -> showHelp("ruleHelp")
-            "jsHelp" -> showHelp("jsHelp")
-            "regexHelp" -> showHelp("regexHelp")
             "selectFile" -> selectDoc.launch {
                 mode = HandleFileContract.FILE
             }

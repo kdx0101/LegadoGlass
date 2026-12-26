@@ -32,7 +32,7 @@ import splitties.systemservices.windowManager
 import kotlin.math.abs
 
 /**
- * 键盘帮助浮窗
+ * 键盘辅助工具
  */
 class KeyboardToolPop(
     private val context: Context,
@@ -42,7 +42,7 @@ class KeyboardToolPop(
 ) : PopupWindow(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
     ViewTreeObserver.OnGlobalLayoutListener {
 
-    private val helpChar = "❓"
+    private val toolsChar = "⚙"
 
     private val binding = PopupKeyboardToolBinding.inflate(LayoutInflater.from(context))
     private val adapter = Adapter(context)
@@ -94,9 +94,9 @@ class KeyboardToolPop(
         binding.recyclerView.adapter = adapter
         adapter.addHeaderView {
             ItemFilletTextBinding.inflate(context.layoutInflater, it, false).apply {
-                textView.text = helpChar
+                textView.text = toolsChar
                 root.setOnClickListener {
-                    helpAlert()
+                    showTools()
                 }
             }
         }
@@ -106,22 +106,23 @@ class KeyboardToolPop(
     fun upAdapterData() {
         scope.launch {
             appDb.keyboardAssistsDao.flowByType(0).catch {
-                AppLog.put("键盘帮助浮窗获取数据失败\n${it.localizedMessage}", it)
+                AppLog.put("键盘辅助工具获取数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).collect {
                 adapter.setItems(it)
             }
         }
     }
 
-    private fun helpAlert() {
+    private fun showTools() {
         val items = arrayListOf(
             SelectItem(context.getString(R.string.assists_key_config), "keyConfig")
         )
-        items.addAll(callBack.helpActions())
-        context.selector(context.getString(R.string.help), items) { _, selectItem, _ ->
+        items.addAll(callBack.toolActions())
+        if (items.size == 1) return config()
+        context.selector("辅助工具", items) { _, selectItem, _ ->
             when (selectItem.value) {
                 "keyConfig" -> config()
-                else -> callBack.onHelpActionSelect(selectItem.value)
+                else -> callBack.onToolActionSelect(selectItem.value)
             }
         }
     }
@@ -161,9 +162,9 @@ class KeyboardToolPop(
 
     interface CallBack {
 
-        fun helpActions(): List<SelectItem<String>> = arrayListOf()
+        fun toolActions(): List<SelectItem<String>> = arrayListOf()
 
-        fun onHelpActionSelect(action: String)
+        fun onToolActionSelect(action: String) {}
 
         fun sendText(text: String)
 

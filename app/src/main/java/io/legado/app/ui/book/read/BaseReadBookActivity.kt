@@ -22,7 +22,6 @@ import io.legado.app.databinding.DialogDownloadChoiceBinding
 import io.legado.app.databinding.DialogEditTextBinding
 import io.legado.app.databinding.DialogSimulatedReadingBinding
 import io.legado.app.help.config.AppConfig
-import io.legado.app.help.config.LocalConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
@@ -31,16 +30,13 @@ import io.legado.app.lib.theme.bottomBackground
 import io.legado.app.model.CacheBook
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.config.BgTextConfigDialog
-import io.legado.app.ui.book.read.config.ClickActionConfigDialog
 import io.legado.app.ui.book.read.config.PaddingConfigDialog
-import io.legado.app.ui.book.read.config.PageKeyDialog
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.find
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.gone
-import io.legado.app.utils.isTv
 import io.legado.app.utils.setLightStatusBar
 import io.legado.app.utils.setNavigationBarColorAuto
 import io.legado.app.utils.setOnApplyWindowInsetsListenerCompat
@@ -101,13 +97,6 @@ abstract class BaseReadBookActivity :
                 title = "选择书籍所在文件夹"
             }
         }
-        if (!LocalConfig.readHelpVersionIsLast) {
-            if (isTv) {
-                showCustomPageKeyConfig()
-            } else {
-                showClickRegionalConfig()
-            }
-        }
     }
 
     private fun onBottomDialogChange() {
@@ -131,14 +120,6 @@ abstract class BaseReadBookActivity :
 
     fun showBgTextConfig() {
         showDialogFragment<BgTextConfigDialog>()
-    }
-
-    fun showClickRegionalConfig() {
-        showDialogFragment<ClickActionConfigDialog>()
-    }
-
-    private fun showCustomPageKeyConfig() {
-        PageKeyDialog(this).show()
     }
 
     /**
