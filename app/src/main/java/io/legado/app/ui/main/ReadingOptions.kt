@@ -2,14 +2,17 @@ package io.legado.app.ui.main
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import kotlin.math.ln
+import kotlin.math.exp
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -18,6 +21,9 @@ import io.legado.app.data.appDb
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.TypographyPanel
+import io.legado.app.ui.book.read.typographyTitles
+import io.legado.app.ui.book.read.InkSlider
+import io.legado.app.ui.book.read.AdjustGlyph
 import io.legado.app.ui.book.read.config.*
 import io.legado.app.ui.book.toc.rule.TxtTocRuleActivity
 import io.legado.app.ui.dict.rule.DictRuleActivity
@@ -93,10 +99,10 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 560.dp)) {
                     if (panel in 0..3) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("阅读排版", Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                            Text(typographyTitles[panel], Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                             TextButton({ panel = -1 }) { Text("完成") }
                         }
-                        TypographyPanel(initial = panel, global = true, open = { action ->
+                        TypographyPanel(tab = panel, select = { panel = it }, global = true, open = { action ->
                             panel = -1
                             when (action) {
                                 10 -> host.showDialogFragment<FontSelectDialog>()
@@ -105,30 +111,46 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                         })
                     } else {
                         val auto = panel == 4
-                        var input by rememberSaveable(panel) { mutableStateOf((if (auto) speed else preload).toString()) }
                         val range = if (auto) 1..120 else 0..9999
-                        val value = input.toIntOrNull()
-                        Column(Modifier.verticalScroll(rememberScrollState()).imePadding()) {
+                        var value by rememberSaveable(panel) {
+                            mutableIntStateOf((if (auto) speed else preload).coerceIn(range))
+                        }
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
                             Text(if (auto) "自动翻页速度" else "预下载章节", fontSize = 19.sp,
                                 color = Ink, fontWeight = FontWeight.Bold)
-                            OutlinedTextField(input, { if (it.length <= 4 && it.all(Char::isDigit)) input = it },
-                                Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true,
-                                label = { Text(if (auto) "每页秒数（1–120）" else "章节数（0–9999，0 为关闭）") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                            Row(Modifier.align(Alignment.End)) {
+                            val summary = if (auto) "每页 $value 秒" else if (value == 0) "关闭" else "$value 章"
+                            Text(summary, Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp),
+                                fontSize = 22.sp, color = Jade, fontWeight = FontWeight.Medium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton({ value-- }, Modifier.semantics { contentDescription = "减少" },
+                                    enabled = value > range.first) { AdjustGlyph("−") }
+                                // Give small preload counts more travel while retaining the full range.
+                                val max = if (auto) 119 else 10000
+                                val position = if (auto) (value - 1).toFloat()
+                                    else (ln(value + 1.0) / ln(10000.0) * max).toFloat()
+                                InkSlider(position, max, Modifier.weight(1f).semantics {
+                                    contentDescription = summary
+                                }, change = { progress ->
+                                    value = if (auto) progress.roundToInt() + 1 else
+                                        (exp(progress / max * ln(10000.0)) - 1).roundToInt().coerceIn(range)
+                                }, finish = {})
+                                IconButton({ value++ }, Modifier.semantics { contentDescription = "增加" },
+                                    enabled = value < range.last) { AdjustGlyph("＋") }
+                            }
+                            Text(if (auto) "1–120 秒，时间越短翻页越快" else "0–9999 章，设为 0 关闭预下载",
+                                Modifier.align(Alignment.CenterHorizontally), color = Ink.copy(.65f), fontSize = 13.sp)
+                            Row(Modifier.align(Alignment.End).padding(top = 8.dp)) {
                                 TextButton({ panel = -1 }) { Text("取消") }
                                 TextButton({
-                                    if (value != null && value in range) {
-                                        if (auto) {
-                                            ReadBookConfig.autoReadSpeed = value
-                                            speed = value
-                                        } else {
-                                            AppConfig.preDownloadNum = value
-                                            preload = value
-                                        }
-                                        panel = -1
+                                    if (auto) {
+                                        ReadBookConfig.autoReadSpeed = value
+                                        speed = value
+                                    } else {
+                                        AppConfig.preDownloadNum = value
+                                        preload = value
                                     }
-                                }, enabled = value != null && value in range) { Text("保存") }
+                                    panel = -1
+                                }) { Text("保存") }
                             }
                         }
                     }

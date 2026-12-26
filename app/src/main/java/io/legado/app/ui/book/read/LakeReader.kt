@@ -30,7 +30,7 @@ internal data class Position(val url: String = "", val index: Int = 0, val count
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun InkSlider(value: Float, max: Int, modifier: Modifier, enabled: Boolean = true,
+internal fun InkSlider(value: Float, max: Int, modifier: Modifier, enabled: Boolean = true,
                       change: (Float) -> Unit, finish: () -> Unit) {
     val jade = MaterialTheme.colorScheme.primary
     val ink = LocalContentColor.current
@@ -113,6 +113,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     jump(index, pos)
                 }
             } else if (panel > 0) {
+                var tab by androidx.compose.runtime.saveable.rememberSaveable(panel) { mutableIntStateOf(0) }
                 fun close() { panel = -1 }
                 fun open(n: Int) { close(); actions(n) }
                 ModalBottomSheet(onDismissRequest = { close() },containerColor = Color.Transparent,
@@ -123,7 +124,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             Spacer(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(4.dp)
                                 .background(ink.copy(.24f),CircleShape))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(listOf("章节目录","阅读亮度","阅读排版","阅读工具")[panel],
+                                Text(listOf("章节目录","阅读亮度",typographyTitles[tab],"阅读工具")[panel],
                                     Modifier.weight(1f),fontSize = 21.sp,fontWeight = FontWeight.Bold)
                                 if (panel == 2) Text("完成", Modifier.clip(CircleShape).background(jade.copy(.12f))
                                     .inkClick { close() }.padding(horizontal = 17.dp, vertical = 9.dp), color = jade)
@@ -146,7 +147,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                     }
                                     TextButton({ open(6) }) { Text(if(state.nightTheme) "切换日间模式" else "切换夜间模式") }
                                 }
-                                2 -> TypographyPanel(::open)
+                                2 -> TypographyPanel(::open, tab, { tab = it })
                                 3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
                                     val tools = buildList {
                                         add(4 to "全文搜索")
@@ -196,13 +197,14 @@ private fun refreshStyle() {
     ReadBookConfig.save()
 }
 
+internal val typographyTitles = listOf("字体与排版", "背景与配色", "翻页动画", "高亮规则")
+
 @Composable
-internal fun TypographyPanel(open: (Int) -> Unit, initial: Int = 0, global: Boolean = false) {
-    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(initial) }
+internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Unit, global: Boolean = false) {
     val jade = MaterialTheme.colorScheme.primary
     var revision by remember { mutableIntStateOf(0) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        ReaderTabs(listOf("字体", "背景", "翻页", "高亮规则"), tab, Modifier.fillMaxWidth()) { tab = it }
+        ReaderTabs(listOf("字体", "背景", "翻页", "高亮规则"), tab, Modifier.fillMaxWidth(), select)
         Spacer(Modifier.height(8.dp))
         when (tab) {
             0 -> key(revision) {
@@ -312,7 +314,7 @@ private fun StyleControl(title: String, initial: Int, range: IntRange,
 }
 
 @Composable
-private fun AdjustGlyph(symbol: String) {
+internal fun AdjustGlyph(symbol: String) {
     val jade = MaterialTheme.colorScheme.primary
     Box(Modifier.size(29.dp).background(jade.copy(.10f), CircleShape), contentAlignment = Alignment.Center) {
         Text(symbol, fontSize = 18.sp, color = jade)

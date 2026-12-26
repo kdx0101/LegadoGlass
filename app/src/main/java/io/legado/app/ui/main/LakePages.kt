@@ -225,8 +225,10 @@ internal fun SettingRow(label: String, icon: Int? = null, action: () -> Unit) {
 internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
     val enabled by remember { appDb.bookSourceDao.flowEnabledCount() }
         .collectAsStateWithLifecycle(initialValue = null)
+    var themeMode by remember { mutableStateOf(AppConfig.themeMode) }
     var hasDirectory by remember { mutableStateOf(!AppConfig.backupPath.isNullOrBlank()) }
     LifecycleResumeEffect(Unit) {
+        themeMode = AppConfig.themeMode
         hasDirectory = !AppConfig.backupPath.isNullOrBlank()
         onPauseOrDispose {}
     }
@@ -256,13 +258,11 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     SettingsLink("导入本地书籍",R.drawable.ic_folder_outline) { host.startActivity<ImportBookActivity>() }
                 }
                 SettingsGroup("个性化") {
-                    if (!AppConfig.isEInkMode) {
-                        ThemeSelector(host)
-                        SettingsLine()
-                    }
                     SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
                     SettingsLine()
-                    SettingsLink("外观设置",R.drawable.ic_image) { open("appearance") }
+                    SettingsLink("外观设置", R.drawable.ic_image,
+                        if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
+                    ) { open("appearance") }
                 }
                 SettingsGroup("数据与应用") {
                     SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
@@ -322,6 +322,8 @@ internal fun SettingsLink(label: String, icon: Int, detail: String? = null, acti
     }
 }
 
+private val themeLabels = listOf("跟随系统", "浅色", "深色")
+
 @Composable
 internal fun ThemeSelector(host: MainActivity) {
     var mode by remember { mutableStateOf(AppConfig.themeMode) }
@@ -332,7 +334,7 @@ internal fun ThemeSelector(host: MainActivity) {
             Row(modifier.selectableGroup().clip(CircleShape).background(Ink.copy(.035f))
                 .border(1.dp,Ink.copy(.065f),CircleShape).padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                listOf("跟随系统","浅色","深色").forEachIndexed { index, name ->
+                themeLabels.forEachIndexed { index, name ->
                     val selected = mode == index.toString()
                     Box(Modifier.weight(if (index == 0) 1.55f else 1f).clip(CircleShape)
                         .background(if (selected) Jade.copy(.16f) else Color.Transparent)
