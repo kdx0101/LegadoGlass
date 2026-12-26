@@ -154,13 +154,26 @@ internal fun StoragePage(host: MainActivity, back: () -> Unit) {
 }
 
 @Composable
-internal fun ApplicationPage(host: MainActivity, back: () -> Unit) {
-    var releases by remember { mutableStateOf(false) }
+internal fun PreferencesPage(back: () -> Unit, open: (String) -> Unit) {
+    ManagementFrame("设置", back) {
+        SettingsGroup("使用偏好") {
+            SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
+        }
+        SettingsGroup("应用信息") {
+            SettingsLink("应用管理", R.drawable.ic_update, "日志与更新") { open("application") }
+            SettingsLine()
+            SettingsLink("关于墨舟", R.drawable.ic_lake_open_book, BuildConfig.VERSION_NAME) { open("about") }
+        }
+    }
+}
+
+@Composable
+internal fun AboutPage(host: MainActivity, back: () -> Unit) {
     fun document(title: String, file: String) {
         val body = host.assets.open(file).bufferedReader().use { it.readText() }
         host.showDialogFragment(TextDialog(title, body, TextDialog.Mode.MD))
     }
-    ManagementFrame("应用管理", back) {
+    ManagementFrame("关于墨舟", back) {
         InkPanel(isSystemInDarkTheme(), Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -172,15 +185,7 @@ internal fun ApplicationPage(host: MainActivity, back: () -> Unit) {
             }
         }
         Spacer(Modifier.height(18.dp))
-        SettingsGroup("版本与更新") {
-            SettingsLink("查看墨舟更新", R.drawable.ic_update, "GitHub") { releases = true }
-        }
-        SettingsGroup("日志管理") {
-            SettingsLink("运行日志", R.drawable.ic_history) { host.showDialogFragment<AppLogDialog>() }
-            SettingsLine()
-            SettingsLink("崩溃日志", R.drawable.ic_toc) { host.showDialogFragment<CrashLogsDialog>() }
-        }
-        SettingsGroup("关于墨舟") {
+        SettingsGroup("许可与声明") {
             SettingsLink("开源许可", R.drawable.ic_lake_open_book, "基于 Legado") {
                 document("开源许可", "LICENSE.md")
             }
@@ -188,6 +193,21 @@ internal fun ApplicationPage(host: MainActivity, back: () -> Unit) {
             SettingsLink("原版隐私政策", R.drawable.ic_bookmark) { document("原版隐私政策", "privacyPolicy.md") }
             SettingsLine()
             SettingsLink("免责声明", R.drawable.ic_settings) { document("免责声明", "disclaimer.md") }
+        }
+    }
+}
+
+@Composable
+internal fun ApplicationPage(host: MainActivity, back: () -> Unit) {
+    var releases by remember { mutableStateOf(false) }
+    ManagementFrame("应用管理", back) {
+        SettingsGroup("版本与更新") {
+            SettingsLink("查看墨舟更新", R.drawable.ic_update, "GitHub") { releases = true }
+        }
+        SettingsGroup("日志管理") {
+            SettingsLink("运行日志", R.drawable.ic_history) { host.showDialogFragment<AppLogDialog>() }
+            SettingsLine()
+            SettingsLink("崩溃日志", R.drawable.ic_toc) { host.showDialogFragment<CrashLogsDialog>() }
         }
     }
     if (releases) InkSheet({ releases = false }) {

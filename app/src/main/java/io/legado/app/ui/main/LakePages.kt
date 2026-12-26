@@ -246,42 +246,54 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
             LakeArt(Modifier.fillMaxWidth().height(top + 166.dp),grid = true)
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
                 .padding(start = 16.dp,end = 16.dp,top = top + 19.dp,bottom = bottom + 112.dp)) {
-                Box(Modifier.padding(start = 6.dp).heightIn(min = 108.dp)) { LakeTitle("我的") }
+                Row(Modifier.fillMaxWidth().padding(start = 6.dp).heightIn(min = 108.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    LakeTitle("我的")
+                    Bubble(R.drawable.ic_settings, "设置") { open("preferences") }
+                }
                 ReadingCard { open("readingStats") }
-                SettingsGroup("我的阅读") {
-                    SettingsLink("我的书签",R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
-                    SettingsLine()
+                ReadingShortcuts(host)
+                SettingsGroup("阅读与管理") {
                     SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingOptions") }
-                    SettingsLine()
-                    SettingsLink("离线缓存",R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
-                }
-                SettingsGroup("书籍与资源") {
-                    SettingsLink("书源管理",R.drawable.ic_bottom_books_e,
-                        enabled?.let { "已启用 $it 个" }) { open("sources") }
-                    SettingsLine()
-                    SettingsLink("规则管理", R.drawable.ic_toc) { open("rules") }
-                    SettingsLine()
-                    SettingsLink("导入本地书籍",R.drawable.ic_folder_outline) { host.startActivity<ImportBookActivity>() }
-                }
-                SettingsGroup("个性化") {
-                    SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
                     SettingsLine()
                     SettingsLink("外观设置", R.drawable.ic_image,
                         if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
                     ) { open("appearance") }
+                    SettingsLine()
+                    SettingsLink("书源管理", R.drawable.ic_bottom_books_e,
+                        enabled?.let { "已启用 $it 个" }) { open("sources") }
+                    SettingsLine()
+                    SettingsLink("规则管理", R.drawable.ic_toc) { open("rules") }
                 }
-                SettingsGroup("数据与应用") {
+                SettingsGroup("数据与服务") {
                     SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
                         if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
                     SettingsLine()
                     SettingsLink("数据管理", R.drawable.ic_folder_outline, "存储与缓存") { open("storage") }
-                    SettingsLine()
-                    SettingsLink("应用管理", R.drawable.ic_settings, "日志与更新") { open("application") }
                 }
                 Text(host.getString(R.string.ink_launch_tagline), Modifier.align(Alignment.CenterHorizontally)
                     .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,
                     fontSize = 13.sp, letterSpacing = 1.5.sp)
             }
+        }
+    }
+}
+
+@Composable
+private fun ReadingShortcuts(host: MainActivity) {
+    GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            @Composable fun Entry(label: String, icon: Int, action: () -> Unit) {
+                Column(Modifier.weight(1f).inkClick(tick = true, action = action).padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = Jade)
+                    Text(label, color = Ink, fontSize = 13.sp, textAlign = TextAlign.Center)
+                }
+            }
+            Entry("我的书签", R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
+            Entry("阅读记录", R.drawable.ic_history) { host.startActivity<io.legado.app.ui.about.ReadRecordActivity>() }
+            Entry("离线缓存", R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
+            Entry("本地导入", R.drawable.ic_folder_outline) { host.startActivity<ImportBookActivity>() }
         }
     }
 }
