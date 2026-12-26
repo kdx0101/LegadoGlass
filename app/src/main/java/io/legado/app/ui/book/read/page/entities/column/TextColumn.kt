@@ -1,6 +1,8 @@
 package io.legado.app.ui.book.read.page.entities.column
 
 import android.graphics.Canvas
+import io.legado.app.ui.book.read.HighlightPaper
+import io.legado.app.ui.book.read.ReaderHighlight
 import android.os.Build
 import androidx.annotation.Keep
 import io.legado.app.help.config.ReadBookConfig
@@ -46,20 +48,22 @@ data class TextColumn(
         }
 
     override fun draw(view: ContentTextView, canvas: Canvas) {
-        val textPaint = if (textLine.isTitle) {
+        val original = if (textLine.isTitle) {
             ChapterProvider.titlePaint
         } else {
             ChapterProvider.contentPaint
         }
-        val textColor = if (textLine.isReadAloud || isSearchResult) {
-            ThemeStore.accentColor
-        } else if (highlightRule >= 0) {
-            io.legado.app.ui.book.read.ReaderHighlight.color(highlightRule, highlightFraction, ReadBookConfig.textColor)
+        val accent = textLine.isReadAloud || isSearchResult
+        val textPaint = if (!accent && highlightRule >= 0 && ReaderHighlight.styles[highlightRule].mode != 0) {
+            val root = view.parent as? android.view.View
+            val width = (root?.width ?: view.width).coerceAtLeast(1)
+            val height = (root?.height ?: view.height).coerceAtLeast(1)
+            val bg = HighlightPaper.at((view.left + (start + end) / 2) / width,
+                (view.top + textLine.textPage.highlightOffset + (textLine.lineTop + textLine.lineBottom) / 2) / height)
+            HighlightPaper.paint(original, highlightRule, highlightFraction, bg)
         } else {
-            ReadBookConfig.textColor
-        }
-        if (textPaint.color != textColor) {
-            textPaint.color = textColor
+            original.color = if (accent) ThemeStore.accentColor else ReadBookConfig.textColor
+            original
         }
         val y = textLine.lineBase - textLine.lineTop
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -69,7 +73,7 @@ data class TextColumn(
         } else {
             canvas.drawText(charData, start, y, textPaint)
         }
-        if (highlightRule >= 0) textPaint.color = ReadBookConfig.textColor
+        if (accent && highlightRule >= 0) original.color = ReadBookConfig.textColor
         if (selected) {
             canvas.drawRect(start, 0f, end, textLine.height, view.selectedPaint)
         }

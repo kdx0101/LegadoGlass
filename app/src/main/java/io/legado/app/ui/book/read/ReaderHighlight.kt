@@ -4,6 +4,9 @@ import androidx.core.graphics.ColorUtils
 import io.legado.app.constant.EventBus
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
+import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.putPrefBoolean
+import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.getPrefString
@@ -11,6 +14,25 @@ import io.legado.app.utils.putPrefString
 import splitties.init.appCtx
 
 internal object ReaderHighlight {
+    data class Protection(
+        val adaptive: Boolean = appCtx.getPrefBoolean("inkAdaptive", true),
+        val level: Int = appCtx.getPrefInt("inkContrast", 2).coerceIn(0, 3),
+        val shadow: Boolean = appCtx.getPrefBoolean("inkShadow", true)
+    ) {
+        val target get() = when (level) { 1 -> 3.5; 2 -> 4.5; 3 -> 6.0; else -> 1.0 }
+    }
+
+    @Volatile var protection = Protection()
+        private set
+
+    fun setOptions(next: Protection) {
+        protection = next
+        appCtx.putPrefBoolean("inkAdaptive", next.adaptive)
+        appCtx.putPrefInt("inkContrast", next.level)
+        appCtx.putPrefBoolean("inkShadow", next.shadow)
+        postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
+    }
+
     val names = listOf("松青", "湖蓝", "藤紫", "胭脂", "赭石", "琥珀")
     private val light = intArrayOf(0xff087368.toInt(), 0xff2363a5.toInt(), 0xff7847ab.toInt(),
         0xffad356d.toInt(), 0xffad4832.toInt(), 0xff896016.toInt())

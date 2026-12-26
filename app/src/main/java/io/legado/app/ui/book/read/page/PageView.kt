@@ -279,6 +279,7 @@ class PageView(context: Context) : FrameLayout(context) {
      */
     fun upBgAlpha() {
         ReadBookConfig.bg?.alpha = (ReadBookConfig.bgAlpha / 100f * 255).toInt()
+        io.legado.app.ui.book.read.HighlightPaper.refresh()
         binding.vwRoot.invalidate()
     }
 

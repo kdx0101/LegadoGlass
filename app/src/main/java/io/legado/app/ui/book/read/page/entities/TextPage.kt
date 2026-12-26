@@ -297,7 +297,25 @@ data class TextPage(
         return chapterPos in startPos..<endPos
     }
 
+    internal var highlightOffset = 0f
+        private set
+    private var renderedPaper: Any? = null
+    private var renderedProtection: Any? = null
+    private var renderedTop = -1
+
     fun draw(view: ContentTextView, canvas: Canvas, relativeOffset: Float) {
+        // Re-record only highlighted lines when scrolling into a different sample band.
+        if (kotlin.math.abs(highlightOffset - relativeOffset) >= maxOf(1f, view.height / 96f)) {
+            highlightOffset = relativeOffset
+            var changed = false
+            for (line in lines) {
+                if (line.highlightMask != 0) {
+                    line.invalidateSelf()
+                    changed = true
+                }
+            }
+            if (changed) invalidate()
+        }
         if (AppConfig.optimizeRender) {
             render(view)
             canvas.withTranslation(0f, relativeOffset) {
@@ -339,7 +357,13 @@ data class TextPage(
     fun render(view: ContentTextView): Boolean {
         if (!isCompleted) return false
         val styles = io.legado.app.ui.book.read.ReaderHighlight.styles
-        if (renderedHighlights !== styles) {
+        val paper = io.legado.app.ui.book.read.HighlightPaper.identity
+        val options = io.legado.app.ui.book.read.ReaderHighlight.protection
+        if (renderedHighlights !== styles || renderedPaper !== paper ||
+            renderedProtection !== options || renderedTop != view.top) {
+            renderedPaper = paper
+            renderedProtection = options
+            renderedTop = view.top
             if (renderedHighlights != null) invalidateAll()
             renderedHighlights = styles
         }

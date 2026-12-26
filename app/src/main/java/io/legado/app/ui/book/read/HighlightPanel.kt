@@ -32,6 +32,11 @@ import io.legado.app.R
 internal fun HighlightPanel() {
     var rule by remember { mutableIntStateOf(0) }
     var styles by remember { mutableStateOf(ReaderHighlight.styles) }
+    var options by remember { mutableStateOf(ReaderHighlight.protection) }
+    fun applyOptions(next: ReaderHighlight.Protection) {
+        options = next
+        ReaderHighlight.setOptions(next)
+    }
     val style = styles[rule]
     fun save(next: HighlightStyle) {
         ReaderHighlight.update(rule, next)
@@ -56,6 +61,19 @@ internal fun HighlightPanel() {
             .padding(14.dp), color = Color(normal), fontSize = 17.sp, lineHeight = 26.sp)
         ReaderTabs(listOf("关闭", "单色", "渐变"), style.mode, Modifier.fillMaxWidth()) {
             save(style.copy(mode = it))
+        }
+        if (style.mode != 0) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("智能背景适配", Modifier.weight(1f), fontSize = 14.sp)
+                io.legado.app.ui.main.InkToggle(options.adaptive) { applyOptions(options.copy(adaptive = it)) }
+                Spacer(Modifier.width(16.dp))
+                Text("微阴影", Modifier.weight(.72f), fontSize = 14.sp)
+                io.legado.app.ui.main.InkToggle(options.shadow) { applyOptions(options.copy(shadow = it)) }
+            }
+            Text("对比度保护", fontSize = 14.sp)
+            ReaderTabs(listOf("关闭", "柔和", "标准", "清晰"), options.level, Modifier.fillMaxWidth()) {
+                applyOptions(options.copy(level = it))
+            }
         }
         @Composable fun colors(title: String, selected: Int, pick: (Int) -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
