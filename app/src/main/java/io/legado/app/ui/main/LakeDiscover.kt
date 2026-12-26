@@ -34,8 +34,6 @@ import io.legado.app.help.source.clearExploreKindsCache
 import com.script.rhino.runScriptWithContext
 import io.legado.app.utils.GSON
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -231,7 +229,7 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: () -> Unit, manage: () -> Unit) {
+internal fun LakeDiscover(host: MainActivity, manage: () -> Unit) {
     val model: DiscoveryModel = viewModel()
     val sources by model.sources.collectAsStateWithLifecycle()
     var actionId by remember { mutableStateOf<String?>(null) }
@@ -387,21 +385,20 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
             model.updateSource(target,delete = true)
         }
     }
-    if (sourceSheet || kindSheet || searching) {
+    if (sourceSheet || kindSheet) {
         var query by rememberSaveable { mutableStateOf("") }
         val visible = sources.filter { it.name.contains(query.trim(),ignoreCase = true) }
         fun dismiss() {
             sourceSheet = false
             kindSheet = false
-            if (searching) closeSearch()
         }
         InkSheet({ dismiss() }) {
             Row(Modifier.padding(horizontal = 20.dp),verticalAlignment = Alignment.CenterVertically) {
-                Text(if(kindSheet) "全部分类" else if (searching) "搜索书源" else "切换书源", Modifier.weight(1f),color = Ink,
+                Text(if(kindSheet) "全部分类" else "切换书源", Modifier.weight(1f),color = Ink,
                     fontWeight = FontWeight.Bold,fontSize = 20.sp)
                 if (!kindSheet) TextButton({ dismiss(); manage() }) { Text("管理书源") }
             }
-            if (searching) SourceSearchField(query) { query = it }
+            if (!kindSheet) SourceSearchField(query) { query = it }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp),contentPadding = PaddingValues(bottom = 18.dp)) {
                 if (kindSheet) itemsIndexed(model.kinds) { i, kind ->
                     DiscoveryItem(kind.title,model.category == i,true) { model.switchTo(i); dismiss() }
@@ -414,7 +411,7 @@ internal fun LakeDiscover(host: MainActivity, searching: Boolean, closeSearch: (
                         DiscoveryItem(row.name+note,row.id == source?.id,row.available,
                             onLongClick = { dismiss(); actionId = row.id }) { model.choose(row); dismiss() }
                     }
-                    if (!searching && source != null) item {
+                    if (source != null && query.isBlank()) item {
                         TextButton({ model.choose(source,true); dismiss() },Modifier.fillMaxWidth()) { Text("刷新当前书源") }
                     }
                 }
@@ -615,10 +612,8 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
 
 @Composable
 private fun SourceSearchField(query: String, onQuery: (String) -> Unit) {
-    val requester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { requester.requestFocus() }
     GlassPane(Modifier.padding(horizontal = 14.dp).fillMaxWidth(),26.dp,dark = isSystemInDarkTheme()) {
-        BasicTextField(query,onQuery,Modifier.fillMaxWidth().focusRequester(requester),singleLine = true,
+        BasicTextField(query,onQuery,Modifier.fillMaxWidth(),singleLine = true,
             textStyle = LocalTextStyle.current.copy(color = Ink,fontSize = 16.sp),cursorBrush = SolidColor(Jade),
             decorationBox = { field ->
                 Row(Modifier.heightIn(min = 50.dp).padding(horizontal = 16.dp),

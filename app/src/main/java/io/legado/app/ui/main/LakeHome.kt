@@ -95,20 +95,6 @@ internal fun LakeHome(host: MainActivity) {
     val grid = rememberLazyGridState()
     val all by remember { appDb.bookDao.flowAll().map { Library(it.filterNot { b -> b.isNotShelf }) } }.collectAsStateWithLifecycle(Library(emptyList()))
     val books = all.books
-    var openingReader by remember { mutableStateOf(false) }
-    fun resumeReading() {
-        if (openingReader) return
-        openingReader = true
-        scope.launch {
-            try {
-                val last = host.lastReadableBook()
-                if (last != null) host.startActivityForBook(last)
-                else host.toastOnUi("暂无阅读记录，请先从书架打开一本书")
-            } finally {
-                openingReader = false
-            }
-        }
-    }
     // Adding a book can outlive the detail screen's metadata request.
     val updates = viewModel<MainViewModel>()
     val attempted = remember { mutableSetOf<String>() }
@@ -137,7 +123,7 @@ internal fun LakeHome(host: MainActivity) {
                         Shelf(host, all, grid, searching, updates, { managing = true })
                         if (managing) ShelfManager(host, books) { managing = false }
                     }
-                    composable("discover") { LakeDiscover(host,searching,{ searching = false }) { nav.navigate("sources") } }
+                    composable("discover") { LakeDiscover(host) { nav.navigate("sources") } }
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
                     composable("readingOptions") { ReadingOptions(host, false) { nav.popBackStack() } }
                     composable("rules") { ReadingOptions(host, true) { nav.popBackStack() } }
@@ -150,7 +136,7 @@ internal fun LakeHome(host: MainActivity) {
                     composable("backup") { LakeBackup(host) }
                 }
             }
-            if (searching && page == "shelf") {
+            if (searching) {
                 ShelfSearch(host,searchModel,books) { searching = false }
             } else if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
                 val height = 68.dp
@@ -169,7 +155,7 @@ internal fun LakeHome(host: MainActivity) {
                         }
                         Row(Modifier.fillMaxSize(),verticalAlignment = Alignment.CenterVertically) {
                             listOf("书架" to R.drawable.ic_bottom_books_e,
-                                "发现" to R.drawable.ic_bottom_explore_e, "设置" to R.drawable.ic_settings).forEachIndexed { i, (label,icon) ->
+                                "发现" to R.drawable.ic_bottom_explore_e, "我的" to R.drawable.ic_bottom_person_e).forEachIndexed { i, (label,icon) ->
                                 val selected = page == pages[i] || (i == 2 && page !in pages)
                                 val tint by androidx.compose.animation.animateColorAsState(if (selected) Jade else Ink,label = "ink")
                                 val scale by animateFloatAsState(if (selected) 1.08f else 1f, spring(), label = "tab")
@@ -185,16 +171,9 @@ internal fun LakeHome(host: MainActivity) {
                         }
                     }
                     GlassPane(Modifier.size(height),height / 2,layer,dark,navigation = true) {
-                        val resume = page !in listOf("shelf", "discover")
                         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                        IconButton({ if (resume) resumeReading() else searching = true }, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
-                            Icon(painterResource(if (resume) R.drawable.ic_lake_open_book else R.drawable.ic_search),
-                                when (page) {
-                                    "shelf" -> "搜索书籍"
-                                    "discover" -> "搜索书源"
-                                    else -> "继续阅读"
-                                },
-                                Modifier.size(28.dp),tint = Ink)
+                        IconButton({ searching = true }, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
+                            Icon(painterResource(R.drawable.ic_search), "搜索书籍", Modifier.size(28.dp), tint = Ink)
                         }
                     }
                 }

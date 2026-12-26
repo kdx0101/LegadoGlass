@@ -111,6 +111,12 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     Box(Modifier.fillMaxSize().background(Ink.copy(.15f))
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
             indication = null, onClick = close))
+    val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Spacer(Modifier.fillMaxWidth().height(inset + 112.dp).background(
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            0f to Paper, .76f to Paper, 1f to Color.Transparent
+        )
+    ))
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()
         .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -240,7 +246,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
             LakeArt(Modifier.fillMaxWidth().height(top + 166.dp),grid = true)
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
                 .padding(start = 16.dp,end = 16.dp,top = top + 19.dp,bottom = bottom + 112.dp)) {
-                Box(Modifier.padding(start = 6.dp).heightIn(min = 108.dp)) { LakeTitle("设置") }
+                Box(Modifier.padding(start = 6.dp).heightIn(min = 108.dp)) { LakeTitle("我的") }
                 ReadingCard { open("readingStats") }
                 SettingsGroup("我的阅读") {
                     SettingsLink("我的书签",R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
