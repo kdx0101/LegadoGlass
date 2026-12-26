@@ -1,5 +1,6 @@
 package io.legado.app.ui.replace.edit
 
+import io.legado.app.ui.main.inkEditor
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -61,6 +62,7 @@ class ReplaceEditActivity :
         viewModel.initData(intent) {
             upReplaceView(it)
         }
+        binding.root.inkEditor()
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {

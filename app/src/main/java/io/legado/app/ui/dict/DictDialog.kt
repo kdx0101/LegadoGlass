@@ -1,5 +1,9 @@
 package io.legado.app.ui.dict
 
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkInset
+import io.legado.app.ui.main.inkSegments
+import io.legado.app.ui.main.inkTool
 import android.os.Bundle
 import android.text.method.LinkMovementMethod
 import android.view.View
@@ -36,6 +40,12 @@ class DictDialog() : BaseDialogFragment(R.layout.dialog_dict) {
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkTool(sheet = true)
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.tabLayout.inkInset(22)
+            binding.tvDict.setTextColor(InkPalette.text)
+            binding.tvDict.setLineSpacing(0f, 1.24f)
+        }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -76,6 +86,7 @@ class DictDialog() : BaseDialogFragment(R.layout.dialog_dict) {
             
             setupTabLayoutMode(it.size)
         }
+        binding.tabLayout.inkSegments()
     }
 
     //根据已启用词典数动态选取布局

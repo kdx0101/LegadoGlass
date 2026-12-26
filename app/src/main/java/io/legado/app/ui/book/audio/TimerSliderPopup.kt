@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.audio
 
+import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.inkProgress
+import io.legado.app.ui.main.InkPalette
 import android.content.Context
 import android.view.LayoutInflater
 import android.view.View
@@ -19,6 +22,11 @@ class TimerSliderPopup(private val context: Context) :
 
     init {
         contentView = binding.root
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.root.inkSurface()
+            binding.seekBar.inkProgress()
+            binding.tvSeekValue.setTextColor(InkPalette.accent)
+        }
 
         isTouchable = true
         isOutsideTouchable = false

@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.changecover
 
+import io.legado.app.ui.main.inkBookCover
+import io.legado.app.ui.main.InkPalette
 import android.content.Context
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -26,7 +28,11 @@ class CoverAdapter(context: Context, val callBack: CallBack) :
         }
 
     override fun getViewBinding(parent: ViewGroup): ItemCoverBinding {
-        return ItemCoverBinding.inflate(inflater, parent, false)
+        return ItemCoverBinding.inflate(inflater, parent, false).apply {
+            ivCover.inkBookCover()
+            tvSource.setTextColor(InkPalette.accent)
+            tvSource.textSize = 13f
+        }
     }
 
     override fun convert(
@@ -43,13 +49,13 @@ class CoverAdapter(context: Context, val callBack: CallBack) :
         holder.itemView.apply {
             setOnClickListener {
                 getItem(holder.layoutPosition)?.let {
-                    callBack.changeTo(it.coverUrl ?: "")
+                    callBack.preview(it)
                 }
             }
         }
     }
 
     interface CallBack {
-        fun changeTo(coverUrl: String)
+        fun preview(book: SearchBook)
     }
 }

@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.bookmark
 
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkTool
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +33,15 @@ class BookmarkDialog() : BaseDialogFragment(R.layout.dialog_bookmark, true) {
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkTool()
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.tvChapterName.apply {
+                setTextColor(InkPalette.accent)
+                textSize = 16f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+            binding.editContent.minLines = 3
+        }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

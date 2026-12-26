@@ -1,5 +1,8 @@
 package io.legado.app.ui.file
 
+import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkInset
+import io.legado.app.ui.main.inkTool
 import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.content.Intent
@@ -76,6 +79,11 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
     override fun onStart() {
         super.onStart()
         setLayout(0.9f, 0.8f)
+        inkTool()
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.rvPath.inkInset()
+            (binding.rvFile.parent as? android.view.View)?.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -95,6 +103,7 @@ class FilePickerDialog : BaseDialogFragment(R.layout.dialog_file_chooser),
                 getString(R.string.file_chooser)
             }
         }
+        binding.rvFile.inkRows()
     }
 
     private fun initMenu() {

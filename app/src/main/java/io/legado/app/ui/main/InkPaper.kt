@@ -44,7 +44,7 @@ private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
     override fun getOpacity() = PixelFormat.OPAQUE
 }
 
-private fun Toolbar.inkBar(dark: Boolean) {
+internal fun Toolbar.inkBar(dark: Boolean) {
     val ink = if (dark) InkPalette.moonWhite else 0xff142629.toInt()
     frost(24,dark)
     (layoutParams as? ViewGroup.MarginLayoutParams)?.let {

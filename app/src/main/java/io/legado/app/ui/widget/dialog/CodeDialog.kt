@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.dialog
 
+import io.legado.app.ui.main.inkTool
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +32,7 @@ class CodeDialog() : BaseDialogFragment(R.layout.dialog_code_view) {
     override fun onStart() {
         super.onStart()
         setLayout(1f, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkTool()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

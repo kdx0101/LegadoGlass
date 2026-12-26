@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.manga.config
 
+import io.legado.app.ui.main.inkTool
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
@@ -25,6 +26,7 @@ class MangaColorFilterDialog : BaseDialogFragment(R.layout.dialog_manga_color_fi
         super.onStart()
         dialog?.window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkTool(sheet = true)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

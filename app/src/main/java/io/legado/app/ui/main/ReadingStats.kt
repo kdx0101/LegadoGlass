@@ -31,7 +31,7 @@ import java.time.YearMonth
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-private data class ReadingStats(val days: Map<LocalDate, Long>, val books: List<ReadRecordShow>) {
+internal data class ReadingStats(val days: Map<LocalDate, Long>, val books: List<ReadRecordShow>) {
     val total = books.sumOf { it.readTime }
     fun streak(today: LocalDate): Int {
         // An unfinished day does not break yesterday’s streak.
@@ -43,7 +43,7 @@ private data class ReadingStats(val days: Map<LocalDate, Long>, val books: List<
 }
 
 @Composable
-private fun readingStats(): ReadingStats? {
+internal fun readingStats(): ReadingStats? {
     val flow = remember {
         val dao = appDb.readRecordDao
         combine(dao.days(), dao.ranking()) { days, books ->
@@ -54,7 +54,7 @@ private fun readingStats(): ReadingStats? {
 }
 
 @Composable
-private fun currentDay(): LocalDate {
+internal fun currentDay(): LocalDate {
     val clock = remember {
         flow {
             while (true) {
@@ -66,7 +66,7 @@ private fun currentDay(): LocalDate {
     return clock.collectAsStateWithLifecycle(LocalDate.now()).value
 }
 
-private fun duration(ms: Long): String {
+internal fun duration(ms: Long): String {
     val min = ms / 60000
     return when {
         ms == 0L -> "0分"
@@ -82,7 +82,7 @@ private fun LocalDate.monday() = minusDays(dayOfWeek.value - 1L)
 private const val weekdays = "一二三四五六日"
 
 @Composable
-private fun Metrics(vararg pairs: Pair<String, String>) {
+internal fun Metrics(vararg pairs: Pair<String, String>) {
     Row(Modifier.fillMaxWidth()) {
         pairs.forEach { (label, value) ->
             Column(Modifier.weight(1f)) {
@@ -243,7 +243,7 @@ private fun ReadingCalendar(stats: ReadingStats, today: LocalDate) {
 }
 
 @Composable
-internal fun ReadingDetails(back: () -> Unit) {
+internal fun ReadingDetails(history: () -> Unit, back: () -> Unit) {
     val stats = readingStats()
     val today = currentDay()
     PageFrame("阅读统计", back) {
@@ -254,6 +254,11 @@ internal fun ReadingDetails(back: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item { Trends(stats, today) }
+            item {
+                GlassPane(Modifier.fillMaxWidth(), 22.dp, dark = isSystemInDarkTheme()) {
+                    SettingRow("阅读记录", R.drawable.ic_history, history)
+                }
+            }
             item { ReadingCalendar(stats, today) }
             item {
                 Text("累计时长和排行含历史记录。天数与趋势仅统计本机升级后的阅读。",

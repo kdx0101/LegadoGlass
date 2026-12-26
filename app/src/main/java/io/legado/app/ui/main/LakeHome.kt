@@ -129,7 +129,14 @@ internal fun LakeHome(host: MainActivity) {
                     composable("rules") { ReadingOptions(host, true) { nav.popBackStack() } }
                     composable("appearance") { AppearancePage(host) { nav.popBackStack() } }
                     composable("general") { GeneralSettings(host) { nav.popBackStack() } }
-                    composable("readingStats") { ReadingDetails { nav.popBackStack() } }
+                    composable("readingStats") {
+                        ReadingDetails({ if (!nav.popBackStack("readingHistory", false)) nav.navigate("readingHistory") }) { nav.popBackStack() }
+                    }
+                    composable("readingHistory") {
+                        ReadingHistory(host, books, { nav.popBackStack() }) {
+                            if (!nav.popBackStack("readingStats", false)) nav.navigate("readingStats")
+                        }
+                    }
                     composable("sources") { LakeSources(host) }
                     composable("storage") { StoragePage(host) { nav.popBackStack() } }
                     composable("preferences") { PreferencesPage({ nav.popBackStack() }) { nav.navigate(it) } }

@@ -1,10 +1,9 @@
 package io.legado.app.ui.qrcode
 
+import io.legado.app.ui.main.inkAction
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
-import android.view.Menu
-import android.view.MenuItem
 import com.google.zxing.Result
 import io.legado.app.R
 import io.legado.app.base.BaseActivity
@@ -31,20 +30,11 @@ class QrCodeActivity : BaseActivity<ActivityQrcodeCaptureBinding>(), ScanResultC
         supportFragmentManager.beginTransaction()
             .replace(R.id.fl_content, qrCodeFragment, fTag)
             .commit()
-    }
-
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.qr_code_scan, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.action_choose_from_gallery -> selectQrImage.launch {
-                mode = HandleFileContract.IMAGE
-            }
+        io.legado.app.ui.main.inkPage(this, binding.root)
+        binding.scanAlbum.inkAction(true)
+        binding.scanAlbum.setOnClickListener {
+            selectQrImage.launch { mode = HandleFileContract.IMAGE }
         }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     override fun onScanResultCallback(result: Result?) {

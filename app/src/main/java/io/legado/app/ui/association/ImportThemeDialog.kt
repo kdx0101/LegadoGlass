@@ -1,5 +1,6 @@
 package io.legado.app.ui.association
 
+import io.legado.app.ui.main.inkTool
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
@@ -41,6 +42,7 @@ class ImportThemeDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkTool(sheet = true, rows = true)
     }
 
     override fun onDismiss(dialog: DialogInterface) {

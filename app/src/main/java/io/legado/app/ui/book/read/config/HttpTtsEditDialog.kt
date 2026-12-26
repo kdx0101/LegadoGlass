@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkTool
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
@@ -41,6 +42,7 @@ class HttpTtsEditDialog() : BaseDialogFragment(R.layout.dialog_http_tts_edit, tr
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkTool()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

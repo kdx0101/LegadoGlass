@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.InkPalette
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
@@ -46,6 +48,15 @@ class ClickActionConfigDialog : BaseDialogFragment(R.layout.dialog_click_action_
         dialog?.window?.run {
             setBackgroundDrawableResource(R.color.transparent)
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.run {
+                listOf(tvTopLeft, tvTopCenter, tvTopRight, tvMiddleLeft, tvMiddleCenter,
+                    tvMiddleRight, tvBottomLeft, tvBottomCenter, tvBottomRight).forEach {
+                    it.inkSurface(20)
+                    it.setTextColor(InkPalette.accent)
+                }
+            }
         }
     }
 

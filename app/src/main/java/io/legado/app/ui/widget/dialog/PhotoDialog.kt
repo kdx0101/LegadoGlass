@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.dialog
 
+import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.InkPalette
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.View
@@ -40,6 +42,11 @@ class PhotoDialog() : BaseDialogFragment(R.layout.dialog_photo_view) {
 
     @SuppressLint("CheckResult")
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        binding.closePreview.apply {
+            inkSurface(23)
+            setColorFilter(InkPalette.accent)
+            setOnClickListener { dismiss() }
+        }
         val arguments = arguments ?: return
         val src = arguments.getString("src") ?: return
         ImageProvider.get(src)?.let {

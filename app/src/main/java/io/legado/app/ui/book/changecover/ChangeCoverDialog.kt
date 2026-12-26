@@ -1,5 +1,10 @@
 package io.legado.app.ui.book.changecover
 
+import io.legado.app.ui.main.inkAction
+import io.legado.app.ui.main.inkInset
+import io.legado.app.ui.main.inkBookCover
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkTool
 import android.os.Bundle
 import android.view.MenuItem
 import android.view.View
@@ -46,6 +51,7 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
     override fun onStart() {
         super.onStart()
         setLayout(1f, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkTool()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -105,9 +111,25 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
         return false
     }
 
-    override fun changeTo(coverUrl: String) {
-        callBack?.coverChangeTo(coverUrl)
-        dismissAllowingStateLoss()
+    override fun preview(book: io.legado.app.data.entities.SearchBook) {
+        val url = book.coverUrl?.takeIf { it.isNotBlank() } ?: return
+        binding.run {
+            preview.visibility = View.VISIBLE
+            preview.inkInset()
+            previewCover.inkBookCover()
+            previewCover.load(url, book.name, book.author, false, book.origin)
+            previewTitle.text = book.name
+            previewTitle.setTextColor(InkPalette.text)
+            previewSource.text = book.originName
+            previewSource.setTextColor(InkPalette.accent)
+            applyCover.inkAction(true)
+            applyCover.text = "使用此封面"
+            applyCover.setOnClickListener {
+                callBack?.coverChangeTo(url)
+                dismissAllowingStateLoss()
+            }
+            previewCover.setOnClickListener { preview.visibility = View.GONE }
+        }
     }
 
     interface CallBack {

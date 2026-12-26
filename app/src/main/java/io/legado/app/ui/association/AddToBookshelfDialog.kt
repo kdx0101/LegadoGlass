@@ -1,5 +1,6 @@
 package io.legado.app.ui.association
 
+import io.legado.app.ui.main.inkTool
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.DialogInterface
@@ -51,6 +52,7 @@ class AddToBookshelfDialog() : BaseDialogFragment(R.layout.dialog_add_to_bookshe
     override fun onStart() {
         super.onStart()
         setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkTool(sheet = true)
     }
 
     override fun onDismiss(dialog: DialogInterface) {

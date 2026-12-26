@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.ui.main.inkInset
+import io.legado.app.ui.main.inkTool
 import android.app.Application
 import android.content.DialogInterface
 import android.os.Bundle
@@ -42,6 +44,15 @@ class ContentEditDialog : BaseDialogFragment(R.layout.dialog_content_edit) {
     override fun onStart() {
         super.onStart()
         setLayout(1f, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkTool()
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.contentView.apply {
+                backgroundTintList = null
+                inkInset()
+                setLineSpacing(0f, 1.3f)
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            }
+        }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

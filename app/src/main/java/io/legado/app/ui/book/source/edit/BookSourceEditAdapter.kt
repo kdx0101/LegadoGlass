@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.source.edit
 
+import io.legado.app.ui.main.inkEditor
 import android.annotation.SuppressLint
 import android.text.Editable
 import android.text.TextWatcher
@@ -29,6 +30,7 @@ class BookSourceEditAdapter : RecyclerView.Adapter<BookSourceEditAdapter.MyViewH
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MyViewHolder {
         val binding = ItemSourceEditBinding
             .inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.root.inkEditor()
         binding.editText.addLegadoPattern()
         binding.editText.addJsonPattern()
         binding.editText.addJsPattern()

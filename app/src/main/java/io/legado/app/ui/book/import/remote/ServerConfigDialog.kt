@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.import.remote
 
+import io.legado.app.ui.main.inkTool
 import android.os.Bundle
 import android.text.InputType
 import android.view.MenuItem
@@ -41,6 +42,7 @@ class ServerConfigDialog() : BaseDialogFragment(R.layout.dialog_webdav_server, t
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkTool()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

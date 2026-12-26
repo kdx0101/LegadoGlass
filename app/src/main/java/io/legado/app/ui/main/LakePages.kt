@@ -252,7 +252,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     Bubble(R.drawable.ic_settings, "设置") { open("preferences") }
                 }
                 ReadingCard { open("readingStats") }
-                ReadingShortcuts(host)
+                ReadingShortcuts(host) { open("readingHistory") }
                 SettingsGroup("阅读与管理") {
                     SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingOptions") }
                     SettingsLine()
@@ -280,7 +280,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
 }
 
 @Composable
-private fun ReadingShortcuts(host: MainActivity) {
+private fun ReadingShortcuts(host: MainActivity, history: () -> Unit) {
     GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             @Composable fun Entry(label: String, icon: Int, action: () -> Unit) {
@@ -291,7 +291,7 @@ private fun ReadingShortcuts(host: MainActivity) {
                 }
             }
             Entry("我的书签", R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
-            Entry("阅读记录", R.drawable.ic_history) { host.startActivity<io.legado.app.ui.about.ReadRecordActivity>() }
+            Entry("阅读记录", R.drawable.ic_history, history)
             Entry("离线缓存", R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
             Entry("本地导入", R.drawable.ic_folder_outline) { host.startActivity<ImportBookActivity>() }
         }

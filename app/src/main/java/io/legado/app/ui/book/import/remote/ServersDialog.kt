@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.import.remote
 
+import io.legado.app.ui.main.inkTool
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Bundle
@@ -50,6 +51,7 @@ class ServersDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        inkTool(rows = true)
     }
 
 

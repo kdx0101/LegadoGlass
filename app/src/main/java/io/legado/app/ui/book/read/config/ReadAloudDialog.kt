@@ -1,5 +1,9 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkProgress
+import io.legado.app.ui.main.inkInset
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkTool
 import android.annotation.SuppressLint
 import android.content.DialogInterface
 import android.os.Bundle
@@ -41,6 +45,18 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
             attributes = attr
             setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        inkTool(sheet = true)
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.run {
+                narrationTitle.setTextColor(InkPalette.text)
+                ivPlayPause.inkInset(22)
+                seekTimer.inkProgress()
+                seekTtsSpeechRate.inkProgress()
+                tvTimer.setTextColor(InkPalette.accent)
+                tvTtsSpeedValue.setTextColor(InkPalette.accent)
+                cbTtsFollowSys.buttonTintList = android.content.res.ColorStateList.valueOf(InkPalette.accent)
+            }
+        }
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -54,9 +70,10 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
             dismiss()
             return
         }
+        binding.narrationTitle.text = io.legado.app.model.ReadBook.book?.name
         val bg = requireContext().bottomBackground
         val isLight = ColorUtils.isColorLight(bg)
-        val textColor = requireContext().getPrimaryTextColor(isLight)
+        val textColor = if (io.legado.app.help.config.AppConfig.isEInkMode) requireContext().getPrimaryTextColor(isLight) else InkPalette.text
         binding.run {
             rootView.setBackgroundColor(bg)
             tvPre.setTextColor(textColor)
@@ -183,7 +200,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud) {
         }
         val bg = requireContext().bottomBackground
         val isLight = ColorUtils.isColorLight(bg)
-        val textColor = requireContext().getPrimaryTextColor(isLight)
+        val textColor = if (io.legado.app.help.config.AppConfig.isEInkMode) requireContext().getPrimaryTextColor(isLight) else InkPalette.text
         binding.ivPlayPause.setColorFilter(textColor)
     }
 

@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.dialog
 
+import io.legado.app.ui.main.inkTool
 import android.content.Context
 import android.os.Bundle
 import android.view.View
@@ -31,6 +32,7 @@ class TextListDialog() : BaseDialogFragment(R.layout.dialog_recycler_view) {
     override fun onStart() {
         super.onStart()
         setLayout(0.9f, 0.9f)
+        inkTool(rows = true)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) = binding.run {

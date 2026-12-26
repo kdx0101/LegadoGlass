@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.import.remote
 
+import io.legado.app.ui.main.inkRows
+import io.legado.app.ui.main.inkPage
+import io.legado.app.ui.main.inkSurface
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.os.Bundle
@@ -78,7 +81,13 @@ class RemoteBookActivity : BaseImportBookActivity<RemoteBookViewModel>(),
     }
 
     private fun initView() {
-        binding.layTop.setBackgroundColor(backgroundColor)
+        if (io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.layTop.setBackgroundColor(backgroundColor)
+        } else {
+            inkPage(this, binding.root)
+            binding.layTop.inkSurface(18)
+            binding.recyclerView.inkRows()
+        }
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter
         binding.selectActionBar.setMainActionText(R.string.add_to_bookshelf)

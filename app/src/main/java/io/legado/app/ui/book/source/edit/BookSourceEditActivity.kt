@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.source.edit
 
+import io.legado.app.ui.main.inkEditor
 import io.legado.app.ui.main.inkSegments
 import io.legado.app.ui.main.inkSurface
 import io.legado.app.ui.main.inkRows
@@ -101,6 +102,7 @@ class BookSourceEditActivity :
         viewModel.initData(intent) {
             upSourceView(viewModel.bookSource)
         }
+        binding.root.inkEditor()
     }
 
     override fun onPostCreate(savedInstanceState: Bundle?) {

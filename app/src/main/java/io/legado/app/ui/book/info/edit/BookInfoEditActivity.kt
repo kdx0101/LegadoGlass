@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.info.edit
 
+import io.legado.app.ui.main.inkEditor
+import io.legado.app.ui.main.inkBookCover
+import io.legado.app.ui.main.InkPalette
 import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
@@ -55,6 +58,13 @@ class BookInfoEditActivity :
         }
         initView()
         initEvent()
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.root.inkEditor()
+            binding.ivCover.inkBookCover()
+            binding.tvSelectCover.setTextColor(InkPalette.accent)
+            binding.tvRefreshCover.setTextColor(InkPalette.accent)
+            binding.tvChangeCover.setTextColor(InkPalette.accent)
+        }
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {

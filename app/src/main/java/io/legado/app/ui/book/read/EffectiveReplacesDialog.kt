@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.ui.main.inkTool
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Bundle
@@ -46,6 +47,7 @@ class EffectiveReplacesDialog : BaseDialogFragment(R.layout.dialog_recycler_view
     override fun onStart() {
         super.onStart()
         setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkTool(sheet = true, rows = true)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

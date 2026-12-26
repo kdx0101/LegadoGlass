@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkForm
 import android.app.Dialog
 import android.content.Context
 import android.view.KeyEvent
@@ -21,6 +22,10 @@ class PageKeyDialog(context: Context) : Dialog(context) {
     override fun onStart() {
         super.onStart()
         setLayout(0.9f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            window?.setBackgroundDrawableResource(android.R.color.transparent)
+            binding.root.inkForm()
+        }
     }
 
     init {

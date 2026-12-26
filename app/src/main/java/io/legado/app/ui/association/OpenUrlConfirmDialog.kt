@@ -1,5 +1,6 @@
 package io.legado.app.ui.association
 
+import io.legado.app.ui.main.inkTool
 import android.content.Intent
 import android.os.Bundle
 import android.view.MenuItem
@@ -45,6 +46,7 @@ class OpenUrlConfirmDialog() : BaseDialogFragment(R.layout.dialog_open_url_confi
     override fun onStart() {
         super.onStart()
         setLayout(1f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkTool()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

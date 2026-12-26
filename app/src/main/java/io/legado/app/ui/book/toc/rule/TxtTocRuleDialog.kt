@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.toc.rule
 
+import io.legado.app.ui.main.inkTool
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
@@ -77,6 +78,7 @@ class TxtTocRuleDialog() : BaseDialogFragment(R.layout.dialog_toc_regex),
     override fun onStart() {
         super.onStart()
         setLayout(0.9f, 0.8f)
+        inkTool(rows = true)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

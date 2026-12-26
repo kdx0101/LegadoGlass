@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.manga.config
 
+import io.legado.app.ui.main.inkTool
 import android.content.DialogInterface
 import android.os.Bundle
 import android.view.View
@@ -24,6 +25,7 @@ class MangaFooterSettingDialog : BaseDialogFragment(R.layout.dialog_manga_footer
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkTool(sheet = true)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

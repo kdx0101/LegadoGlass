@@ -1,5 +1,6 @@
 package io.legado.app.ui.association
 
+import io.legado.app.ui.main.inkTool
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -58,6 +59,7 @@ class VerificationCodeDialog() : BaseDialogFragment(R.layout.dialog_verification
     override fun onStart() {
         super.onStart()
         setLayout(1f, ViewGroup.LayoutParams.WRAP_CONTENT)
+        inkTool()
     }
 
     private var sourceOrigin: String? = null

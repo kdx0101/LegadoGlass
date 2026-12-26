@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkTool
 import android.content.Context
 import android.os.Bundle
 import android.view.MenuItem
@@ -90,6 +91,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, 0.9f)
+        inkTool(rows = true)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

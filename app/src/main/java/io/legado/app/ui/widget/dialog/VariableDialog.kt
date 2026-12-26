@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.dialog
 
+import io.legado.app.ui.main.inkForm
 import android.app.Application
 import android.os.Bundle
 import android.view.MenuItem
@@ -34,6 +35,10 @@ class VariableDialog() : BaseDialogFragment(R.layout.dialog_variable, true),
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            dialog?.window?.setBackgroundDrawableResource(android.R.color.transparent)
+            (binding.toolBar.parent as? android.view.View)?.inkForm()
+        }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

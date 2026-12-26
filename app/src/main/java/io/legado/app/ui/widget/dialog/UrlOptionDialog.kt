@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.dialog
 
+import io.legado.app.ui.main.inkForm
 import android.app.Dialog
 import android.content.Context
 import android.os.Bundle
@@ -19,6 +20,9 @@ class UrlOptionDialog(context: Context, private val success: (String) -> Unit) :
         super.onStart()
         setLayout(1f, ViewGroup.LayoutParams.MATCH_PARENT)
         window?.setBackgroundDrawableResource(R.color.transparent)
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.vwBg.inkForm()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

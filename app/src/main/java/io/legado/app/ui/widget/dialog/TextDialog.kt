@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.dialog
 
+import io.legado.app.ui.main.inkTool
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -55,6 +56,7 @@ class TextDialog() : BaseDialogFragment(R.layout.dialog_text_view) {
     override fun onStart() {
         super.onStart()
         setLayout(ViewGroup.LayoutParams.MATCH_PARENT, 0.9f)
+        inkTool()
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {

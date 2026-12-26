@@ -1,5 +1,11 @@
 package io.legado.app.ui.book.audio
 
+import io.legado.app.ui.main.inkPage
+import io.legado.app.ui.main.inkProgress
+import io.legado.app.ui.main.inkInset
+import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.inkBookCover
+import io.legado.app.ui.main.InkPalette
 import android.annotation.SuppressLint
 import android.os.Build
 import android.os.Bundle
@@ -94,6 +100,30 @@ class AudioPlayActivity :
         }
         viewModel.initData(intent)
         initView()
+        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+            inkPage(this, binding.root)
+            binding.run {
+                ivBg.alpha = .10f
+                vwBg.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                ivCover.inkBookCover()
+                llPlayMenu.inkSurface(26)
+                playerProgress.inkProgress()
+                tvSubTitle.textSize = 18f
+                tvSubTitle.setTextColor(InkPalette.text)
+                tvSubTitle.maxLines = 2
+                tvSubTitle.ellipsize = android.text.TextUtils.TruncateAt.END
+                listOf(tvTimer, tvSpeed, tvDurTime, tvAllTime).forEach { it.setTextColor(InkPalette.accent) }
+                tvSpeed.inkInset()
+                tvTimer.inkInset()
+                androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(tvTimer,
+                    android.content.res.ColorStateList.valueOf(InkPalette.accent))
+                listOf(ivTimer, ivFastRewind, ivSkipPrevious, ivSkipNext, ivFastForward, ivChapter, ivPlayMode)
+                    .forEach { it.setColorFilter(InkPalette.accent) }
+                ivPlayMode.inkInset(24)
+                fabPlayStop.backgroundTintList = android.content.res.ColorStateList.valueOf(InkPalette.jade)
+                fabPlayStop.setColorFilter(android.graphics.Color.WHITE)
+            }
+        }
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
