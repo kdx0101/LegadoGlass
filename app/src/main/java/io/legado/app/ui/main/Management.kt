@@ -116,6 +116,7 @@ internal fun StoragePage(host: MainActivity, back: () -> Unit) {
             }
         }
         Spacer(Modifier.height(18.dp))
+        StoragePreferences(host)
         SettingsGroup("缓存管理") {
             SettingsLink("清理图片缓存", R.drawable.ic_clear_all, if (clearing) "清理中…" else null) {
                 if (!clearing) confirm = true

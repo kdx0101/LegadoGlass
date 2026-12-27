@@ -20,8 +20,11 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookSource
 import io.legado.app.databinding.ActivityArrangeBookBinding
-import io.legado.app.databinding.DialogEditTextBinding
-import io.legado.app.help.DirectLinkUpload
+import io.legado.app.model.CacheBook
+import io.legado.app.help.book.isAudio
+import io.legado.app.help.book.isWebFile
+import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.help.book.contains
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.config.AppConfig
@@ -29,10 +32,8 @@ import io.legado.app.help.config.LocalConfig
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.lib.theme.primaryTextColor
-import io.legado.app.ui.book.group.GroupManageDialog
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.BookInfoActivity
-import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.ui.widget.dialog.WaitDialog
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
@@ -41,8 +42,6 @@ import io.legado.app.ui.main.inkRows
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.dpToPx
-import io.legado.app.utils.isAbsUrl
-import io.legado.app.utils.sendToClip
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
@@ -52,6 +51,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -82,19 +82,40 @@ class BookshelfManageActivity :
     }
     private var books: List<Book>? = null
     private val waitDialog by lazy { WaitDialog(this) }
-    private val exportDir = registerForActivityResult(HandleFileContract()) {
-        it.uri?.let { uri ->
-            alert(R.string.export_success) {
-                if (uri.toString().isAbsUrl()) {
-                    setMessage(DirectLinkUpload.getSummary())
+    private val cacheMode by lazy { intent.getBooleanExtra("cacheMode", false) }
+
+    private fun downloadSelection() {
+        val selected = adapter.selection.toList()
+        val targets = selected.filter { !it.isLocal && !it.isAudio && !it.isWebFile && it.totalChapterNum > 0 }
+        if (targets.isEmpty()) {
+            alert("批量缓存","请选择已有目录的网络小说。") { okButton {} }
+            return
+        }
+        val skipped = selected.size - targets.size
+        alert("批量缓存","从当前章节缓存至最新章，共 ${targets.size} 本。" +
+            if (skipped > 0) "跳过 ${skipped} 本不支持的书籍。" else "") {
+            noButton()
+            okButton {
+                targets.forEach { book ->
+                    CacheBook.start(this@BookshelfManageActivity,book,book.durChapterIndex.coerceIn(0,book.lastChapterIndex),book.lastChapterIndex)
                 }
-                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                    editView.hint = getString(R.string.path)
-                    editView.setText(uri.toString())
-                }
-                customView { alertBinding.root }
-                okButton {
-                    sendToClip(uri.toString())
+            }
+        }
+    }
+
+    private fun markAllRead() {
+        alert("全部标为已读？","将清除整个书架当前的未读数和更新提示，包括未选中和其他分组的书。保留阅读位置，新章节仍会提示。") {
+            noButton()
+            okButton {
+                lifecycleScope.launch {
+                    withContext(IO) {
+                        val edit = getSharedPreferences("shelf_read_marks",0).edit().clear()
+                        appDb.bookDao.all.filterNot { it.isNotShelf }.forEach {
+                            edit.putInt(it.bookUrl,it.simulatedTotalChapterNum())
+                        }
+                        edit.putLong("revision",System.currentTimeMillis()).apply()
+                    }
+                    finish()
                 }
             }
         }
@@ -105,7 +126,7 @@ class BookshelfManageActivity :
         viewModel.groupId = intent.getLongExtra("groupId", -1)
         lifecycleScope.launch {
             viewModel.groupName = withContext(IO) {
-                appDb.bookGroupDao.getByID(viewModel.groupId)?.groupName
+                if (viewModel.groupId == 0L) "未分组" else appDb.bookGroupDao.getByID(viewModel.groupId)?.groupName
                     ?: getString(R.string.no_group)
             }
             upTitle()
@@ -153,11 +174,11 @@ class BookshelfManageActivity :
     }
 
     override fun onClickSelectBarMainAction() {
-        selectGroup(groupRequestCode, 0)
+        if (cacheMode) downloadSelection() else selectGroup(groupRequestCode, 0)
     }
 
     private fun upTitle() {
-        searchView.queryHint = getString(R.string.screen) + " • " + viewModel.groupName
+        searchView.queryHint = (if (cacheMode) "批量缓存" else "书籍管理") + " • " + viewModel.groupName
     }
 
     private fun initSearchView() {
@@ -192,8 +213,8 @@ class BookshelfManageActivity :
     }
 
     private fun initOtherView() {
-        binding.selectActionBar.setMainActionText(R.string.move_to_group)
-        binding.selectActionBar.inflateMenu(R.menu.bookshelf_menage_sel)
+        binding.selectActionBar.setMainActionText(if (cacheMode) "开始缓存" else getString(R.string.move_to_group))
+        binding.selectActionBar.inflateMenu(R.menu.bookshelf_menage_sel)?.findItem(R.id.shelf_cache_selection)?.isVisible = !cacheMode
         binding.selectActionBar.setOnMenuItemClickListener(this)
         binding.selectActionBar.setCallBack(this)
         waitDialog.setOnCancelListener {
@@ -219,7 +240,13 @@ class BookshelfManageActivity :
         booksFlowJob?.cancel()
         booksFlowJob = lifecycleScope.launch {
             val bookSort = AppConfig.getBookSortByGroupId(viewModel.groupId)
-            appDb.bookDao.flowByGroup(viewModel.groupId).map { list ->
+            val source = if (viewModel.groupId == 0L) {
+                appDb.bookDao.flowByGroup(BookGroup.IdAll).combine(appDb.bookGroupDao.flowSelect()) { rows, groups ->
+                    val mask = groups.fold(0L) { acc, group -> acc or group.groupId }
+                    rows.filter { (it.group and mask) == 0L }
+                }
+            } else appDb.bookDao.flowByGroup(viewModel.groupId)
+            source.map { list ->
                 when (bookSort) {
                     1 -> list.sortedByDescending {
                         it.latestChapterTime
@@ -269,28 +296,17 @@ class BookshelfManageActivity :
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
+            R.id.shelf_mark_read -> markAllRead()
             R.id.menu_open_book_info_by_click_title -> {
                 AppConfig.openBookInfoByClickTitle = !item.isChecked
                 adapter.notifyItemRangeChanged(0, adapter.itemCount)
-            }
-
-            R.id.menu_export_all_use_book_source -> viewModel.saveAllUseBookSourceToFile { file ->
-                exportDir.launch {
-                    mode = HandleFileContract.EXPORT
-                    fileData = HandleFileContract.FileData(
-                        "bookSource.json",
-                        file,
-                        "application/json"
-                    )
-                }
             }
 
             else -> if (item.groupId == R.id.menu_group) {
                 viewModel.groupName = item.title.toString()
                 upTitle()
                 viewModel.groupId =
-                    appDb.bookGroupDao.getByName(item.title.toString())?.groupId ?: 0
+                    groupList.firstOrNull { it.groupName == item.title.toString() }?.groupId ?: BookGroup.IdAll
                 upBookDataByGroupId()
             }
         }
@@ -299,6 +315,7 @@ class BookshelfManageActivity :
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
+            R.id.shelf_cache_selection -> downloadSelection()
             R.id.menu_del_selection -> alertDelSelection()
             R.id.menu_update_enable ->
                 viewModel.upCanUpdate(adapter.selection, true)

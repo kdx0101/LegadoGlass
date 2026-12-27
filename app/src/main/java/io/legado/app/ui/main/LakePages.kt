@@ -41,7 +41,6 @@ import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.ui.book.bookmark.AllBookmarkActivity
-import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
 import io.legado.app.ui.book.source.manage.BookSourceActivity
@@ -256,8 +255,6 @@ internal fun SettingRow(label: String, icon: Int? = null, action: () -> Unit) {
 
 @Composable
 internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
-    val enabled by remember { appDb.bookSourceDao.flowEnabledCount() }
-        .collectAsStateWithLifecycle(initialValue = null)
     var themeMode by remember { mutableStateOf(AppConfig.themeMode) }
     var hasDirectory by remember { mutableStateOf(!AppConfig.backupPath.isNullOrBlank()) }
     LifecycleResumeEffect(Unit) {
@@ -279,16 +276,13 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     Bubble(R.drawable.ic_settings, "设置") { open("preferences") }
                 }
                 ReadingCard { open("readingStats") }
-                ReadingShortcuts(host) { open("readingHistory") }
+                ReadingShortcuts(host,{ open("readingHistory") }) { open("excerpts") }
                 SettingsGroup("阅读与管理") {
                     SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingOptions") }
                     SettingsLine()
                     SettingsLink("外观设置", R.drawable.ic_image,
                         if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
                     ) { open("appearance") }
-                    SettingsLine()
-                    SettingsLink("书源管理", R.drawable.ic_bottom_books_e,
-                        enabled?.let { "已启用 $it 个" }) { open("sources") }
                     SettingsLine()
                     SettingsLink("规则管理", R.drawable.ic_toc) { open("rules") }
                 }
@@ -307,7 +301,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
 }
 
 @Composable
-private fun ReadingShortcuts(host: MainActivity, history: () -> Unit) {
+private fun ReadingShortcuts(host: MainActivity, history: () -> Unit, excerpts: () -> Unit) {
     GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
             @Composable fun Entry(label: String, icon: Int, action: () -> Unit) {
@@ -320,7 +314,7 @@ private fun ReadingShortcuts(host: MainActivity, history: () -> Unit) {
             Entry("我的书签", R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
             Entry("阅读记录", R.drawable.ic_history, history)
             Entry("离线缓存", R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
-            Entry("本地导入", R.drawable.ic_folder_outline) { host.startActivity<ImportBookActivity>() }
+            Entry("我的书摘", R.drawable.ic_edit,excerpts)
         }
     }
 }

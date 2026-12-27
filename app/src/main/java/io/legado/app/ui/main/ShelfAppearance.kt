@@ -21,7 +21,7 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 
 internal enum class ShelfOption(val title: String, val initial: Int = 1, vararg val choices: String) {
-    Recent("最近阅读卡片（宫格、列表）"), Summary("书架汇总"), Filters("筛选与排序"),
+    Recent("最近阅读卡片（宫格、列表）"), Summary("书架汇总"), Filters("状态筛选栏"),
     Unread("未读章节数"), Updates("章节更新标识"), Progress("阅读进度"),
     Columns("每行数量",0,"3 本","4 本","5 本"), Lines("书名行数",1,"1 行","2 行"),
     Radius("封面圆角",1,"小","标准","大"), Shadow("封面阴影"),
@@ -84,7 +84,7 @@ internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
 
 @Composable
 internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, refresh: () -> Unit,
-    importFile: () -> Unit, groups: () -> Unit, history: () -> Unit, cache: () -> Unit, appearance: () -> Unit) {
+    importFile: () -> Unit, groups: () -> Unit, sort: () -> Unit, cache: () -> Unit, appearance: () -> Unit) {
     Popup(Alignment.TopEnd, IntOffset(0,with(LocalDensity.current) { 48.dp.roundToPx() }),
         onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         val reveal = remember { Animatable(if (InkAppearance.motion) 0f else 1f) }
@@ -110,8 +110,8 @@ internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, refresh: () -> Un
                 }
                 Row {
                     item("分组管理",R.drawable.ic_groups,groups)
-                    item("阅读记录",R.drawable.ic_history,history)
-                    item("离线缓存",R.drawable.ic_download_line,cache)
+                    item("排序方式",R.drawable.ic_shelf_list,sort)
+                    item("批量缓存",R.drawable.ic_download_line,cache)
                 }
                 Spacer(Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 5.dp).height(1.dp).background(Jade.copy(.15f)))
                 Row(Modifier.fillMaxWidth().inkClick(true) { close(); appearance() }.padding(12.dp),

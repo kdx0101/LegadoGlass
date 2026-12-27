@@ -886,7 +886,7 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
                 if (bookmark == null) {
                     toastOnUi(R.string.create_bookmark_error)
                 } else {
-                    showDialogFragment(BookmarkDialog(bookmark))
+                    showDialogFragment(BookmarkDialog(bookmark,excerpt = true))
                 }
                 return true
             }

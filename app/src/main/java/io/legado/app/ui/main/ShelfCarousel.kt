@@ -79,11 +79,11 @@ internal fun List<ShelfEntry>.shelfFilter(filter: Int) = when (filter) {
 
 @Composable
 internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visible: List<ShelfEntry>,
-    room: Dp, modifier: Modifier, filter: Int, choose: (Int) -> Unit, order: Int, sort: (Int) -> Unit, focusUrl: String?, focus: (String) -> Unit) {
+    room: Dp, modifier: Modifier, filter: Int, choose: (Int) -> Unit, order: Int, focusUrl: String?, focus: (String) -> Unit) {
     Column(modifier.fillMaxWidth()) {
         ShelfSummary(entries)
         if (LocalShelf.current.show(ShelfOption.Filters)) Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.38f),CircleShape)) {
-            ShelfControls(entries.size,filter,choose,order,sort)
+            ShelfControls(entries.size,filter,choose)
         }
         if (visible.isNotEmpty()) key(filter,order,visible.size) {
             ShelfPages(host,visible,room,if (isSystemInDarkTheme()) Jade else Color(0xff388588),focusUrl,focus)

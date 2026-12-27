@@ -62,18 +62,8 @@ internal fun ToggleRow(key: String, default: Boolean, icon: Int, label: String, 
 
 @Composable
 internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
-    var folder by remember { mutableStateOf(AppConfig.defaultBookTreeUri) }
     var language by remember { mutableStateOf(host.getPrefString(PreferKey.language) ?: "auto") }
     var showLanguages by remember { mutableStateOf(false) }
-    var showFolder by remember { mutableStateOf(false) }
-    val directory = rememberLauncherForActivityResult(HandleFileContract()) { result ->
-        result.uri?.let {
-            AppConfig.defaultBookTreeUri = it.toString()
-            folder = it.toString()
-        }
-    }
-    val location = folder?.let { Uri.parse(it).lastPathSegment?.substringAfter(':') }
-        ?.takeIf { it.isNotBlank() } ?: if (folder == null) "未设置" else "已设置"
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     PageFrame("通用设置", back) {
         Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
@@ -91,13 +81,6 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
                 SettingsLine()
                 ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,
                     "试读结束时询问加入书架", "关闭后退出试读不会自动收藏")
-            }
-            SettingsGroup("文件与缓存") {
-                GeneralRow(R.drawable.ic_folder_outline, "默认书籍目录", location,
-                    Modifier.clickable(role = Role.Button) { showFolder = true })
-                SettingsLine()
-                ToggleRow(PreferKey.autoClearExpired, true, R.drawable.ic_clear_all,
-                    "清理过期搜索缓存", "启动时清理超过一天的搜索结果")
             }
             SettingsGroup("语言") {
                 GeneralRow(R.drawable.ic_translate, "应用语言", languages[language] ?: "跟随系统",
@@ -124,6 +107,35 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+internal fun SheetTitle(title: String, detail: String) {
+    Text(title, Modifier.padding(horizontal = 22.dp, vertical = 8.dp), color = Ink,
+        fontSize = 19.sp, fontWeight = FontWeight.Bold)
+    Text(detail, Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = Ink.copy(.7f),
+        fontSize = 13.sp, lineHeight = 19.sp)
+}
+
+@Composable
+internal fun StoragePreferences(host: MainActivity) {
+    var folder by remember { mutableStateOf(AppConfig.defaultBookTreeUri) }
+    var showFolder by remember { mutableStateOf(false) }
+    val directory = rememberLauncherForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let {
+            AppConfig.defaultBookTreeUri = it.toString()
+            folder = it.toString()
+        }
+    }
+    val location = folder?.let { Uri.parse(it).lastPathSegment?.substringAfter(':') }
+        ?.takeIf { it.isNotBlank() } ?: if (folder == null) "未设置" else "已设置"
+    SettingsGroup("文件与缓存") {
+        GeneralRow(R.drawable.ic_folder_outline, "默认书籍目录", location,
+            Modifier.clickable(role = Role.Button) { showFolder = true })
+        SettingsLine()
+        ToggleRow(PreferKey.autoClearExpired, true, R.drawable.ic_clear_all,
+            "清理过期搜索缓存", "启动时清理超过一天的搜索结果")
+    }
     if (showFolder) InkSheet({ showFolder = false }) {
         SheetTitle("默认书籍目录", "用于保存本地书籍。更改目录不会移动已有文件。")
         Text("选择文件夹", Modifier.fillMaxWidth().inkClick {
@@ -139,12 +151,4 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
             showFolder = false
         }.padding(horizontal = 22.dp, vertical = 16.dp), color = Ink, fontSize = 16.sp)
     }
-}
-
-@Composable
-internal fun SheetTitle(title: String, detail: String) {
-    Text(title, Modifier.padding(horizontal = 22.dp, vertical = 8.dp), color = Ink,
-        fontSize = 19.sp, fontWeight = FontWeight.Bold)
-    Text(detail, Modifier.padding(horizontal = 22.dp, vertical = 6.dp), color = Ink.copy(.7f),
-        fontSize = 13.sp, lineHeight = 19.sp)
 }

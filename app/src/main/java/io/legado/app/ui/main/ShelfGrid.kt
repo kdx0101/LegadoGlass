@@ -154,21 +154,20 @@ internal fun ShelfSummary(entries: List<ShelfEntry>) {
 }
 
 @Composable
-internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: ShelfEntry, top: Dp,
-                        filter: Int, choose: (Int) -> Unit, order: Int, sort: (Int) -> Unit) {
+internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: ShelfEntry?, top: Dp,
+                        filter: Int, choose: (Int) -> Unit) {
     Box(Modifier.padding(top = top + 58.dp)) { ShelfSummary(entries) }
     Column(Modifier.fillMaxWidth().padding(top = top + 150.dp)) {
-        if (LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
+        if (recent != null && LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
             RecentCard(recent) { host.startActivityForBook(recent.book) }
         }
-        if (LocalShelf.current.show(ShelfOption.Filters)) ShelfControls(entries.size,filter,choose,order,sort)
+        if (LocalShelf.current.show(ShelfOption.Filters)) ShelfControls(entries.size,filter,choose)
     }
 }
 
 @Composable
-internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit, order: Int, sort: (Int) -> Unit) {
+internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit) {
     val view = androidx.compose.ui.platform.LocalView.current
-    var sorting by remember { mutableStateOf(false) }
     Box(Modifier.padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp),verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
@@ -184,21 +183,21 @@ internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit, order
                     }
                 }
             }
-            Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { sorting = true }.padding(start = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(listOf("更新","最近","未读","书名")[order],color = Ink.copy(.68f),fontSize = 13.sp)
-                Icon(painterResource(R.drawable.ic_arrow_drop_down),"排序",Modifier.size(18.dp),tint = Ink.copy(.65f))
-            }
         }
     }
-    if (sorting) InkSheet({ sorting = false }) {
+}
+
+@Composable
+internal fun ShelfSort(order: Int, sort: (Int) -> Unit, close: () -> Unit) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    InkSheet(close) {
         Text("书架排序",Modifier.padding(horizontal = 22.dp,vertical = 10.dp),
             fontSize = 19.sp,fontWeight = FontWeight.Bold,color = Ink)
         sorts.forEachIndexed { i, name ->
             Row(Modifier.fillMaxWidth().selectable(i == order,role = Role.RadioButton) {
                 if (i != order) view.inkTick()
                 sort(i)
-                sorting = false
+                close()
             }.padding(horizontal = 22.dp,vertical = 14.dp),verticalAlignment = Alignment.CenterVertically) {
                 Text(name,Modifier.weight(1f),color = if (i == order) Jade else Ink,fontSize = 16.sp)
                 InkCheck(i == order)

@@ -260,18 +260,20 @@ internal fun LakeDiscover(host: MainActivity, manage: () -> Unit) {
                 Bubble(R.drawable.ic_swap_horiz,if (model.directory) "切换到书单" else "切换到书源") {
                     model.showDirectory(!model.directory)
                 }
+                Spacer(Modifier.width(9.dp))
+                Bubble(R.drawable.ic_settings,"书源管理",manage)
             }
             if (model.directory && sources.isNotEmpty()) {
-                SourceDirectory(model,sources,manage) { actionId = it.id }
+                SourceDirectory(model,sources) { actionId = it.id }
             } else if (source == null) {
                 GlassPane(Modifier.padding(16.dp).fillMaxWidth(),24.dp,dark = dark) {
                     Column(Modifier.padding(18.dp)) {
                         Text(if (sources.isEmpty()) "暂无已启用书源" else "暂无已开启发现的书源",color = Ink)
+                        Text("点击右上角齿轮导入或启用书源",color = Ink.copy(.7f),fontSize = 13.sp)
                         sources.take(5).forEach {
                             Text(it.name + if(it.hasRules) " · 发现已关闭" else " · 无发现规则",
                                 Modifier.padding(top = 9.dp),color = Ink.copy(.75f))
                         }
-                        TextButton(manage) { Text("管理书源") }
                     }
                 }
             } else {
@@ -396,7 +398,6 @@ internal fun LakeDiscover(host: MainActivity, manage: () -> Unit) {
             Row(Modifier.padding(horizontal = 20.dp),verticalAlignment = Alignment.CenterVertically) {
                 Text(if(kindSheet) "全部分类" else "切换书源", Modifier.weight(1f),color = Ink,
                     fontWeight = FontWeight.Bold,fontSize = 20.sp)
-                if (!kindSheet) TextButton({ dismiss(); manage() }) { Text("管理书源") }
             }
             if (!kindSheet) SourceSearchField(query) { query = it }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp),contentPadding = PaddingValues(bottom = 18.dp)) {
@@ -490,7 +491,7 @@ private fun directoryRows(entries: List<ExploreKind>): List<List<ExploreKind>> {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource>,
-                            manage: () -> Unit, actions: (DiscoverySource) -> Unit) {
+                            actions: (DiscoverySource) -> Unit) {
     var collapsed by rememberSaveable { mutableStateOf(false) }
     val selected = model.selected
     var picker by remember(selected,model.entries) { mutableStateOf<ExploreKind?>(null) }
@@ -593,7 +594,6 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
                 }
             }
         }
-        item { TextButton(manage,Modifier.fillMaxWidth()) { Text("管理书源",color = Jade) } }
     }
     picker?.let { field ->
         InkSheet({ picker = null }) {

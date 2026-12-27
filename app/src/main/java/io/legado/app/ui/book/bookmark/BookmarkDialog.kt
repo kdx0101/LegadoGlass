@@ -21,10 +21,11 @@ import kotlinx.coroutines.withContext
 
 class BookmarkDialog() : BaseDialogFragment(R.layout.dialog_bookmark, true) {
 
-    constructor(bookmark: Bookmark, editPos: Int = -1) : this() {
+    constructor(bookmark: Bookmark, editPos: Int = -1, excerpt: Boolean = false) : this() {
         arguments = Bundle().apply {
             putInt("editPos", editPos)
             putParcelable("bookmark", bookmark)
+            putBoolean("excerpt",excerpt)
         }
     }
 
@@ -62,13 +63,16 @@ class BookmarkDialog() : BaseDialogFragment(R.layout.dialog_bookmark, true) {
         binding.run {
             tvChapterName.text = bookmark.chapterName
             editBookText.setText(bookmark.bookText)
-            editContent.setText(bookmark.content)
+            editContent.setText(bookmark.content.takeUnless { it == "书摘" })
+            if (arguments.getBoolean("excerpt") || bookmark.content == "书摘") editContent.hint = "写下笔记（可选），保存到我的书摘"
             tvCancel.setOnClickListener {
                 dismiss()
             }
             tvOk.setOnClickListener {
                 bookmark.bookText = editBookText.text?.toString() ?: ""
-                bookmark.content = editContent.text?.toString() ?: ""
+                bookmark.content = editContent.text?.toString().orEmpty().ifBlank {
+                    if (arguments.getBoolean("excerpt") || bookmark.content == "书摘") "书摘" else ""
+                }
                 lifecycleScope.launch {
                     withContext(IO) {
                         appDb.bookmarkDao.insert(bookmark)

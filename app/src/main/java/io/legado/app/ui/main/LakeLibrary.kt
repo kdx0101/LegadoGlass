@@ -36,6 +36,8 @@ import io.legado.app.ui.config.ConfigTag
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.getPrefString
 import io.legado.app.constant.PreferKey
+import io.legado.app.lib.dialogs.alert
+import io.legado.app.utils.sendToClip
 import io.legado.app.ui.file.HandleFileContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -223,6 +225,12 @@ internal fun LakeSources(host: MainActivity) {
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf("") }
     var status by rememberSaveable { mutableIntStateOf(0) }
+    val exporter: io.legado.app.ui.book.manage.BookshelfManageViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val destination = rememberLauncherForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let { uri ->
+            host.alert("导出成功",uri.toString()) { okButton { host.sendToClip(uri.toString()) } }
+        }
+    }
     var importing by rememberSaveable { mutableStateOf(false) }
     val shown = remember(rows, filter, status) {
         rows.filter {
@@ -240,9 +248,21 @@ internal fun LakeSources(host: MainActivity) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("已启用 ${rows.count { it.enabled }} / ${rows.size}",
                                 Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
-                            TextButton({ host.startActivity<BookSourceActivity>() }) { Text("批量管理", color = Jade) }
+                            TextButton({ host.startActivity<BookSourceEditActivity>() }) { Text("新建", color = Jade) }
                             Text("导入", Modifier.clip(CircleShape).background(Jade).clickable { importing = true }
                                 .padding(horizontal = 18.dp, vertical = 10.dp), color = Paper, fontSize = 15.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton({ host.startActivity<BookSourceActivity> { putExtra("sourceAction",R.id.menu_group_manage) } }) { Text("分组",color = Jade) }
+                            TextButton({ host.startActivity<BookSourceActivity>() }) { Text("批量与校验",color = Jade) }
+                            TextButton({
+                                exporter.saveAllUseBookSourceToFile { file ->
+                                    destination.launch({
+                                        mode = HandleFileContract.EXPORT
+                                        fileData = HandleFileContract.FileData("bookSource.json",file,"application/json")
+                                    })
+                                }
+                            }) { Text("导出在用书源",color = Jade) }
                         }
                         OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
                             shape = CircleShape, singleLine = true, placeholder = { Text("搜索名称或分组") },
@@ -300,7 +320,7 @@ internal fun LakeSources(host: MainActivity) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text("导入书源", Modifier.padding(20.dp, 10.dp), color = Ink, fontWeight = FontWeight.Bold, fontSize = 21.sp)
             listOf("网络链接" to R.id.menu_import_onLine, "本地文件" to R.id.menu_import_local,
-                "扫描二维码" to R.id.menu_import_qr, "手动新建" to R.id.menu_add_book_source).forEach { (label, id) ->
+                "扫描二维码" to R.id.menu_import_qr).forEach { (label, id) ->
                 SettingRow(label) {
                     importing = false
                     host.startActivity<BookSourceActivity> { putExtra("sourceAction", id) }

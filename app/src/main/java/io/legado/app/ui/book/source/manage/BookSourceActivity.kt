@@ -178,6 +178,7 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
 
     private fun importAction(action: Int): Boolean {
         when (action) {
+            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
             R.id.menu_add_book_source -> startActivity<BookSourceEditActivity>()
             R.id.menu_import_qr -> qrResult.launch()
             R.id.menu_import_local -> importDoc.launch {
@@ -193,7 +194,6 @@ class BookSourceActivity : VMBaseActivity<ActivityBookSourceBinding, BookSourceV
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
         if (importAction(item.itemId)) return true
         when (item.itemId) {
-            R.id.menu_group_manage -> showDialogFragment<GroupManageDialog>()
 
             R.id.menu_sort_desc -> {
                 sortAscending = !sortAscending

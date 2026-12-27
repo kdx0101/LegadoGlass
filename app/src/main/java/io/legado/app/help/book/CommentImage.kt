@@ -1,5 +1,9 @@
 package io.legado.app.help.book
 
+import io.legado.app.constant.AppPattern
+import io.legado.app.constant.PreferKey
+import io.legado.app.utils.getPrefBoolean
+import splitties.init.appCtx
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
@@ -8,6 +12,24 @@ import io.legado.app.utils.fromJsonObject
 internal data class CommentImage(val image: String, val url: String?, val title: String) {
     companion object {
         private val target = Regex("""^\s*['"](https?://[^'"\s]+)['"]""", RegexOption.IGNORE_CASE)
+
+        fun displayFilter(): (String) -> String {
+            val chapters = appCtx.getPrefBoolean(PreferKey.showChapterComments,true)
+            val paragraphs = appCtx.getPrefBoolean(PreferKey.showParagraphComments,true)
+            if (chapters && paragraphs) return { it }
+            return filter@{ line ->
+                if (!line.contains("showFanqieComment") && !line.contains("showCmt")) return@filter line
+                val matcher = AppPattern.imgPattern.matcher(line)
+                val result = StringBuffer()
+                while (matcher.find()) {
+                    val comment = matcher.group(1)?.let { parse(it) } ?: continue
+                    if ((comment.title == "本章说" && !chapters) || (comment.title == "段评" && !paragraphs)) {
+                        matcher.appendReplacement(result,"")
+                    }
+                }
+                matcher.appendTail(result).toString()
+            }
+        }
 
         fun parse(src: String): CommentImage? {
             if (!src.contains("showFanqieComment") && !src.contains("showCmt")) return null

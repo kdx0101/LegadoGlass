@@ -12,17 +12,14 @@
 
         <menu>
 
-            <item
-                android:id="@+id/menu_group_manage"
-                android:title="@string/group_manage" />
-
+            <item android:id="@+id/shelf_group_hint" android:visible="false" android:title="@string/group" />
         </menu>
 
     </item>
 
     <item
-        android:id="@+id/menu_export_all_use_book_source"
-        android:title="@string/export_all_use_book_source" />
+        android:id="@+id/shelf_mark_read"
+        android:title="全部标为已读" />
 
     <item
         android:id="@+id/menu_open_book_info_by_click_title"

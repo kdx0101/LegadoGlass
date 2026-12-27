@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.appDb
+import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.TypographyPanel
@@ -50,8 +51,6 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                     SettingsLink("正文替换", R.drawable.ic_edit, "已启用 ${replacements.count { it.isEnabled }} 条") {
                         host.startActivity<ReplaceRuleActivity>()
                     }
-                    SettingsLine()
-                    SettingsLink("高亮规则", R.drawable.ic_image, "对话与提示") { panel = 3 }
                 }
                 SettingsGroup("目录与查词") {
                     SettingsLink("TXT 目录识别", R.drawable.ic_toc, "已启用 ${toc.count { it.enable }} 条") {
@@ -69,7 +68,8 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                     SettingsLink("背景与配色", R.drawable.ic_image) { panel = 1 }
                     SettingsLine()
                     SettingsLink("高亮规则", R.drawable.ic_translate, "对话与提示") { panel = 3 }
-                    SettingsLine()
+                }
+                SettingsGroup("页面布局") {
                     SettingsLink("页面边距", R.drawable.ic_shelf_depth) { host.showDialogFragment<PaddingConfigDialog>() }
                     SettingsLine()
                     SettingsLink("页眉与页脚", R.drawable.ic_history) { host.showDialogFragment<TipConfigDialog>() }
@@ -79,9 +79,18 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                     SettingsLine()
                     SettingsLink("自动翻页速度", R.drawable.ic_timer_black_24dp, "每页 ${speed} 秒") { panel = 4 }
                     SettingsLine()
-                    SettingsLink("屏幕与交互", R.drawable.ic_settings) { host.showDialogFragment<MoreConfigDialog>() }
+                    SettingsLink("点击区域",R.drawable.ic_shelf_grid) { host.showDialogFragment<ClickActionConfigDialog>() }
+                    SettingsLine()
+                    SettingsLink("屏幕与交互", R.drawable.ic_settings, "状态栏保护、常亮与手势") { host.showDialogFragment<MoreConfigDialog>() }
                 }
-                SettingsGroup("阅读增强") {
+                SettingsGroup("内容显示") {
+                    ToggleRow(PreferKey.showChapterComments,true,R.drawable.ic_toc,"本章说","显示书源提供的章节评论入口")
+                    SettingsLine()
+                    ToggleRow(PreferKey.showParagraphComments,true,R.drawable.ic_edit,"段评","显示书源提供的段落评论入口")
+                    SettingsLine()
+                    ToggleRow(PreferKey.replaceEnableDefault,true,R.drawable.ic_find_replace,"默认正文净化","已有书籍的单独设置优先")
+                }
+                SettingsGroup("阅读辅助") {
                     SettingsLink("预下载章节", R.drawable.ic_download_line,
                         if (preload == 0) "关闭" else "${preload} 章") { panel = 5 }
                     SettingsLine()

@@ -198,7 +198,10 @@ object ChapterProvider {
             stringBuilder.append("\n")
             durY += titleBottomSpacing
         }
-        contents.forEach { content ->
+        val filterComments = io.legado.app.help.book.CommentImage.displayFilter()
+        contents.forEach { original ->
+            val content = filterComments(original)
+            if (content !== original && content.isBlank()) return@forEach
             val chapterCard = content.contains("showFanqieComment(") && content.contains("qtbzs")
             if (book.getImageStyle().equals(Book.imgStyleText, true) && !chapterCard) {
                 //图片样式为文字嵌入类型
