@@ -18,16 +18,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import io.legado.app.R
+import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 import java.text.Collator
 import java.util.Locale
 
 internal val GridPaper = Color(0xfff4f8f7)
-private val sorts = listOf("更新排序","最近阅读","未读数量","书名排序")
+private val sorts = listOf("更新排序","最近阅读","未读数量","书名排序","手动排序","阅读或更新")
 private val gridTeal @Composable get() = if (isSystemInDarkTheme()) Jade else Color(0xff448a89)
 internal fun List<ShelfEntry>.sortedForShelf(order: Int): List<ShelfEntry> = when (order) {
     1 -> sortedByDescending { it.book.durChapterTime }
     2 -> sortedByDescending { it.unread }
+    4 -> sortedBy { it.book.order }
+    5 -> sortedByDescending { maxOf(it.book.latestChapterTime,it.book.durChapterTime) }
     3 -> {
         val collator = Collator.getInstance(Locale.CHINA)
         sortedWith { a,b -> collator.compare(a.book.name,b.book.name) }
@@ -96,19 +99,24 @@ internal fun GridBook(entry: ShelfEntry, current: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun RecentCard(entry: ShelfEntry, open: () -> Unit) {
+private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, open: () -> Unit) {
+    val tools = LocalShelfTools.current
     val book = entry.book
     val read = entry.read
     val chapter = book.durChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) } ?: "第${read}章"
     GlassPane(Modifier.fillMaxWidth(),19.dp,dark = isSystemInDarkTheme()) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = open)
+        Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { tools.open(entry) },onClick = open)
             .padding(horizontal = 14.dp,vertical = 9.dp),verticalAlignment = Alignment.CenterVertically) {
-            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(58.dp))
+            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(58.dp).combinedClickable(onLongClick = { tools.open(entry) },onClick = {
+                host.startActivity<io.legado.app.ui.book.info.BookInfoActivity> {
+                    putExtra("bookUrl",book.bookUrl); putExtra("name",book.name); putExtra("author",book.author)
+                }
+            }))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(if (read > 0) "最近阅读" else "待读",color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
+                Text("最近阅读  $position",color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
                 ShelfTitle(book.name, 16.sp, 21.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) Text(chapter,Modifier.weight(1f,fill = false),color = Ink.copy(.78f),
+                    if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) Text(chapter,Modifier.weight(1f,fill = false).combinedClickable(onLongClick = { tools.open(entry) },onClick = { tools.toc(book) }),color = Ink.copy(.78f),
                         fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                     if (LocalShelf.current.show(ShelfOption.Unread)) Text((if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) " · " else "") + if (book.totalChapterNum > 0) "${entry.unread}章未读" else "暂无目录",
                         color = Ink.copy(.75f),fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1)
@@ -130,16 +138,16 @@ private fun RecentCard(entry: ShelfEntry, open: () -> Unit) {
 }
 
 @Composable
-internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier) {
+internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier, compact: Boolean = false) {
     val dark = isSystemInDarkTheme()
     val fill = if (dark) Color(0xff194a4b) else Color(0xffdbf1ed)
     val ink = if (dark) Color(0xffbaf9ee) else Color(0xff155957)
-    Text("更新 +$count", modifier
+    Text(if (compact) "+$count" else "更新 +$count", modifier
         .clearAndSetSemantics { contentDescription = "新增 $count 章" }
         .background(fill.copy(.97f),CircleShape)
         .border(.7.dp,ink.copy(.10f),CircleShape)
-        .padding(horizontal = 7.dp,vertical = 3.dp),
-        fontSize = 11.sp,lineHeight = 15.sp,fontWeight = FontWeight.SemiBold,
+        .padding(horizontal = if (compact) 4.dp else 7.dp,vertical = if (compact) 1.dp else 3.dp),
+        fontSize = if (compact) 10.sp else 11.sp,lineHeight = 15.sp,fontWeight = FontWeight.SemiBold,
         color = ink,maxLines = 1,style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
 }
 
@@ -147,10 +155,13 @@ internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier) {
 internal fun ShelfSummary(entries: List<ShelfEntry>) {
     val style = LocalShelf.current
     if (!style.show(ShelfOption.Summary)) return
+    val tools = LocalShelfTools.current
     val updates = entries.count { it.hasUpdates }
+    val failed = entries.count { it.failed }
     Text("共 ${entries.size} 本" + (if (style.show(ShelfOption.Unread)) " · ${entries.count { it.unread > 0 }} 本有未读" else "") +
-        if (updates > 0 && style.show(ShelfOption.Updates)) " · $updates 本有更新" else "",
-        Modifier.padding(start = 23.dp), color = Ink,fontSize = 14.sp,lineHeight = 19.sp)
+        (if (updates > 0 && style.show(ShelfOption.Updates)) " · $updates 本有更新" else "") +
+        (if (failed > 0) " · $failed 本失败" else ""),
+        Modifier.padding(start = 23.dp,end = 12.dp).inkClick(true,tools.report), color = Ink,fontSize = 14.sp,lineHeight = 19.sp,maxLines = 2)
 }
 
 @Composable
@@ -159,22 +170,38 @@ internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: 
     Box(Modifier.padding(top = top + 58.dp)) { ShelfSummary(entries) }
     Column(Modifier.fillMaxWidth().padding(top = top + 150.dp)) {
         if (recent != null && LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
-            RecentCard(recent) { host.startActivityForBook(recent.book) }
+            val recentBooks = remember(entries,recent) {
+                (listOf(recent) + entries.filter { it.read > 0 }.sortedByDescending { it.book.durChapterTime })
+                    .distinctBy { it.book.bookUrl }.take(5)
+            }
+            key(recent.book.bookUrl) {
+                val pager = androidx.compose.foundation.pager.rememberPagerState { recentBooks.size }
+                androidx.compose.foundation.pager.HorizontalPager(state = pager,pageSpacing = 10.dp) { i ->
+                    val item = recentBooks[i]
+                    RecentCard(item,if (recentBooks.size > 1) "${i+1}/${recentBooks.size}" else "",host) {
+                        host.startActivityForBook(item.book)
+                    }
+                }
+            }
         }
-        if (LocalShelf.current.show(ShelfOption.Filters)) ShelfControls(entries.size,filter,choose)
+        if (LocalShelf.current.show(ShelfOption.Filters)) ShelfControls(entries,filter,choose)
     }
 }
 
 @Composable
-internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit) {
+internal fun ShelfControls(entries: List<ShelfEntry>, filter: Int, choose: (Int) -> Unit) {
+    val count = entries.size
+    var advanced by remember { mutableStateOf(false) }
+    if (advanced) AdvancedShelfFilter(filter,{ advanced = false },choose)
+    val quick = listOf(0,16,1,2)
     val view = androidx.compose.ui.platform.LocalView.current
     Box(Modifier.padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp),verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf("全部 $count","有未读","连载中","完结").forEachIndexed { i, name ->
-                    val selected = filter == i
-                    Box(Modifier.heightIn(min = 44.dp).selectable(selected,role = Role.Tab) { if (!selected) view.inkTick(); choose(i) },
+                listOf("全部 $count","有更新 ${entries.count { it.hasUpdates }}","在读","待读").forEachIndexed { i, name ->
+                    val selected = filter == quick[i]
+                    Box(Modifier.heightIn(min = 44.dp).selectable(selected,role = Role.Tab) { if (!selected) view.inkTick(); choose(quick[i]) },
                         contentAlignment = Alignment.Center) {
                         Text(name,Modifier.background(if (selected) Jade else gridTeal.copy(.065f),CircleShape)
                             .padding(horizontal = 9.dp,vertical = 4.dp),fontSize = 13.sp,lineHeight = 17.sp,
@@ -183,6 +210,8 @@ internal fun ShelfControls(count: Int, filter: Int, choose: (Int) -> Unit) {
                     }
                 }
             }
+            Text(if (filter in quick) "筛选⌄" else "已筛选⌄",Modifier.inkClick(true) { advanced = true }
+                .padding(start = 7.dp,top = 12.dp,bottom = 12.dp),color = Jade,fontSize = 13.sp)
         }
     }
 }

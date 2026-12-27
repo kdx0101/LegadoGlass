@@ -20,6 +20,17 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.entities.BookSource
 import io.legado.app.databinding.ActivityArrangeBookBinding
+import io.legado.app.ui.main.ManualShelfOrder
+import io.legado.app.ui.main.ShelfPins
+import io.legado.app.ui.main.ShelfEntry
+import io.legado.app.ui.main.RECENT_GROUP
+import io.legado.app.ui.main.UPDATED_GROUP
+import io.legado.app.ui.main.inGroup
+import io.legado.app.ui.main.smartNames
+import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.utils.startService
+import io.legado.app.constant.IntentAction
+import io.legado.app.service.ExportBookService
 import io.legado.app.model.CacheBook
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isWebFile
@@ -84,6 +95,21 @@ class BookshelfManageActivity :
     private val waitDialog by lazy { WaitDialog(this) }
     private val cacheMode by lazy { intent.getBooleanExtra("cacheMode", false) }
 
+    private val exportSelected = registerForActivityResult(HandleFileContract()) { result ->
+        val uri = result.uri ?: return@registerForActivityResult
+        val path = if (uri.scheme == "content") uri.toString() else uri.path ?: return@registerForActivityResult
+        val type = if (AppConfig.exportType == 1) "epub" else "txt"
+        viewModel.exportUrls.forEach { url ->
+            startService<ExportBookService> {
+                action = IntentAction.start
+                putExtra("bookUrl",url)
+                putExtra("exportType",type)
+                putExtra("exportPath",path)
+            }
+        }
+        viewModel.exportUrls = emptyList()
+    }
+
     private fun downloadSelection() {
         val selected = adapter.selection.toList()
         val targets = selected.filter { !it.isLocal && !it.isAudio && !it.isWebFile && it.totalChapterNum > 0 }
@@ -126,7 +152,7 @@ class BookshelfManageActivity :
         viewModel.groupId = intent.getLongExtra("groupId", -1)
         lifecycleScope.launch {
             viewModel.groupName = withContext(IO) {
-                if (viewModel.groupId == 0L) "未分组" else appDb.bookGroupDao.getByID(viewModel.groupId)?.groupName
+                if (viewModel.groupId == 0L) "未分组" else smartNames[viewModel.groupId] ?: appDb.bookGroupDao.getByID(viewModel.groupId)?.groupName
                     ?: getString(R.string.no_group)
             }
             upTitle()
@@ -239,11 +265,20 @@ class BookshelfManageActivity :
     private fun upBookDataByGroupId() {
         booksFlowJob?.cancel()
         booksFlowJob = lifecycleScope.launch {
-            val bookSort = AppConfig.getBookSortByGroupId(viewModel.groupId)
+            val bookSort = if (intent.getBooleanExtra("manualOrder",false) &&
+                intent.getLongExtra("groupId",-1) == viewModel.groupId) 3 else AppConfig.getBookSortByGroupId(viewModel.groupId)
             val source = if (viewModel.groupId == 0L) {
                 appDb.bookDao.flowByGroup(BookGroup.IdAll).combine(appDb.bookGroupDao.flowSelect()) { rows, groups ->
                     val mask = groups.fold(0L) { acc, group -> acc or group.groupId }
                     rows.filter { (it.group and mask) == 0L }
+                }
+            } else if (viewModel.groupId == RECENT_GROUP || viewModel.groupId == UPDATED_GROUP) {
+                val marks = getSharedPreferences("shelf_read_marks",0)
+                val last = getSharedPreferences("lake_shelf",0).getString(io.legado.app.ui.book.read.ReadBookActivity.LAST_READER_BOOK,null)
+                appDb.bookDao.flowByGroup(BookGroup.IdAll).combine(appDb.readRecordDao.watchedTitles()) { rows, history ->
+                    val titles = history.toSet()
+                    rows.map { ShelfEntry(it,it.name in titles || it.bookUrl == last,marks.getInt(it.bookUrl,0)) }
+                        .inGroup(viewModel.groupId,0L).map { it.book }
                 }
             } else appDb.bookDao.flowByGroup(viewModel.groupId)
             source.map { list ->
@@ -256,8 +291,9 @@ class BookshelfManageActivity :
                         o1.name.cnCompare(o2.name)
                     }
 
-                    3 -> list.sortedBy {
-                        it.order
+                    3 -> {
+                        val positions = ManualShelfOrder.positions(viewModel.groupId)
+                        list.sortedBy { it.order }.sortedBy { positions[it.bookUrl] ?: Int.MAX_VALUE }
                     }
 
                     4 -> list.sortedByDescending {
@@ -315,6 +351,26 @@ class BookshelfManageActivity :
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
         when (item?.itemId) {
+            R.id.shelf_pin -> ShelfPins.toggle(adapter.selection)
+            R.id.shelf_read -> {
+                val selection = adapter.selection.toList()
+                alert("标为已读","清除所选 ${selection.size} 本的未读和更新提示，保留阅读位置。") {
+                    noButton()
+                    okButton { ShelfPins.mark(selection) }
+                }
+            }
+            R.id.shelf_check -> {
+                // Keep long source URLs out of the Binder result.
+                getSharedPreferences("lake_shelf",0).edit()
+                    .putStringSet("pending_check",adapter.selection.map { it.bookUrl }.toSet()).apply()
+                setResult(RESULT_OK,android.content.Intent().putExtra("checkBooks",true))
+                finish()
+            }
+            R.id.shelf_export -> {
+                viewModel.exportUrls = adapter.selection.filter { !it.isAudio && !it.isWebFile }.map { it.bookUrl }
+                if (viewModel.exportUrls.isEmpty()) alert("没有可导出的文字书籍") { okButton {} }
+                else exportSelected.launch { title = "选择书籍导出目录" }
+            }
             R.id.shelf_cache_selection -> downloadSelection()
             R.id.menu_del_selection -> alertDelSelection()
             R.id.menu_update_enable ->
@@ -395,7 +451,11 @@ class BookshelfManageActivity :
     }
 
     override fun updateBook(vararg book: Book) {
-        viewModel.updateBook(*book)
+        val order = book.iterator()
+        val changed = book.map { it.bookUrl }.toSet()
+        val arranged = books.orEmpty().map { if (it.bookUrl in changed && order.hasNext()) order.next() else it }
+        books = arranged
+        ManualShelfOrder.save(viewModel.groupId,arranged)
     }
 
     override fun deleteBook(book: Book) {

@@ -45,10 +45,22 @@ import kotlin.coroutines.resume
  */
 @Suppress("PrivatePropertyName")
 class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
-    ChangeBookSourceDialog.CallBack, io.legado.app.ui.book.read.ReaderAppearanceHost {
+    io.legado.app.ui.book.changecover.ChangeCoverDialog.CallBack, ChangeBookSourceDialog.CallBack, io.legado.app.ui.book.read.ReaderAppearanceHost {
     private val shelfSource by viewModels<BookInfoViewModel>()
 
     override val oldBook: Book? get() = shelfSource.bookData.value
+
+    private var coverBook: String? = null
+
+    internal fun changeShelfCover(book: Book) {
+        coverBook = book.bookUrl
+        io.legado.app.ui.book.changecover.ChangeCoverDialog(book.name,book.author)
+            .show(supportFragmentManager,"shelfCover")
+    }
+
+    override fun coverChangeTo(coverUrl: String) {
+        coverBook?.let { url -> viewModel.editShelfBook(url) { it.customCoverUrl = coverUrl } }
+    }
 
     fun chooseShelfSource(book: Book) {
         if (supportFragmentManager.isStateSaved || supportFragmentManager.findFragmentByTag("shelf-source") != null) return
@@ -67,6 +79,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     private var exitTime = 0L
     private val EXIT_INTERVAL = 2000L
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        coverBook = savedInstanceState?.getString("coverBook")
         binding.root.addView(androidx.compose.ui.platform.ComposeView(this).apply { setContent { LakeHome(this@MainActivity) } })
         onBackPressedDispatcher.addCallback(this) {
             if (System.currentTimeMillis() - exitTime > EXIT_INTERVAL) {
@@ -188,6 +201,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("coverBook",coverBook)
         super.onSaveInstanceState(outState)
         if (AppConfig.autoRefreshBook) {
             outState.putBoolean("isAutoRefreshedBook", true)

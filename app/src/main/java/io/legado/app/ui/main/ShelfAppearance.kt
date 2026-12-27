@@ -29,7 +29,7 @@ internal enum class ShelfOption(val title: String, val initial: Int = 1, vararg 
     Columns("每行数量",0,"3 本","4 本","5 本"), Lines("书名行数",1,"1 行","2 行"),
     Radius("封面圆角",1,"小","标准","大"), Shadow("封面阴影"),
     Density("列表密度",1,"紧凑","标准","宽松"), Author("作者"), Latest("最新章节"),
-    Labels("书籍标签"), Time("更新时间"),
+    Labels("书籍标签"), Time("更新时间"), Source("书源名称",0),
     Angle("倾斜角度",1,"25°","42°","55°"), Size("封面大小",1,"小","标准","大"),
     Depth("景深效果"), Motion("滑动动画"), Card("底部信息卡")
 }
@@ -53,7 +53,7 @@ private enum class StyleSection(val title: String, val icon: Int, val detail: St
     Grid("九宫格",R.drawable.ic_shelf_grid,"列数、书名与封面",listOf(
         ShelfOption.Columns,ShelfOption.Lines,ShelfOption.Radius,ShelfOption.Shadow)),
     ListMode("列表",R.drawable.ic_shelf_list,"信息密度与显示内容",listOf(
-        ShelfOption.Density,ShelfOption.Author,ShelfOption.Latest,ShelfOption.Labels,ShelfOption.Time)),
+        ShelfOption.Density,ShelfOption.Author,ShelfOption.Latest,ShelfOption.Labels,ShelfOption.Time,ShelfOption.Source)),
     Carousel("3D 轮播",R.drawable.ic_shelf_depth,"角度、景深与动画",listOf(
         ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.Motion,ShelfOption.Card))
 }

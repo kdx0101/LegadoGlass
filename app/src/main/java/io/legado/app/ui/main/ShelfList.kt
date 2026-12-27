@@ -67,6 +67,7 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
+                    ShelfFlags(entry,Modifier.padding(end = if (entry.pinned || entry.failed) 4.dp else 0.dp))
                     ShelfTitle(book.name, 17.sp, 22.sp, Modifier.weight(1f).padding(end = 7.dp))
                     if (style.show(ShelfOption.Unread) && unread > 0) Row(Modifier.background(Jade.copy(.11f), CircleShape)
                         .clearAndSetSemantics { contentDescription = "未读 $unread 章" }
@@ -109,6 +110,8 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                         color = Ink,fontSize = 13.5.sp,lineHeight = 19.sp,
                         maxLines = 1,overflow = TextOverflow.Ellipsis)
                 }
+                if (style.show(ShelfOption.Source) && book.originName.isNotBlank())
+                    Text(book.originName,color = secondary,fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 if (style.show(ShelfOption.Time) && book.latestChapterTime > 0) {
                     val stamp = androidx.compose.runtime.remember(book.latestChapterTime) {
                         java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.CHINA)

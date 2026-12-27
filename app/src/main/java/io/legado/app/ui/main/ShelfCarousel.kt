@@ -40,7 +40,7 @@ private val statusField = Regex("""(?:书籍状态|连载状态|作品状态|状
 private val categoryField = Regex("""(?:书籍分类|作品分类|分类)\s*[:：]\s*([\p{L}]{2,10})""")
 private val tagBreak = Regex("""[,，、|/\s·]+""")
 
-internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0) {
+internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0, val pinned: Boolean = false) {
     private val tags = book.kind.orEmpty().split(tagBreak).filter { it.isNotBlank() }
     private val state = tags.firstOrNull { it in listOf("连载","连载中","已完结","已完本","完结","完本") }
         ?: statusField.find(book.intro.orEmpty())?.groupValues?.get(1)
@@ -70,20 +70,13 @@ internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0) {
     val latest = book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) }
 }
 
-internal fun List<ShelfEntry>.shelfFilter(filter: Int) = when (filter) {
-    1 -> filter { it.unread > 0 }
-    2 -> filter { it.ongoing }
-    3 -> filter { it.completed }
-    else -> this
-}
-
 @Composable
 internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visible: List<ShelfEntry>,
     room: Dp, modifier: Modifier, filter: Int, choose: (Int) -> Unit, order: Int, focusUrl: String?, focus: (String) -> Unit) {
     Column(modifier.fillMaxWidth()) {
         ShelfSummary(entries)
         if (LocalShelf.current.show(ShelfOption.Filters)) Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.38f),CircleShape)) {
-            ShelfControls(entries.size,filter,choose)
+            ShelfControls(entries,filter,choose)
         }
         if (visible.isNotEmpty()) key(filter,order,visible.size) {
             ShelfPages(host,visible,room,if (isSystemInDarkTheme()) Jade else Color(0xff388588),focusUrl,focus)
@@ -95,6 +88,7 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
 private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, accent: Color,
     focusUrl: String?, focus: (String) -> Unit) {
     // Start at a multiple of the real count. A singleton never scrolls.
+    val tools = LocalShelfTools.current
     val style = LocalShelf.current
     val motion = InkAppearance.motion && style.show(ShelfOption.Motion)
     val angle = listOf(25f,42f,55f)[style[ShelfOption.Angle]]
@@ -106,7 +100,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
     val scope = rememberCoroutineScope()
     val index = pager.currentPage % count
     val selected = items[index]
-    LaunchedEffect(pager.settledPage) {
+    LaunchedEffect(pager.settledPage,selected.book.bookUrl) {
         focus(items[pager.settledPage % count].book.bookUrl)
         if (count > 1 && (pager.settledPage == 0 || pager.settledPage == pager.pageCount - 1))
             pager.scrollToPage(middle + index)
@@ -166,7 +160,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                     .shadow((23f - 11f * depth).dp, shape, clip = false,
                         ambientColor = Color(0x70334846), spotColor = Color(0x9442352d))
                     .shadow(5.dp,shape).background(Paper).combinedClickable(
-                        onLongClick = { details(book) },
+                        onLongClick = { tools.open(entry) },
                         onClick = {
                             if (page == pager.currentPage) host.startActivityForBook(book)
                             else scope.launch { if (motion) pager.animateScrollToPage(page) else pager.scrollToPage(page) }
@@ -183,6 +177,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                         .04f to Color.Black.copy(.19f), .065f to Color.Transparent,
                         .975f to Color.Transparent, 1f to Color.White.copy(.18f)
                     )).border(.7.dp, Color.White.copy(.28f),shape))
+                    ShelfFlags(entry,Modifier.align(Alignment.TopStart).padding(7.dp))
                     if (!style.show(ShelfOption.Card) && style.show(ShelfOption.Updates) &&
                         entry.hasUpdates && page == pager.currentPage) {
                         ChapterUpdateBadge(entry.updateCount,Modifier.align(Alignment.BottomStart).padding(9.dp))
@@ -221,7 +216,12 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                 Spacer(Modifier.size(length,7.dp).background(lerp(Ink.copy(.21f),accent,weight),CircleShape))
             }
         }
-        Text("${index + 1} / ${items.size}",Modifier.padding(start = 11.dp),color = Ink.copy(.64f),fontSize = 14.sp)
+        var locating by remember { mutableStateOf(false) }
+        if (locating) ShelfLocator(items,{ locating = false }) { target ->
+            locating = false
+            scope.launch { pager.scrollToPage(middle + target) }
+        }
+        Text("${index + 1} / ${items.size} ﹀",Modifier.clickable { locating = true }.padding(9.dp),color = Ink.copy(.64f),fontSize = 14.sp)
     }
     if (style.show(ShelfOption.Card)) Box(Modifier.graphicsLayer {
         alpha = if (!motion) 1f else 1f - abs(pager.currentPageOffsetFraction) * 1.6f

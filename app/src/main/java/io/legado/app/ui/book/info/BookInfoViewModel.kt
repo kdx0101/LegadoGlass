@@ -380,17 +380,6 @@ class BookInfoViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    fun topBook() {
-        execute {
-            bookData.value?.let { book ->
-                val minOrder = appDb.bookDao.minOrder
-                book.order = minOrder - 1
-                book.durChapterTime = System.currentTimeMillis()
-                appDb.bookDao.update(book)
-            }
-        }
-    }
-
     fun saveBook(book: Book?, success: (() -> Unit)? = null) {
         book ?: return
         execute {

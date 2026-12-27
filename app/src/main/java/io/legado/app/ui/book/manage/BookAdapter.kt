@@ -171,19 +171,6 @@ class BookAdapter(context: Context, val callBack: CallBack) :
     private var isMoved = false
 
     override fun swap(srcPosition: Int, targetPosition: Int): Boolean {
-        val srcItem = getItem(srcPosition)
-        val targetItem = getItem(targetPosition)
-        if (srcItem != null && targetItem != null) {
-            if (srcItem.order == targetItem.order) {
-                for ((index, item) in getItems().withIndex()) {
-                    item.order = index + 1
-                }
-            } else {
-                val pos = srcItem.order
-                srcItem.order = targetItem.order
-                targetItem.order = pos
-            }
-        }
         swapItem(srcPosition, targetPosition)
         isMoved = true
         return true

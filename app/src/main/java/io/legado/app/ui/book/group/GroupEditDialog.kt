@@ -110,6 +110,10 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
                     bookGroup?.let {
                         it.groupName = groupName
                         it.cover = coverPath
+                        if (it.bookSort != bookSort) {
+                            requireContext().getSharedPreferences("lake_shelf",0).edit()
+                                .remove("order_${it.groupId}").apply()
+                        }
                         it.bookSort = bookSort
                         it.enableRefresh = enableRefresh
                         viewModel.upGroup(it) {

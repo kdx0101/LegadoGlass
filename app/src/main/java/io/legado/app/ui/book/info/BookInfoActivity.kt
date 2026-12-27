@@ -245,6 +245,10 @@ class BookInfoActivity :
     }
 
     private fun showBookTools(menu: Menu) {
+        menu.findItem(R.id.menu_top)?.apply {
+            isVisible = viewModel.inBookshelf
+            title = if (viewModel.bookData.value?.let { io.legado.app.ui.main.ShelfPins.has(it) } == true) "取消置顶" else "置顶书籍"
+        }
         menu.findItem(R.id.menu_can_update)?.isChecked =
             viewModel.bookData.value?.canUpdate ?: true
         menu.findItem(R.id.menu_split_long_chapter)?.isChecked =
@@ -305,7 +309,7 @@ class BookInfoActivity :
                 }
             }
 
-            R.id.menu_top -> viewModel.topBook()
+            R.id.menu_top -> viewModel.bookData.value?.let { io.legado.app.ui.main.ShelfPins.toggle(listOf(it)) }
             R.id.menu_set_source_variable -> setSourceVariable()
             R.id.menu_set_book_variable -> setBookVariable()
             R.id.menu_copy_book_url -> viewModel.getBook()?.bookUrl?.let {

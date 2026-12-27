@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <item android:id="@+id/shelf_pin" android:title="置顶 / 取消置顶" />
+    <item android:id="@+id/shelf_read" android:title="所选标为已读" />
+    <item android:id="@+id/shelf_check" android:title="检查所选更新" />
+    <item android:id="@+id/shelf_export" android:title="导出所选书籍" />
     <item android:id="@+id/shelf_cache_selection" android:title="批量缓存" />
     <item
         android:id="@+id/menu_del_selection"

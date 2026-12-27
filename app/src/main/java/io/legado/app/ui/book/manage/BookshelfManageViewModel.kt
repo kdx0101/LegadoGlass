@@ -27,6 +27,7 @@ import java.io.File
 
 
 class BookshelfManageViewModel(application: Application) : BaseViewModel(application) {
+    var exportUrls: List<String> = emptyList()
     var groupId: Long = -1L
     var groupName: String? = null
     val batchChangeSourceState = MutableLiveData<Boolean>()

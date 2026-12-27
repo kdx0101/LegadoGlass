@@ -1,0 +1,55 @@
+package io.legado.app
+
+import io.legado.app.constant.BookType
+import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookGroup
+import io.legado.app.ui.main.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class ShelfRulesTest {
+    private fun entry(group: Long = 0, added: Int = 0, marked: Int = 0,
+                      type: Int = BookType.text, recorded: Boolean = false) = ShelfEntry(
+        Book(name = "样书",origin = "source",bookUrl = "book",group = group,type = type,
+            latestChapterTime = 20,durChapterTime = 10,lastCheckCount = added,
+            totalChapterNum = 10,kind = "连载中"),recorded,marked
+    )
+
+    @Test fun unreadIsNotAnUpdate() {
+        val old = entry()
+        val fresh = entry(added = 2,recorded = true)
+        val books = listOf(old,fresh)
+        assertEquals(listOf(fresh),books.shelfFilter(16))
+        assertEquals(books,books.shelfFilter(32))
+        assertEquals(listOf(old),books.shelfFilter(2))
+        assertEquals(listOf(fresh),books.shelfFilter(1 or 4 or 16 or 64))
+        assertTrue(books.shelfFilter(2 or 16).isEmpty())
+    }
+
+    @Test fun markingDoesNotMoveReadingPosition() {
+        val marked = entry(added = 3,marked = 10,recorded = true)
+        assertEquals(1,marked.read)
+        assertEquals(0,marked.unread)
+        assertFalse(marked.hasUpdates)
+        assertEquals(1,entry(added = 3,marked = 9).updateCount)
+    }
+
+    @Test fun groupsUseTheirOwnBitsAndIgnoreDeletedGroups() {
+        val shared = entry(group = 3)
+        val orphan = entry(group = 8)
+        val books = listOf(shared,orphan)
+        assertEquals(listOf(shared),books.inGroup(1,3))
+        assertEquals(listOf(shared),books.inGroup(2,3))
+        assertEquals(listOf(orphan),books.inGroup(0,3))
+        assertEquals(books,books.inGroup(BookGroup.IdAll,3))
+    }
+
+    @Test fun smartGroupsSeparateErrorsAndUpdates() {
+        val failed = entry(type = BookType.updateError)
+        val fresh = entry(added = 2)
+        val books = listOf(fresh,failed)
+        assertEquals(listOf(failed),books.inGroup(BookGroup.IdError,0))
+        assertEquals(listOf(fresh),books.inGroup(UPDATED_GROUP,0))
+        assertEquals(listOf(failed),books.shelfFilter(48))
+    }
+}

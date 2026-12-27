@@ -155,22 +155,30 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         }
     }
 
-    internal data class ShelfRefresh(val running: Boolean = false, val message: String = "")
+    internal data class ShelfRefresh(val running: Boolean = false, val message: String = "",
+        val failed: Set<String> = emptySet(), val updated: Set<String> = emptySet())
     private val refreshState = MutableStateFlow(ShelfRefresh())
     internal val shelfRefresh = refreshState.asStateFlow()
+    private val lastReport = MutableStateFlow(ShelfRefresh())
+    internal val shelfReport = lastReport.asStateFlow()
     private var manualCheck: Job? = null
 
-    internal fun refreshOngoing(entries: List<ShelfEntry>) {
+    internal fun refreshOngoing(entries: List<ShelfEntry>, includeUnknown: Boolean = false) {
+        checkSelection(entries.filter { it.ongoing || (includeUnknown && !it.completed) }.map { it.book })
+    }
+
+    internal fun checkSelection(books: List<Book>) {
         if (refreshState.value.running) return
-        val urls = entries.filter { it.ongoing && !it.book.isLocal && !it.book.isWebFile && it.book.canUpdate }
-            .map { it.book.bookUrl }.distinct()
+        val urls = books.filter { !it.isLocal && !it.isWebFile && it.canUpdate }.map { it.bookUrl }.distinct()
         manualCheck?.cancel()
         manualCheck = viewModelScope.launch {
+            val failures = linkedSetOf<String>()
+            val changed = linkedSetOf<String>()
             var added = 0
             var updated = 0
             var failed = 0
             urls.forEachIndexed { i, url ->
-                refreshState.value = ShelfRefresh(true, "检查连载  ${i + 1} / ${urls.size}")
+                refreshState.value = ShelfRefresh(true, "检查更新  ${i + 1} / ${urls.size}")
                 val delta = try {
                     withTimeoutOrNull(45000L) {
                         withContext(Dispatchers.IO) { updateToc(url, manual = true) }
@@ -180,26 +188,50 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
                     AppLog.put("检查连载失败", e)
                     null
                 }
-                if (delta == null) failed++
+                if (delta == null) {
+                    withContext(Dispatchers.IO) {
+                        appDb.runInTransaction {
+                            appDb.bookDao.getBook(url)?.takeIf { it.canUpdate && !it.isNotShelf && !it.isUpError }?.let {
+                                it.addType(BookType.updateError)
+                                appDb.bookDao.update(it)
+                            }
+                        }
+                    }
+                    failures.add(url)
+                    failed++
+                }
                 else if (delta > 0) {
+                    changed.add(url)
                     updated++
                     added += delta
                 }
             }
             val result = when {
-                urls.isEmpty() -> "暂无可检查的连载书籍"
+                urls.isEmpty() -> "暂无可检查的书籍"
                 failed == urls.size -> "${urls.size} 本检查失败，请稍后重试"
-                updated > 0 -> "$updated 本更新 · 新增 $added 章"
+                updated > 0 -> "已检查 ${urls.size} 本 · $updated 本更新 · 新增 $added 章"
                 else -> "已检查 ${urls.size - failed} 本 · 暂无更新"
             }
             val partial = if (failed in 1 until urls.size) "\n$failed 本失败" else ""
-            refreshState.value = ShelfRefresh(message = result + partial)
+            lastReport.value = ShelfRefresh(message = result + partial, failed = failures, updated = changed)
+            refreshState.value = lastReport.value
             delay(3200)
             refreshState.value = ShelfRefresh()
         }
     }
 
-    // Serialize manual and automatic checks for the same title without retaining book URLs.
+    internal fun editShelfBook(url: String, edit: (Book) -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            appDb.runInTransaction {
+                appDb.bookDao.getBook(url)?.let { book ->
+                    edit(book)
+                    appDb.bookDao.update(book)
+                }
+            }
+        }
+    }
+
+    // Serialize concurrent manual and automatic checks per title.
     private val tocLocks = Array(32) { Mutex() }
     private suspend fun updateToc(bookUrl: String, manual: Boolean = false): Int? =
         tocLocks[bookUrl.hashCode() and 31].withLock { loadToc(bookUrl, manual) }
@@ -237,6 +269,8 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
                     book.lastCheckCount = current.lastCheckCount
                     book.latestChapterTime = current.latestChapterTime
                 }
+                book.canUpdate = current.canUpdate
+                book.customCoverUrl = current.customCoverUrl
                 book.group = current.group
                 book.order = current.order
                 book.removeType(BookType.updateError)

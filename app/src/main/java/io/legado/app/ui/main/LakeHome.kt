@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.book.isWebFile
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.pullToRefresh
@@ -259,6 +260,7 @@ internal fun Jacket(name: String, author: String, cover: String?, origin: String
 internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean) {
     val book = entry.book
     val style = LocalShelf.current
+    val compact = style[ShelfOption.Columns] > 0
     val shape = RoundedCornerShape((5 + 5 * style[ShelfOption.Radius]).dp)
     val shadow = style.show(ShelfOption.Shadow)
     Box(modifier.shadow(if (shadow) 7.dp else 0.dp,shape,clip = false,ambientColor = Color(0x42324441),
@@ -274,17 +276,18 @@ internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean)
                     drawLayer(layer)
                 }, ratio = .76f,framed = false)
         if (entry.hasUpdates && style.show(ShelfOption.Updates)) {
-            ChapterUpdateBadge(entry.updateCount, Modifier.align(Alignment.BottomStart).padding(6.dp))
+            ChapterUpdateBadge(entry.updateCount, Modifier.align(Alignment.BottomStart).padding(if (compact) 3.dp else 6.dp),compact)
         }
+        ShelfFlags(entry,Modifier.align(Alignment.TopStart).padding(3.dp))
         val unread = entry.unread
         if (unread > 0 && style.show(ShelfOption.Unread)) {
-            GlassPane(Modifier.align(Alignment.TopEnd).padding(6.dp)
+            GlassPane(Modifier.align(if (entry.pinned || entry.failed) Alignment.CenterEnd else Alignment.TopEnd).padding(4.dp)
                 .clearAndSetSemantics { contentDescription = "未读 $unread 章" },
                 12.dp, layer, dark = true, sourceOrigin = { origin }) {
-                Row(Modifier.background(Color.Black.copy(.16f)).padding(horizontal = 6.dp,vertical = 2.dp),
+                Row(Modifier.background(Color.Black.copy(.16f)).padding(horizontal = if (compact) 4.dp else 6.dp,vertical = if (compact) 1.dp else 2.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.size(6.dp).background(Color(0xffb5e8e0),RoundedCornerShape(50)))
-                    Text(unread.toString(),Modifier.padding(start = 4.dp),fontSize = 11.sp,lineHeight = 15.sp,
+                    if (!compact) Spacer(Modifier.size(6.dp).background(Color(0xffb5e8e0),RoundedCornerShape(50)))
+                    Text(if (compact && unread > 9999) "9999+" else unread.toString(),Modifier.padding(start = if (compact) 0.dp else 4.dp),maxLines = 1,fontSize = if (compact) 10.sp else 11.sp,lineHeight = 15.sp,
                         fontFamily = FontFamily.Monospace,fontWeight = FontWeight.Medium,color = Color.White)
                 }
             }
@@ -305,7 +308,8 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     var appearance by remember { mutableStateOf(false) }
     var sorting by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
-    var groupId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1L) }
+    var groupId by remember(prefs) { mutableLongStateOf(prefs.getLong("current_group",-1L)) }
+    LaunchedEffect(groupId) { prefs.edit().putLong("current_group",groupId).apply() }
     val groups by remember { appDb.bookGroupDao.flowSelect() }.collectAsStateWithLifecycle(null)
     val custom = groups.orEmpty().filter { it.groupId > 0 }
     val mask = custom.fold(0L) { value, group -> value or group.groupId }
@@ -313,12 +317,38 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     LaunchedEffect(groups,groupId) {
         if (groups != null && groupId > 0 && active == null) groupId = -1L
     }
-    fun manage(cache: Boolean) = host.startActivity<io.legado.app.ui.book.manage.BookshelfManageActivity> {
+    val batch = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.data?.getBooleanExtra("checkBooks",false) == true) {
+            val urls = prefs.getStringSet("pending_check",emptySet()).orEmpty()
+            prefs.edit().remove("pending_check").apply()
+            updates.checkSelection(books.filter { it.bookUrl in urls })
+        }
+    }
+    fun manage(cache: Boolean) = batch.launch(android.content.Intent(host,
+        io.legado.app.ui.book.manage.BookshelfManageActivity::class.java).apply {
         putExtra("cacheMode",cache)
         putExtra("groupId",groupId)
-    }
+        putExtra("manualOrder",prefs.getInt("order_$groupId",-1) == 4)
+    })
     val marks = remember(host) { host.getSharedPreferences("shelf_read_marks",0) }
     var revision by remember { mutableIntStateOf(0) }
+    var report by remember { mutableStateOf(false) }
+    var unknown by remember { mutableStateOf(prefs.getBoolean("check_unknown",false)) }
+    var currentTools by remember { mutableStateOf<String?>(null) }
+    var target by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val toc = androidx.activity.compose.rememberLauncherForActivityResult(io.legado.app.ui.book.toc.TocActivityResult()) { result ->
+        val b = books.find { it.bookUrl == target }
+        if (b != null && result != null) host.startActivityForBook(b) {
+            putExtra("shelfChapter",result.first)
+            putExtra("shelfPosition",result.second)
+        }
+        target = null
+    }
+    val tools = remember(toc) { ShelfTools({ currentTools = it.book.bookUrl },
+        { target = it.bookUrl; toc.launch(it.bookUrl) },{ report = true }) }
+    val manager: io.legado.app.ui.book.manage.BookshelfManageViewModel = viewModel()
     if (appearance) ShelfAppearance(style) { appearance = false }
     var mode by remember(prefs) {
         val previous = if (prefs.getBoolean("list_mode",false)) "list" else "grid"
@@ -330,30 +360,45 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val carousel = mode == "carousel" && books.isNotEmpty()
     val standard = !carousel && books.isNotEmpty()
     var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-    var sort by remember(prefs) { mutableIntStateOf(prefs.getInt("shelf_sort",
-        prefs.getInt(if (listMode) "list_sort" else "grid_sort",0)).coerceIn(0,3)) }
+    val defaultSort = prefs.getInt("shelf_sort",prefs.getInt(if (listMode) "list_sort" else "grid_sort",0))
+    val inherited = when (active?.bookSort) {
+        0 -> 1
+        1 -> 0
+        2 -> 3
+        3 -> 4
+        4 -> 5
+        else -> if (groupId == RECENT_GROUP) 1 else defaultSort
+    }
+    var sort by remember(groupId,inherited) { mutableIntStateOf(prefs.getInt("order_$groupId",inherited).coerceIn(0,5)) }
     val sortShelf: (Int) -> Unit = {
         sort = it
-        prefs.edit().putInt("shelf_sort", it).apply()
+        prefs.edit().putInt("order_$groupId",it).apply()
+        if (it == 4) manage(false)
     }
     val history by remember { appDb.readRecordDao.watchedTitles().map { it.toSet() } }
         .collectAsStateWithLifecycle(emptySet())
     val lastUrl = prefs.getString(ReadBookActivity.LAST_READER_BOOK,null)
     DisposableEffect(marks) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "revision") { revision++; filter = 0 }
+            if (key == "revision") revision++
         }
         marks.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { marks.unregisterOnSharedPreferenceChangeListener(listener) }
+        ManualShelfOrder.prefs.registerOnSharedPreferenceChangeListener(listener)
+        ShelfPins.prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            marks.unregisterOnSharedPreferenceChangeListener(listener)
+            ManualShelfOrder.prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            ShelfPins.prefs.unregisterOnSharedPreferenceChangeListener(listener)
+        }
     }
     val allEntries = remember(library,history,lastUrl,revision) {
-        books.map { ShelfEntry(it, it.name in history || it.bookUrl == lastUrl,marks.getInt(it.bookUrl,0)) }
+        books.map { ShelfEntry(it, it.name in history || it.bookUrl == lastUrl,marks.getInt(it.bookUrl,0),ShelfPins.has(it)) }
     }
     val entries = remember(allEntries,groupId,mask) {
-        allEntries.filter { inShelfGroup(it.book.group,groupId,mask) }
+        allEntries.inGroup(groupId,mask)
     }
     if (sorting) ShelfSort(sort,sortShelf) { sorting = false }
-    if (picking) ShelfGroups(host,custom,books,groupId,mask,{ picking = false },{ sorting = true }) {
+    if (picking) ShelfGroups(host,custom,allEntries,groupId,mask,{ picking = false },{ sorting = true }) {
         groupId = it
         filter = 0
         focusUrl = null
@@ -362,7 +407,12 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     LaunchedEffect(style.show(ShelfOption.Filters)) {
         if (!style.show(ShelfOption.Filters)) filter = 0
     }
-    val displayed = remember(entries,filter,sort) { entries.shelfFilter(filter).sortedForShelf(sort) }
+    val displayed = remember(entries,filter,sort,groupId,revision) {
+        val ordered = entries.shelfFilter(filter).sortedForShelf(sort)
+        val positions = if (sort == 4) ManualShelfOrder.positions(groupId) else emptyMap()
+        val arranged = if (positions.isEmpty()) ordered else ordered.sortedBy { positions[it.book.bookUrl] ?: Int.MAX_VALUE }
+        arranged.sortedByDescending { it.pinned }
+    }
     val recent = entries.firstOrNull { it.book.bookUrl == lastUrl } ?: entries.firstOrNull { it.read > 0 }
     val count = if (listMode) 1 else 3 + style[ShelfOption.Columns]
     val screen = LocalConfiguration.current.screenHeightDp.dp
@@ -376,8 +426,25 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         remote = { host.startActivity<io.legado.app.ui.book.import.remote.RemoteBookActivity>() }
     )
     val refresh by updates.shelfRefresh.collectAsStateWithLifecycle()
-    androidx.compose.runtime.CompositionLocalProvider(LocalShelf provides style) {
-    ShelfPull(refresh, top, !searching, { updates.refreshOngoing(entries) }) {
+    val lastReport by updates.shelfReport.collectAsStateWithLifecycle()
+    val canCheck = active?.enableRefresh != false
+    fun checkGroup() {
+        if (refresh.running || !canCheck) report = true
+        else updates.refreshOngoing(entries,unknown)
+    }
+    currentTools?.let { url ->
+        allEntries.find { it.book.bookUrl == url }?.let { entry ->
+            ShelfActions(host,entry,custom,updates,manager,tools) { currentTools = null }
+        }
+    }
+    if (report) UpdatePanel(if (refresh.running) refresh else lastReport,entries,allEntries,canCheck,unknown,
+        { unknown = it; prefs.edit().putBoolean("check_unknown",it).apply() },updates,{ report = false }) {
+        groupId = it
+        filter = 0
+        grid.requestScrollToItem(0)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalShelf provides style,LocalShelfTools provides tools) {
+    ShelfPull(refresh, top, !searching, { checkGroup() }) {
         LazyVerticalGrid(GridCells.Fixed(count), state = grid,
             modifier = Modifier.fillMaxSize().background(if (standard && !dark) GridPaper else Paper)
                 .then(if (standard) Modifier.shelfFade(top,bottom, if (dark) Paper else GridPaper) else Modifier),
@@ -390,7 +457,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                         Row(Modifier.weight(1f).inkClick(true) { picking = true },
                             verticalAlignment = Alignment.CenterVertically) {
                             if (groupId == -1L) LakeTitle("书架")
-                            else Text(active?.groupName ?: "未分组",Modifier.weight(1f,false),color = Ink,
+                            else Text(active?.groupName ?: smartNames[groupId] ?: "未分组",Modifier.weight(1f,false),color = Ink,
                                 fontSize = 23.sp,fontWeight = FontWeight.Bold,maxLines = 1,overflow = TextOverflow.Ellipsis)
                             Icon(painterResource(R.drawable.ic_arrow_drop_down),"切换书架分组",Modifier.size(24.dp),tint = Ink)
                         }
@@ -422,13 +489,13 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                             }
                         }
                         Spacer(Modifier.width(9.dp))
-                        if (refresh.running) {
-                            GlassPane(Modifier.size(46.dp),23.dp,dark = dark) {
-                                InkRipple(Modifier.align(Alignment.Center).size(23.dp)
-                                    .semantics { contentDescription = "正在检查章节更新" })
-                            }
-                        } else Bubble(R.drawable.ic_refresh_black_24dp,"检查章节更新") {
-                            updates.refreshOngoing(entries)
+                        GlassPane(Modifier.size(46.dp).clip(CircleShape).combinedClickable(
+                            onClick = { checkGroup() },onLongClick = { report = true },
+                            onLongClickLabel = "更新选项"),23.dp,dark = dark) {
+                            if (refresh.running) InkRipple(Modifier.align(Alignment.Center).size(23.dp)
+                                .semantics { contentDescription = "正在检查章节更新" })
+                            else Icon(painterResource(R.drawable.ic_refresh_black_24dp),"检查章节更新",
+                                Modifier.align(Alignment.Center).size(22.dp),tint = Ink)
                         }
                         Spacer(Modifier.width(9.dp))
                         Box {
@@ -485,26 +552,20 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
             }
             if (books.isNotEmpty() && displayed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    InkStatus(if (entries.isEmpty()) "这个分组还没有书籍" else when (filter) {
-                        2 -> "暂无标记为连载中的书籍"
-                        3 -> "暂无已完结的书籍"
-                        else -> "暂无未读章节"
-                    }, action = "查看全部书籍") { filter = 0; groupId = -1L }
+                    InkStatus(if (entries.isEmpty()) "这个分组还没有书籍" else "没有符合筛选条件的书籍", action = "查看全部书籍") { filter = 0; groupId = -1L }
                 }
             }
             if (!carousel) itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
                 val book = entry.book
                 val action = Modifier.combinedClickable(
                     onClick = { host.startActivityForBook(book) },
-                    onLongClick = { host.startActivity<BookInfoActivity> {
-                        putExtra("name",book.name)
-                        putExtra("author",book.author)
-                        putExtra("bookUrl",book.bookUrl)
-                    } }
+                    onLongClick = { tools.open(entry) }
                 )
                 if (listMode) {
-                    ShelfListRow(entry, index == 0, index == displayed.lastIndex,
-                        recent?.book?.bookUrl == book.bookUrl, action)
+                    SwipeShelfRow(entry) {
+                        ShelfListRow(entry, index == 0, index == displayed.lastIndex,
+                            recent?.book?.bookUrl == book.bookUrl, action)
+                    }
                 } else GridBook(entry, recent === entry && entry.read > 0, Modifier.fillMaxWidth().padding(horizontal = (12 - 3 * (count - 3)).dp,vertical = 4.dp).then(action))
             }
         }
