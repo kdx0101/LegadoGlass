@@ -216,7 +216,7 @@ private data class SourceRow(val url: String, val title: String, val enabled: Bo
     val latency: Long, val group: String?, val login: Boolean, val explore: Boolean)
 
 @Composable
-internal fun LakeSources(host: MainActivity) {
+internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
     val dao = appDb.bookSourceDao
     val rows by remember { dao.flowAll().map { all ->
         all.map { SourceRow(it.bookSourceUrl, it.bookSourceName, it.enabled, it.respondTime,
@@ -239,40 +239,47 @@ internal fun LakeSources(host: MainActivity) {
         }
     }
     val dark = isSystemInDarkTheme()
-    PageFrame("书源管理", back = { host.onBackPressedDispatcher.onBackPressed() }) {
-        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(bottom = 130.dp),
+    InkSheet(close) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp,end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("书源管理",Modifier.weight(1f),color = Ink,fontSize = 21.sp,fontWeight = FontWeight.Bold)
+            IconButton(onClick = close) {
+                Icon(painterResource(R.drawable.ic_baseline_close),"关闭书源管理",
+                    Modifier.size(21.dp),tint = Ink.copy(.72f))
+            }
+        }
+        LazyColumn(Modifier.fillMaxWidth().fillMaxHeight(.76f).imePadding(),
+            contentPadding = PaddingValues(horizontal = 14.dp,vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                InkPanel(dark, Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("已启用 ${rows.count { it.enabled }} / ${rows.size}",
-                                Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
-                            TextButton({ host.startActivity<BookSourceEditActivity>() }) { Text("新建", color = Jade) }
-                            Text("导入", Modifier.clip(CircleShape).background(Jade).clickable { importing = true }
-                                .padding(horizontal = 18.dp, vertical = 10.dp), color = Paper, fontSize = 15.sp)
-                        }
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton({ host.startActivity<BookSourceActivity> { putExtra("sourceAction",R.id.menu_group_manage) } }) { Text("分组",color = Jade) }
-                            TextButton({ host.startActivity<BookSourceActivity>() }) { Text("批量与校验",color = Jade) }
-                            TextButton({
-                                exporter.saveAllUseBookSourceToFile { file ->
-                                    destination.launch({
-                                        mode = HandleFileContract.EXPORT
-                                        fileData = HandleFileContract.FileData("bookSource.json",file,"application/json")
-                                    })
-                                }
-                            }) { Text("导出在用书源",color = Jade) }
-                        }
-                        OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                            shape = CircleShape, singleLine = true, placeholder = { Text("搜索名称或分组") },
-                            leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = Jade) },
-                            trailingIcon = {
-                                if (filter.isNotEmpty()) IconButton({ filter = "" }) {
-                                    Icon(painterResource(R.drawable.ic_baseline_close), "清空")
-                                }
-                            }, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Ink.copy(.14f)))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("已启用 ${rows.count { it.enabled }} / ${rows.size}",
+                            Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
+                        TextButton({ host.startActivity<BookSourceEditActivity>() }) { Text("新建", color = Jade) }
+                        Text("导入", Modifier.clip(CircleShape).background(Jade).clickable { importing = true }
+                            .padding(horizontal = 18.dp, vertical = 10.dp), color = Paper, fontSize = 15.sp)
                     }
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton({ host.startActivity<BookSourceActivity> { putExtra("sourceAction",R.id.menu_group_manage) } }) { Text("分组",color = Jade) }
+                        TextButton({ host.startActivity<BookSourceActivity>() }) { Text("批量与校验",color = Jade) }
+                        TextButton({
+                            exporter.saveAllUseBookSourceToFile { file ->
+                                destination.launch({
+                                    mode = HandleFileContract.EXPORT
+                                    fileData = HandleFileContract.FileData("bookSource.json",file,"application/json")
+                                })
+                            }
+                        }) { Text("导出在用书源",color = Jade) }
+                    }
+                    OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                        shape = CircleShape, singleLine = true, placeholder = { Text("搜索名称或分组") },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = Jade) },
+                        trailingIcon = {
+                            if (filter.isNotEmpty()) IconButton({ filter = "" }) {
+                                Icon(painterResource(R.drawable.ic_baseline_close), "清空")
+                            }
+                        }, colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Ink.copy(.14f)))
                 }
             }
             item {

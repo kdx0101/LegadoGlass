@@ -122,7 +122,7 @@ internal fun LakeHome(host: MainActivity) {
                     composable("shelf") {
                         Shelf(host, all, grid, searching, updates)
                     }
-                    composable("discover") { LakeDiscover(host) { nav.navigate("sources") } }
+                    composable("discover") { LakeDiscover(host) }
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
                     composable("readingOptions") { ReadingOptions(host, false) { nav.popBackStack() } }
                     composable("rules") { ReadingOptions(host, true) { nav.popBackStack() } }
@@ -137,7 +137,6 @@ internal fun LakeHome(host: MainActivity) {
                             if (!nav.popBackStack("readingStats", false)) nav.navigate("readingStats")
                         }
                     }
-                    composable("sources") { LakeSources(host) }
                     composable("storage") { StoragePage(host) { nav.popBackStack() } }
                     composable("preferences") { PreferencesPage({ nav.popBackStack() }) { nav.navigate(it) } }
                     composable("about") { AboutPage(host) { nav.popBackStack() } }
@@ -165,7 +164,7 @@ internal fun LakeHome(host: MainActivity) {
                         Row(Modifier.fillMaxSize(),verticalAlignment = Alignment.CenterVertically) {
                             listOf("书架" to R.drawable.ic_bottom_books_e,
                                 "发现" to R.drawable.ic_bottom_explore_e, "我的" to R.drawable.ic_bottom_person_e).forEachIndexed { i, (label,icon) ->
-                                val selected = page == pages[i] || (i == 2 && page !in pages)
+                                val selected = i == active
                                 val tint by androidx.compose.animation.animateColorAsState(if (selected) Jade else Ink,label = "ink")
                                 val scale by animateFloatAsState(if (selected) 1.08f else 1f, spring(), label = "tab")
                                 Column(Modifier.weight(1f).fillMaxHeight().padding(5.dp).clip(RoundedCornerShape(29.dp))

@@ -229,7 +229,9 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LakeDiscover(host: MainActivity, manage: () -> Unit) {
+internal fun LakeDiscover(host: MainActivity) {
+    var managing by rememberSaveable { mutableStateOf(false) }
+    if (managing) SourceManagerSheet(host) { managing = false }
     val model: DiscoveryModel = viewModel()
     val sources by model.sources.collectAsStateWithLifecycle()
     var actionId by remember { mutableStateOf<String?>(null) }
@@ -261,7 +263,7 @@ internal fun LakeDiscover(host: MainActivity, manage: () -> Unit) {
                     model.showDirectory(!model.directory)
                 }
                 Spacer(Modifier.width(9.dp))
-                Bubble(R.drawable.ic_settings,"书源管理",manage)
+                Bubble(R.drawable.ic_add,"书源管理") { managing = true }
             }
             if (model.directory && sources.isNotEmpty()) {
                 SourceDirectory(model,sources) { actionId = it.id }
@@ -269,7 +271,7 @@ internal fun LakeDiscover(host: MainActivity, manage: () -> Unit) {
                 GlassPane(Modifier.padding(16.dp).fillMaxWidth(),24.dp,dark = dark) {
                     Column(Modifier.padding(18.dp)) {
                         Text(if (sources.isEmpty()) "暂无已启用书源" else "暂无已开启发现的书源",color = Ink)
-                        Text("点击右上角齿轮导入或启用书源",color = Ink.copy(.7f),fontSize = 13.sp)
+                        Text("点击右上角「＋」导入或启用书源",color = Ink.copy(.7f),fontSize = 13.sp)
                         sources.take(5).forEach {
                             Text(it.name + if(it.hasRules) " · 发现已关闭" else " · 无发现规则",
                                 Modifier.padding(top = 9.dp),color = Ink.copy(.75f))
