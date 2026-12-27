@@ -5,6 +5,8 @@ import android.os.Process
 import androidx.annotation.Keep
 import io.legado.app.data.entities.HttpTTS
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import splitties.init.appCtx
 import java.io.ByteArrayOutputStream
@@ -59,7 +61,7 @@ internal object EdgeSpeech {
     // Only load files extracted from the signed APK, never a book source or remote script.
     private val root by lazy {
         check(supported)
-        val dir = File(appCtx.codeCacheDir,"edge-743-v1")
+        val dir = File(appCtx.codeCacheDir,"edge-743-v2")
         if (!dir.resolve("ready").isFile) {
             val stage = File(appCtx.codeCacheDir,"edge-743-stage")
             stage.deleteRecursively()
@@ -82,26 +84,50 @@ internal object EdgeSpeech {
         dir.absolutePath
     }
 
-    suspend fun render(voices: EdgeVoices, text: String, speed: Int): ByteArray {
-        val output = ByteArrayOutputStream()
-        for ((voice, part) in voices.parts(text)) {
-            currentCoroutineContext().ensureActive()
-            if (part.none { it.isLetterOrDigit() }) continue
-            val request = JSONArray().put(part).put(voice).put((speed.coerceIn(5,30)-10)*10).toString().toByteArray()
-            for (attempt in 0..1) {
-                val bytes = try {
-                    withContext(worker) { synthesize(root,request) }
-                } catch (e: LinkageError) { throw IOException("语音组件加载失败",e) }
-                if (bytes != null && bytes.size > 128 && bytes[0] != 33.toByte()) {
-                    output.write(bytes)
-                    break
-                }
-                val reason = bytes?.takeIf { it.size < 100 }?.decodeToString() ?: "NoAudio"
-                if (attempt == 1 || reason.contains("Handshake")) throw IOException("Edge TTS $reason")
-                delay(600)
+    private val slots = Semaphore(3)
+    private val tickets = java.util.concurrent.atomic.AtomicLong()
+
+    private suspend fun request(voice: String, text: String, speed: Int) = slots.withPermit {
+        val id = tickets.incrementAndGet()
+        suspend fun invoke(action: String) = withContext(worker) {
+            val command = JSONArray().put(action).put(id)
+            if (action == "start") command.put(text).put(voice).put((speed.coerceIn(5,30)-10)*10)
+            try {
+                synthesize(root,command.toString().toByteArray())
+            } catch (e: LinkageError) { throw IOException("语音组件加载失败",e) }
+        }
+        var done = false
+        try {
+            var bytes = invoke("start")
+            while (bytes?.size == 1 && bytes[0] == 43.toByte()) {
+                delay(80)
+                bytes = invoke("poll")
             }
+            done = true
+            bytes
+        } finally {
+            if (!done) withContext(NonCancellable) { invoke("cancel") }
+        }
+    }
+
+    private suspend fun segment(voice: String, part: String, speed: Int): ByteArray {
+        for (attempt in 0..1) {
+            val bytes = request(voice,part,speed)
+            if (bytes != null && bytes.size > 128 && bytes[0] != 33.toByte()) return bytes
+            val reason = bytes?.takeIf { it.size < 100 }?.decodeToString() ?: "NoAudio"
+            if (attempt == 1 || reason.contains("Handshake")) throw IOException("Edge TTS $reason")
+            delay(600)
+        }
+        throw IOException("没有可朗读文字")
+    }
+
+    suspend fun render(voices: EdgeVoices, text: String, speed: Int): ByteArray = coroutineScope {
+        val output = ByteArrayOutputStream()
+        voices.parts(text).filter { it.second.any(Char::isLetterOrDigit) }.chunked(3).forEach { group ->
+            val clips = group.map { (voice, part) -> async { segment(voice,part,speed) } }
+            for (clip in clips) output.write(clip.await())
         }
         if (output.size() == 0) throw IOException("没有可朗读文字")
-        return output.toByteArray()
+        output.toByteArray()
     }
 }

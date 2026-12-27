@@ -47,6 +47,10 @@ import io.legado.app.utils.printOnDebug
 import io.legado.app.utils.servicePendingIntent
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -168,14 +172,12 @@ class HttpReadAloudService : BaseReadAloudService(),
             downloadTaskActiveLock.withLock {
                 ensureActive()
                 val httpTts = ReadAloud.httpTTS ?: throw NoStackTraceException("tts is null")
-                val edge = EdgeVoices.parse(httpTts.url) != null
+                val voices = EdgeVoices.parse(httpTts.url)
+                if (voices != null) {
+                    queueEdge(voices)
+                    return@execute
+                }
                 contentList.forEachIndexed { index, content ->
-                    // Never submit a whole chapter in advance. Stop scheduling while paused.
-                    if (edge) {
-                        while (kotlinx.coroutines.withContext(Main) { pause || index > nowSpeak + 2 }) {
-                            delay(250)
-                        }
-                    }
                     ensureActive()
                     if (index < nowSpeak) return@forEachIndexed
                     var text = content
@@ -184,7 +186,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     }
                     val fileName = md5SpeakFileName(text)
                     val speakText = text.replace(AppPattern.notReadAloudRegex, "")
-                    if (speakText.isEmpty() || edge && speakText.none { it.isLetterOrDigit() }) {
+                    if (speakText.isEmpty()) {
                         AppLog.put("阅读段落内容为空，使用无声音频代替。\n朗读文本：$text")
                         createSilentSound(fileName)
                     } else if (!hasSpeakFile(fileName)) {
@@ -198,13 +200,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                         }.onFailure {
                             when (it) {
                                 is CancellationException -> Unit
-                                else -> {
-                                    if (edge) {
-                                        retryEdge = true
-                                        toastOnUi("微软在线朗读暂不可用，请重试或切换系统朗读")
-                                    }
-                                    pauseReadAloud()
-                                }
+                                else -> pauseReadAloud()
                             }
                             return@execute
                         }
@@ -215,10 +211,92 @@ class HttpReadAloudService : BaseReadAloudService(),
                         exoPlayer.addMediaItem(mediaItem)
                     }
                 }
-                if (EdgeVoices.parse(httpTts.url) == null) preDownloadAudios(httpTts)
+                preDownloadAudios(httpTts)
             }
         }.onError {
             AppLog.put("朗读下载出错\n${it.localizedMessage}", it, true)
+        }
+    }
+
+    // Keep a bounded window ahead of playback. Resolve in sequence even if a
+    // later, shorter line is synthesized first. Never enqueue a stale chapter.
+    private suspend fun queueEdge(voices: EdgeVoices) = withContext(Main) {
+        val chapter = textChapter
+        val lines = contentList
+        val rate = speechRate
+        val first = nowSpeak
+        val offset = paragraphStartPos
+        val durations = LongArray(lines.size)
+        fun ahead(until: Int): Long {
+            // Edge audio is 48 kbit/s MP3. Count only fully queued future items.
+            var ms = 0L
+            for (i in (nowSpeak + 1).coerceAtLeast(0) until until) ms += durations[i]
+            return ms
+        }
+        fun load(text: String, source: TextChapter?) : Deferred<Result<File>> {
+            val name = md5SpeakFileName(text, source)
+            return async(IO) {
+                try {
+                    val file = getSpeakFileAsMd5(name)
+                    if (file.length() == 0L) {
+                        if (text.none { it.isLetterOrDigit() }) createSilentSound(name)
+                        else {
+                            val bytes = EdgeSpeech.render(voices,text,rate)
+                            ensureActive()
+                            file.parentFile?.mkdirs()
+                            val tmp = File.createTempFile("voice-", ".part", file.parentFile)
+                            try {
+                                tmp.writeBytes(bytes)
+                                check(tmp.renameTo(file))
+                            } finally { tmp.delete() }
+                        }
+                    }
+                    Result.success(file)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            }
+        }
+        val pending = mutableMapOf<Int, Deferred<Result<File>>>()
+        var next = first
+        fun valid() = chapter === textChapter && lines === contentList &&
+            rate == speechRate && voices.key == ReadAloud.httpTTS?.url
+        for (index in first..lines.lastIndex) {
+            while (valid() && (pause || index > nowSpeak + 12 || ahead(index) >= 45000L)) delay(160)
+            if (!valid()) return@withContext
+            while (next <= minOf(lines.lastIndex, nowSpeak + 12) && pending.size < 4) {
+                val i = next++
+                val text = if (i == first) lines[i].drop(offset.coerceAtLeast(0)) else lines[i]
+                pending[i] = load(text,chapter)
+            }
+            val result = pending.remove(index)!!.await()
+            if (!valid()) return@withContext
+            val file = result.getOrElse {
+                pending.values.forEach { task -> task.cancel() }
+                retryEdge = true
+                toastOnUi("微软在线朗读暂不可用，请重试或切换系统朗读")
+                pauseReadAloud()
+                return@withContext
+            }
+            durations[index] = file.length() / 6L
+            exoPlayer.addMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+        }
+        // Only warm the next chapter after it is laid out, without advancing progress.
+        while (valid() && chapter === ReadBook.curTextChapter) {
+            val following = ReadBook.nextTextChapter
+            if (!pause && ahead(lines.size) <= 30000L && following?.isCompleted == true) {
+                val opening = following.getNeedReadAloud(0,readAloudByPage,0)
+                    .lineSequence().filter { it.isNotEmpty() }.take(3).toList()
+                val cached = opening.map { load(it,following) }.count { it.await().isSuccess }
+                if (io.legado.app.BuildConfig.DEBUG) {
+                    android.util.Log.d("InkQueue","prefetched=$cached")
+                }
+                break
+            }
+            if (following == null && ReadBook.durChapterIndex + 1 >= ReadBook.simulatedChapterSize) break
+            delay(300)
         }
     }
 
@@ -357,9 +435,6 @@ class HttpReadAloudService : BaseReadAloudService(),
         httpTts: HttpTTS,
         speakText: String
     ): InputStream? {
-        EdgeVoices.parse(httpTts.url)?.let { voices ->
-            return EdgeSpeech.render(voices, speakText, speechRate).inputStream()
-        }
         while (true) {
             try {
                 val analyzeUrl = AnalyzeUrl(
@@ -545,6 +620,9 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         super.onPlaybackStateChanged(playbackState)
+        if (io.legado.app.BuildConfig.DEBUG && EdgeVoices.parse(ReadAloud.httpTTS?.url) != null) {
+            android.util.Log.d("InkQueue","chapter=${ReadBook.durChapterIndex+1} line=$nowSpeak/${contentList.size} state=$playbackState")
+        }
         when (playbackState) {
             Player.STATE_IDLE -> {
                 // 空闲
@@ -590,6 +668,9 @@ class HttpReadAloudService : BaseReadAloudService(),
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+            if (io.legado.app.BuildConfig.DEBUG && EdgeVoices.parse(ReadAloud.httpTTS?.url) != null) {
+                android.util.Log.d("InkQueue","chapter=${ReadBook.durChapterIndex+1} line=${nowSpeak+1}/${contentList.size} auto")
+            }
             playErrorNo = 0
         }
         updateNextPos()
