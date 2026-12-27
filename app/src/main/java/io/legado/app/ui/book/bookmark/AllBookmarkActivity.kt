@@ -2,6 +2,12 @@ package io.legado.app.ui.book.bookmark
 
 import io.legado.app.ui.main.inkRows
 import android.os.Bundle
+import android.view.ViewGroup
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.RecyclerView
+import io.legado.app.ui.main.InkConfirm
 import io.legado.app.ui.main.frost
 import io.legado.app.ui.main.InkPalette
 import io.legado.app.help.config.AppConfig
@@ -83,6 +89,28 @@ class AllBookmarkActivity : VMBaseActivity<ActivityAllBookmarkBinding, AllBookma
         binding.recyclerView.inkRows()
         binding.recyclerView.adapter = adapter
         binding.recyclerView.applyNavigationBarPadding()
+        val pending = mutableStateOf<Bookmark?>(null)
+        val dialogHost = ComposeView(this).apply {
+            setContent {
+                pending.value?.let { mark ->
+                    InkConfirm("删除书签？", "《${mark.bookName}》 · ${mark.chapterName}", "删除", { pending.value = null }) {
+                        pending.value = null
+                        lifecycleScope.launch(IO) { appDb.bookmarkDao.delete(mark) }
+                    }
+                }
+            }
+        }
+        addContentView(dialogHost, ViewGroup.LayoutParams(1, 1))
+        ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT) {
+            override fun onMove(list: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder) = false
+
+            override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) {
+                val position = holder.bindingAdapterPosition
+                if (position == RecyclerView.NO_POSITION) return
+                pending.value = adapter.getItem(position)
+                adapter.notifyItemChanged(position)
+            }
+        }).attachToRecyclerView(binding.recyclerView)
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {

@@ -16,7 +16,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
-import androidx.compose.ui.window.*
+import io.legado.app.data.entities.Bookmark
+import io.legado.app.help.book.isLocalTxt
+import io.legado.app.help.book.ContentProcessor
+import io.legado.app.ui.main.InkConfirm
+import io.legado.app.ui.main.InkSheet
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.BookChapter
@@ -29,11 +33,15 @@ import io.legado.app.ui.main.LakeArt
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> Unit,
+internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmark) -> Unit,
+    export: (Int) -> Unit, tocRule: () -> Unit, split: () -> Unit, log: () -> Unit,
     targetBook: io.legado.app.data.entities.Book? = ReadBook.book,
     bookmarks: Boolean = false, latest: Boolean = false, select: (Int, Int?) -> Unit) {
     val book = targetBook ?: return
-    val showWords = remember { AppConfig.tocCountWords }
+    var showWords by remember { mutableStateOf(AppConfig.tocCountWords) }
+    var replace by remember { mutableStateOf(AppConfig.tocUiUseReplace) }
+    var menu by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Bookmark?>(null) }
     val ink = LocalContentColor.current
     val jade = MaterialTheme.colorScheme.primary
     val paper = if (state.night) Color(0xff102021) else Color(0xfff4f8f7)
@@ -52,8 +60,16 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
     val marks by remember(book.name, book.author) {
         appDb.bookmarkDao.flowByBook(book.name, book.author)
     }.collectAsState(initial = emptyList())
-    val rows = remember(chapters, reverse, query) {
-        val filtered = chapters.orEmpty().filter { it.title.contains(query, true) }
+    val titles by produceState(emptyMap<Int, String>(), chapters, replace) {
+        val source = chapters ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            val rules = if (replace && book.getUseReplaceRule())
+                ContentProcessor.get(book.name, book.origin).getTitleReplaceRules() else null
+            source.associate { it.index to it.getDisplayTitle(rules, rules != null) }
+        }
+    }
+    val rows = remember(chapters, reverse, query, titles) {
+        val filtered = chapters.orEmpty().filter { (titles[it.index] ?: it.title).contains(query, true) }
         if (reverse) filtered.asReversed() else filtered
     }
     val active = remember(rows, state.index) { rows.indexOfFirst { it.index == state.index } }
@@ -66,7 +82,39 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
             showLatest = false
         }
     }
-    Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    pending?.let { mark ->
+        InkConfirm("删除书签？", mark.chapterName, "删除", { pending = null }) {
+            pending = null
+            scope.launch(Dispatchers.IO) { appDb.bookmarkDao.delete(mark) }
+        }
+    }
+    if (menu) InkSheet({ menu = false }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            @Composable
+            fun Option(title: String, action: () -> Unit) {
+                Text(title, Modifier.fillMaxWidth().clickable { menu = false; action() }.padding(16.dp), color = ink)
+            }
+            if (tab == 0) {
+                Option(if (showWords) "隐藏章节字数" else "显示章节字数") {
+                    showWords = !showWords
+                    AppConfig.tocCountWords = showWords
+                }
+                Option(if (replace) "关闭标题替换" else "启用标题替换") {
+                    replace = !replace
+                    AppConfig.tocUiUseReplace = replace
+                }
+                if (book.isLocalTxt) {
+                    Option("目录规则", tocRule)
+                    Option(if (book.getSplitLongChapter()) "取消拆分长章节" else "拆分长章节", split)
+                }
+                Option("查看日志", log)
+            } else {
+                Option("导出书签 · JSON") { export(1) }
+                Option("导出书签 · Markdown") { export(2) }
+            }
+        }
+    }
+    Box {
         Box(Modifier.fillMaxSize().background(paper)) {
             LakeArt(Modifier.fillMaxWidth().height(235.dp).alpha(if (state.night) .88f else .82f), grid = true)
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -81,8 +129,8 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
                         IconButton({ search = !search; query = "" }) {
                             Icon(painterResource(R.drawable.ic_search), "搜索", Modifier.size(21.dp))
                         }
-                        IconButton(manage) {
-                            Icon(painterResource(R.drawable.ic_more), "目录管理", Modifier.size(22.dp))
+                        IconButton({ menu = true }) {
+                            Icon(painterResource(R.drawable.ic_more), if (tab == 0) "目录管理" else "书签管理", Modifier.size(22.dp))
                         }
                     }
                 }
@@ -105,13 +153,10 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
                         val matches = marks.filter { it.chapterName.contains(query) || it.content.contains(query) || it.bookText.contains(query) }
                         if (matches.isEmpty()) Text("暂无书签", Modifier.align(Alignment.Center))
                         LazyColumn {
-                            items(if (reverse) matches.asReversed() else matches) { mark ->
-                                Column(Modifier.fillMaxWidth().clickable {
-                                    select(mark.chapterIndex, mark.chapterPos)
-                                }.padding(16.dp)) {
-                                    Text(mark.chapterName, color = jade)
-                                    Text(mark.content.ifBlank { mark.bookText }, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                }
+                            items(if (reverse) matches.asReversed() else matches, key = { it.time }) { mark ->
+                                BookmarkRow(mark, { select(mark.chapterIndex, mark.chapterPos) },
+                                    { edit(mark) }, { pending = mark })
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = jade.copy(.1f))
                             }
                         }
                     } else if (chapters == null) LinearProgressIndicator(Modifier.align(Alignment.Center))
@@ -125,16 +170,10 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
                                 .padding(end = 15.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.width(4.dp).height(27.dp).background(if (chosen) jade else Color.Transparent, CircleShape))
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(chapter.title, Modifier.weight(1f).padding(end = 10.dp),
-                                            color = if (chosen) jade else ink, fontSize = 16.sp,
-                                            fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        if (chosen) Text("在读", Modifier.background(jade, CircleShape)
-                                            .padding(horizontal = 10.dp, vertical = 4.dp), fontSize = 12.sp, color = paper)
-                                        else Icon(painterResource(if (cached) R.drawable.ic_check else R.drawable.ic_outline_cloud_24),
-                                            if (cached) "已缓存" else "未缓存", Modifier.size(18.dp), tint = ink.copy(.44f))
-                                    }
+                                    Text(titles[chapter.index] ?: chapter.title, Modifier.padding(end = 10.dp),
+                                        color = if (chosen) jade else ink, fontSize = 16.sp,
+                                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (!chapter.isVolume) {
                                         val words = if (showWords) chapter.wordCount.orEmpty().trim() else ""
                                         // 书源可能将分卷与发布时间合并在 tag 中，保留原始格式。
@@ -149,6 +188,13 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
                                         }
                                     }
                                 }
+                                if (chosen) {
+                                    Box(Modifier.background(jade, CircleShape).heightIn(min = 26.dp)
+                                        .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                                        Text("在读", fontSize = 12.sp, lineHeight = 16.sp, color = paper)
+                                    }
+                                } else Icon(painterResource(if (cached) R.drawable.ic_check else R.drawable.ic_outline_cloud_24),
+                                    if (cached) "已缓存" else "未缓存", Modifier.size(18.dp), tint = ink.copy(.44f))
                             }
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = jade.copy(.1f))
                         }
@@ -167,6 +213,30 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, manage: () -> 
                     }
                 }
             }
+        }
+    }
+}
+
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun BookmarkRow(mark: Bookmark, select: () -> Unit, edit: () -> Unit, remove: () -> Unit) {
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = {
+        if (it == SwipeToDismissBoxValue.EndToStart) remove()
+        false
+    })
+    SwipeToDismissBox(state, enableDismissFromStartToEnd = false, backgroundContent = {
+        if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(end = 18.dp),
+                contentAlignment = Alignment.CenterEnd) {
+                Text("删除", color = MaterialTheme.colorScheme.onErrorContainer)
+            }
+        }
+    }) {
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+            .combinedClickable(onClick = select, onLongClick = edit, onLongClickLabel = "编辑书签").padding(16.dp)) {
+            Text(mark.chapterName, color = MaterialTheme.colorScheme.primary)
+            Text(mark.content.ifBlank { mark.bookText }, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }

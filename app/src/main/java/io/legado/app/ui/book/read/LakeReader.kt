@@ -90,7 +90,7 @@ internal fun ReaderHeader(state: Position, back: () -> Unit, details: () -> Unit
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Unit,
-    jump: (Int, Int?) -> Unit, brightness: (Int) -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
+    brightness: (Int) -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
     val ink = if (state.night) Color(0xffebf6f4) else Color(0xff16292a)
     val jade = if (state.night) Color(0xff80daca) else Color(0xff007268)
     var panel by remember(state.url) { mutableIntStateOf(-1) }
@@ -139,7 +139,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                         }
                     }
                     Row {
-                        tool("目录", R.drawable.ic_toc) { if (state.url.isBlank()) actions(0) else panel = 0 }
+                        tool("目录", R.drawable.ic_toc) { actions(0) }
                         tool("亮度", R.drawable.ic_daytime) { panel = 1 }
                         tool("排版", null) { panel = 2 }
                         tool(if (state.nightTheme) "日间" else "夜间",
@@ -150,12 +150,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     }
                 }
             }
-            if (panel == 0) {
-                ChapterBrowser(state, dismiss = { panel = -1 }, manage = { panel = -1; actions(0) }) { index, pos ->
-                    panel = -1
-                    jump(index, pos)
-                }
-            } else if (panel > 0) {
+            if (panel > 0) {
                 var tab by androidx.compose.runtime.saveable.rememberSaveable(panel) { mutableIntStateOf(0) }
                 fun close() { panel = -1 }
                 fun open(n: Int) { close(); actions(n) }

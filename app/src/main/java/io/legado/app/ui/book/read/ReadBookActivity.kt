@@ -145,9 +145,9 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
     LayoutProgressListener {
 
     private val tocActivity =
-        registerForActivityResult(TocActivityResult(TocActivityResult.Destination.MANAGE)) {
-            it?.let {
-                viewModel.openChapter(it.first, it.second)
+        registerForActivityResult(TocActivityResult(TocActivityResult.Destination.READER)) { result ->
+            result?.let { (index, position, changed) ->
+                if (changed) skipToChapter(index) else viewModel.openChapter(index, position)
             }
         }
     private val sourceEditActivity =

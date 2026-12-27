@@ -20,18 +20,10 @@ import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.writeText
 
 class TocViewModel(application: Application) : BaseViewModel(application) {
-    var bookUrl: String = ""
-    var bookData = MutableLiveData<Book>()
-    var chapterListCallBack: ChapterListCallBack? = null
-    var bookMarkCallBack: BookmarkCallBack? = null
-    var searchKey: String? = null
-
+    var bookData = MutableLiveData<Book?>()
     fun initBook(bookUrl: String) {
-        this.bookUrl = bookUrl
         execute {
-            appDb.bookDao.getBook(bookUrl)?.let {
-                bookData.postValue(it)
-            }
+            bookData.postValue(appDb.bookDao.getBook(bookUrl) ?: ReadBook.book?.takeIf { it.bookUrl == bookUrl })
         }
     }
 
@@ -50,34 +42,6 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
         }.onError {
             complete.invoke(it)
         }
-    }
-
-    fun reverseToc(success: (book: Book) -> Unit) {
-        execute {
-            bookData.value?.apply {
-                setReverseToc(!getReverseToc())
-                val toc = appDb.bookChapterDao.getChapterList(bookUrl)
-                val newToc = toc.reversed()
-                newToc.forEachIndexed { index, bookChapter ->
-                    bookChapter.index = index
-                }
-                appDb.bookChapterDao.insert(*newToc.toTypedArray())
-            }
-        }.onSuccess {
-            it?.let(success)
-        }
-    }
-
-    fun startChapterListSearch(newText: String?) {
-        chapterListCallBack?.upChapterList(newText)
-    }
-
-    fun startBookmarkSearch(newText: String?) {
-        bookMarkCallBack?.upBookmark(newText)
-    }
-
-    fun upChapterListAdapter() {
-        chapterListCallBack?.upAdapter()
     }
 
     fun saveBookmark(treeUri: Uri) {
@@ -120,17 +84,5 @@ class TocViewModel(application: Application) : BaseViewModel(application) {
         }.onSuccess {
             context.toastOnUi("导出成功")
         }
-    }
-
-    interface ChapterListCallBack {
-        fun upChapterList(searchKey: String?)
-
-        fun clearDisplayTitle()
-
-        fun upAdapter()
-    }
-
-    interface BookmarkCallBack {
-        fun upBookmark(searchKey: String?)
     }
 }

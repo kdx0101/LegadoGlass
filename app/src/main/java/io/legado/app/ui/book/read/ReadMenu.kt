@@ -208,10 +208,6 @@ class ReadMenu @JvmOverloads constructor(
                         if (AppConfig.progressBarBehavior == "chapter" || binding.seekReadPage.max == 0) callBack.skipToChapter(pos)
                         else ReadBook.skipToPage(pos)
                     },
-                    jump = { index, pos -> runMenuOut {
-                        if (pos != null) ReadBook.openChapter(index, pos)
-                        else if (index != ReadBook.durChapterIndex) callBack.skipToChapter(index)
-                    } },
                     brightness = { level ->
                         AppConfig.readBrightness = level
                         binding.seekBrightness.progress = level
