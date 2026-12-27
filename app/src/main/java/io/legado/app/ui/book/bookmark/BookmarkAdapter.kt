@@ -24,6 +24,15 @@ class BookmarkAdapter(context: Context, val callback: Callback) :
         payloads: MutableList<Any>
     ) {
         binding.tvChapterName.text = item.chapterName
+        binding.tvChapterName.setTypeface(null, android.graphics.Typeface.BOLD)
+        binding.tvBookText.setLineSpacing(0f, 1.22f)
+        binding.tvContent.setLineSpacing(0f, 1.22f)
+        binding.tvContent.setTextColor(InkPalette.text)
+        binding.bookmarkDate.apply {
+            text = java.text.SimpleDateFormat("yyyy.MM.dd  HH:mm", java.util.Locale.getDefault())
+                .format(java.util.Date(item.time))
+            setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.text, 170))
+        }
         binding.tvBookText.gone(item.bookText.isEmpty())
         binding.tvBookText.text = item.bookText
         binding.tvContent.gone(item.content.isEmpty())

@@ -11,6 +11,11 @@
         android:layout_height="wrap_content"
         app:title="@string/offline_cache" />
 
+    <TextView android:id="@+id/cache_summary" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:layout_marginHorizontal="14dp"
+        android:layout_marginVertical="6dp" android:gravity="center" android:textSize="14sp"
+        android:padding="12dp" android:visibility="gone" />
+
     <TextView android:id="@+id/empty_cache" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:layout_margin="18dp" android:padding="30dp"
         android:gravity="center" android:text="当前分组暂无可缓存的书籍" android:visibility="gone"/>

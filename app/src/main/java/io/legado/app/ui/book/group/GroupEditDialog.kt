@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.group
 
+import io.legado.app.ui.main.inkEditor
+
 import android.os.Bundle
 import io.legado.app.ui.main.*
 import android.view.View
@@ -67,6 +69,7 @@ class GroupEditDialog() : BaseDialogFragment(R.layout.dialog_book_group_edit) {
         binding.toolBar.setBackgroundColor(primaryColor)
         inkDialog(view, binding.toolBar)
         binding.groupFields.inkCard()
+        binding.groupFields.inkEditor()
         binding.btnOk.inkAction(primary = true)
         binding.btnOk.text = "保存"
         binding.btnCancel.setTextColor(InkPalette.accent)

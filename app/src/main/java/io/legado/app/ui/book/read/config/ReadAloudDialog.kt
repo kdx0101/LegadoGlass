@@ -2,6 +2,7 @@ package io.legado.app.ui.book.read.config
 
 import android.content.DialogInterface
 import android.os.Bundle
+import androidx.compose.ui.draw.drawWithContent
 import android.view.View
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -124,7 +125,17 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                     Spacer(Modifier.width(10.dp))
                     Bubble(R.drawable.ic_baseline_close, "停止朗读") { ReadAloud.stop(ctx); dismiss() }
                 }
-                val body = if (height < 620.dp) Modifier else Modifier.weight(1f).verticalScroll(rememberScrollState())
+                val previewScroll = rememberScrollState()
+                val paper = Paper
+                val body = if (height < 620.dp) Modifier else Modifier.weight(1f)
+                    .drawWithContent {
+                        drawContent()
+                        if (previewScroll.canScrollForward) {
+                            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(paper.copy(alpha = 0f), paper),
+                                startY = size.height - 28.dp.toPx(), endY = size.height))
+                        }
+                    }.verticalScroll(previewScroll)
                 Column(body.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(contentAlignment = Alignment.Center) {
                         Canvas(Modifier.size(cover * 1.54f)) {
@@ -151,7 +162,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                     Tool(R.drawable.ic_read_aloud, "朗读音色", ReadAloud.httpTTS?.name ?: "系统引擎") {
                         SpeakEngineDialog().show(childFragmentManager, "engines")
                     }
-                    Tool(R.drawable.ic_volume_up, "语速", if (AppConfig.ttsFlowSys) "默认速度" else "${(AppConfig.ttsSpeechRate + 5) / 10f}×") { sheet = "语速" }
+                    Tool(R.drawable.ic_reader_speed, "语速", if (AppConfig.ttsFlowSys) "默认速度" else "${(AppConfig.ttsSpeechRate + 5) / 10f}×") { sheet = "语速" }
                 }
                 MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = jade)) {
                     CompositionLocalProvider(LocalContentColor provides Ink) {

@@ -187,6 +187,13 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
                 minimumHeight = dp(48)
                 val symbol = when (item.itemId) {
                     R.id.menu_top, R.id.menu_bottom -> R.drawable.ic_arrow_down
+                    R.id.menu_edit -> R.drawable.ic_edit
+                    R.id.menu_log -> R.drawable.ic_history
+                    R.id.menu_refresh -> R.drawable.ic_refresh_black_24dp
+                    R.id.menu_set_source_variable -> R.drawable.ic_cfg_source
+                    R.id.menu_set_book_variable -> R.drawable.ic_lake_open_book
+                    R.id.menu_copy_book_url, R.id.menu_copy_toc_url -> R.drawable.ic_web_outline
+                    R.id.menu_export, R.id.menu_export_md -> R.drawable.ic_download_line
                     R.id.menu_search -> R.drawable.ic_search
                     R.id.menu_del -> R.drawable.ic_outline_delete
                     R.id.menu_login -> R.drawable.ic_bottom_person

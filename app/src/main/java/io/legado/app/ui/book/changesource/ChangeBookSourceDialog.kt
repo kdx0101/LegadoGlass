@@ -247,6 +247,8 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
             lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
             viewModel.searchDataFlow.conflate().collect {
                 adapter.setItems(it)
+                binding.llBottomBar.visibility = if (it.size == 1 &&
+                    it.first().origin == callBack?.oldBook?.origin) View.GONE else View.VISIBLE
                 binding.emptySources.visibility = if (it.isNullOrEmpty() && viewModel.searchStateData.value == false)
                     View.VISIBLE else View.GONE
                 delay(1000)

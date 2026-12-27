@@ -1,5 +1,7 @@
 package io.legado.app.ui.file
 
+import io.legado.app.ui.main.inkListInsets
+
 import io.legado.app.ui.main.inkOptions
 import io.legado.app.ui.main.inkRows
 import android.annotation.SuppressLint
@@ -53,6 +55,7 @@ class FileManageActivity : VMBaseActivity<ActivityFileManageBinding, FileManageV
         viewModel.upFiles(viewModel.rootDoc)
         io.legado.app.ui.main.inkPage(this, binding.root)
         binding.recyclerView.inkRows()
+        binding.recyclerView.inkListInsets()
     }
 
     private fun initView() {

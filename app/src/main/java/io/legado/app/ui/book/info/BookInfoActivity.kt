@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.info
 
+import io.legado.app.ui.main.inkMenu
+
 import io.legado.app.ui.main.inkCard
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -229,13 +231,20 @@ class BookInfoActivity :
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.book_info, menu)
-        editMenuItem = menu.findItem(R.id.menu_edit)
-        if (binding.refreshLayout != null) editMenuItem?.setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        val actions = androidx.appcompat.widget.PopupMenu(this, binding.titleBar.toolbar).menu
+        menuInflater.inflate(R.menu.book_info, actions)
+        editMenuItem = actions.findItem(R.id.menu_edit)
+        editMenuItem?.isVisible = viewModel.inBookshelf
+        val share = actions.findItem(R.id.menu_share_it)
+        menu.add(0, share.itemId, 0, share.title).setIcon(share.icon)
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        menu.add(0, R.id.menu_ink_tools, 1, "书籍管理").setIcon(R.drawable.ic_more)
+            .setOnMenuItemClickListener { showBookTools(actions); true }
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         return super.onCompatCreateOptionsMenu(menu)
     }
 
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
+    private fun showBookTools(menu: Menu) {
         menu.findItem(R.id.menu_can_update)?.isChecked =
             viewModel.bookData.value?.canUpdate ?: true
         menu.findItem(R.id.menu_split_long_chapter)?.isChecked =
@@ -254,7 +263,17 @@ class BookInfoActivity :
             viewModel.bookData.value?.isLocal ?: false
         menu.findItem(R.id.menu_delete_alert)?.isChecked =
             LocalConfig.bookInfoDeleteAlert
-        return super.onMenuOpened(featureId, menu)
+        val items = (0 until menu.size()).map(menu::getItem).filter {
+            it.isVisible && it.itemId != R.id.menu_share_it &&
+                (it.itemId != R.id.menu_refresh || binding.refreshLayout == null)
+        }
+        val advanced = setOf(R.id.menu_set_source_variable, R.id.menu_set_book_variable,
+            R.id.menu_copy_book_url, R.id.menu_copy_toc_url, R.id.menu_log)
+        val (more, normal) = items.partition { it.itemId in advanced }
+        val (switches, tools) = normal.partition { it.isCheckable }
+        inkMenu("书籍管理", linkedMapOf("常用操作" to tools, "阅读选项" to switches, "高级工具" to more)) {
+            onCompatOptionsItemSelected(it)
+        }
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {

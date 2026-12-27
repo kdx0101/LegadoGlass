@@ -153,6 +153,7 @@ internal fun ReaderTools(state: Position, open: (Int) -> Unit, typography: (Int)
     )
     val settings = listOf(
         Tool(R.drawable.ic_image, "阅读背景") { typography(1) },
+        Tool(R.drawable.ic_shelf_depth, "页面边距") { open(15) },
         Tool(R.drawable.ic_reader_margins, "页眉页脚") { open(14) },
         Tool(R.drawable.ic_settings, "阅读偏好") { open(3) }
     )

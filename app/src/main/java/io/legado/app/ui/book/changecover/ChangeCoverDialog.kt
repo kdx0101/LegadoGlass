@@ -72,6 +72,11 @@ class ChangeCoverDialog() : BaseDialogFragment(R.layout.dialog_change_cover),
     private fun initView() {
         binding.recyclerView.layoutManager = GridLayoutManager(requireContext(), 3)
         binding.recyclerView.adapter = adapter
+        binding.recyclerView.apply {
+            clipToPadding = false
+            val gap = (resources.displayMetrics.density * 12).toInt()
+            setPadding(gap, gap, gap, gap * 2)
+        }
     }
 
     private fun initData() {

@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.ui.main.InkStatus
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -151,7 +153,9 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                 Box(Modifier.fillMaxWidth().weight(1f).shadow(5.dp, shape).background(card).clip(shape)) {
                     if (tab == 1) {
                         val matches = marks.filter { it.chapterName.contains(query) || it.content.contains(query) || it.bookText.contains(query) }
-                        if (matches.isEmpty()) Text("暂无书签", Modifier.align(Alignment.Center))
+                        if (matches.isEmpty()) Box(Modifier.align(Alignment.Center).padding(18.dp)) {
+                            InkStatus(if (query.isBlank()) "还没有书签，点阅读页顶部的书签即可添加" else "没有匹配的书签")
+                        }
                         LazyColumn {
                             items(if (reverse) matches.asReversed() else matches, key = { it.time }) { mark ->
                                 BookmarkRow(mark, { select(mark.chapterIndex, mark.chapterPos) },
@@ -159,8 +163,11 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = jade.copy(.1f))
                             }
                         }
-                    } else if (chapters == null) LinearProgressIndicator(Modifier.align(Alignment.Center))
-                    else if (rows.isEmpty()) Text("暂无匹配章节", Modifier.align(Alignment.Center))
+                    } else if (chapters == null) Box(Modifier.align(Alignment.Center).padding(18.dp)) {
+                        InkStatus("正在加载目录", loading = true)
+                    } else if (rows.isEmpty()) Box(Modifier.align(Alignment.Center).padding(18.dp)) {
+                        InkStatus(if (query.isBlank()) "暂无章节" else "暂无匹配章节")
+                    }
                     else LazyColumn(state = list) {
                         items(rows, key = { it.index }) { chapter ->
                             val chosen = chapter.index == state.index

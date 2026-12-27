@@ -1,5 +1,7 @@
 package io.legado.app.ui.association
 
+import io.legado.app.ui.main.inkListInsets
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.DialogInterface
@@ -81,6 +83,7 @@ class ImportBookSourceDialog() : BaseDialogFragment(R.layout.dialog_recycler_vie
         io.legado.app.ui.main.inkDialog(view, binding.toolBar)
         view.inkSurface(28)
         binding.recyclerView.inkRows()
+        binding.recyclerView.inkListInsets()
         binding.recyclerView.adapter = adapter
         binding.tvOk.setTextColor(InkPalette.accent)
         binding.tvCancel.setTextColor(InkPalette.text)

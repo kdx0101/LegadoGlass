@@ -1,5 +1,9 @@
 package io.legado.app.ui.book.bookmark
 
+import io.legado.app.ui.main.inkListInsets
+
+import io.legado.app.ui.main.inkMenu
+
 import io.legado.app.ui.main.inkRows
 import android.os.Bundle
 import android.view.ViewGroup
@@ -63,7 +67,7 @@ class AllBookmarkActivity : VMBaseActivity<ActivityAllBookmarkBinding, AllBookma
                     it.chapterName.contains(key, true) || it.content.contains(key, true) || it.bookText.contains(key, true)
             }
             binding.titleBar.title = "我的书签"
-            binding.titleBar.subtitle = "共 ${result.size} 条"
+            binding.titleBar.subtitle = "${result.distinctBy { it.bookName to it.bookAuthor }.size} 本书 · ${result.size} 条书签"
             binding.emptyMarks.isVisible = result.isEmpty()
             binding.emptyMarks.text = if (all.isEmpty()) "还没有书签\n阅读时添加书签，就能在这里重温摘录" else "没有匹配的书签"
             adapter.setItems(result)
@@ -87,6 +91,7 @@ class AllBookmarkActivity : VMBaseActivity<ActivityAllBookmarkBinding, AllBookma
         }
         binding.recyclerView.addItemDecoration(BookmarkDecoration(adapter))
         binding.recyclerView.inkRows()
+        binding.recyclerView.inkListInsets()
         binding.recyclerView.adapter = adapter
         binding.recyclerView.applyNavigationBarPadding()
         val pending = mutableStateOf<Bookmark?>(null)
@@ -114,7 +119,15 @@ class AllBookmarkActivity : VMBaseActivity<ActivityAllBookmarkBinding, AllBookma
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.bookmark, menu)
+        menu.add(0, R.id.menu_ink_tools, 1, "导出书签").setIcon(R.drawable.ic_more)
+            .setOnMenuItemClickListener {
+                val options = androidx.appcompat.widget.PopupMenu(this, binding.recyclerView).menu
+                menuInflater.inflate(R.menu.bookmark, options)
+                inkMenu("导出全部书签", mapOf("选择格式" to (0 until options.size()).map(options::getItem))) {
+                    onCompatOptionsItemSelected(it)
+                }
+                true
+            }.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         return super.onCompatCreateOptionsMenu(menu)
     }
 

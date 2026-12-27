@@ -1,5 +1,10 @@
 package io.legado.app.ui.book.cache
 
+import io.legado.app.ui.main.frost
+import io.legado.app.help.book.isLocal
+
+import io.legado.app.ui.main.inkListInsets
+
 import io.legado.app.ui.main.inkOptions
 import io.legado.app.ui.main.inkRows
 import io.legado.app.ui.main.inkSurface
@@ -238,6 +243,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
     private fun initRecyclerView() {
         binding.recyclerView.layoutManager = layoutManager
         binding.recyclerView.inkRows()
+        binding.recyclerView.inkListInsets()
         binding.recyclerView.adapter = adapter
         binding.recyclerView.applyNavigationBarPadding()
     }
@@ -269,6 +275,12 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             }.flowOn(IO).conflate().collect { books ->
                 binding.emptyCache.visibility = if (books.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
                 adapter.setItems(books)
+                binding.cacheSummary.apply {
+                    visibility = if (books.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+                    text = "共 ${books.size} 本    ·    网络书籍 ${books.count { !it.isLocal }} 本    ·    本地 ${books.count { it.isLocal }} 本"
+                    setTextColor(io.legado.app.ui.main.InkPalette.accent)
+                    frost(20, io.legado.app.help.config.AppConfig.isNightTheme)
+                }
                 viewModel.loadCacheFiles(books)
             }
         }

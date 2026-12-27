@@ -35,7 +35,11 @@ fun AlertDialog.applyTint(): AlertDialog {
     }
     if (!io.legado.app.help.config.AppConfig.isEInkMode) {
         getButton(AlertDialog.BUTTON_POSITIVE)?.inkAction(primary = true)
-        getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(InkPalette.accent)
+        getButton(AlertDialog.BUTTON_NEGATIVE)?.inkAction(false)
+        findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
+            setTextColor(InkPalette.text)
+            textSize = 19f
+        }
         getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(InkPalette.accent)
         findViewById<android.widget.TextView>(android.R.id.message)?.apply {
             setTextColor(InkPalette.text)

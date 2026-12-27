@@ -80,6 +80,10 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
             cacheProgress.visibility = if (item.isLocal || item.totalChapterNum <= 0) android.view.View.GONE else android.view.View.VISIBLE
             cacheProgress.max = item.totalChapterNum.coerceAtLeast(1)
             cacheProgress.progress = callBack.cacheChapters[item.bookUrl]?.size ?: 0
+            if (!item.isLocal && item.totalChapterNum > 0 && callBack.cacheChapters[item.bookUrl] != null) {
+                val percent = (100L * cacheProgress.progress / item.totalChapterNum).coerceIn(0, 100)
+                tvDownload.text = "已缓存 ${cacheProgress.progress} / ${item.totalChapterNum} 章  ·  $percent%"
+            }
             upDownloadIv(ivDownload, item)
             upExportInfo(tvMsg, progressExport, item)
         }
@@ -129,14 +133,16 @@ class CacheAdapter(context: Context, private val callBack: CallBack) :
             iv.gone()
         } else {
             iv.visible()
+            iv.contentDescription = if (CacheBook.cacheBookMap[book.bookUrl]?.isStop() == false)
+                "停止下载" else "下载章节"
             CacheBook.cacheBookMap[book.bookUrl]?.let {
                 if (!it.isStop()) {
                     iv.setImageResource(R.drawable.ic_stop_black_24dp)
                 } else {
-                    iv.setImageResource(R.drawable.ic_play_24dp)
+                    iv.setImageResource(R.drawable.ic_download_line)
                 }
             } ?: let {
-                iv.setImageResource(R.drawable.ic_play_24dp)
+                iv.setImageResource(R.drawable.ic_download_line)
             }
         }
     }

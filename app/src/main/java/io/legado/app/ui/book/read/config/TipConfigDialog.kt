@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkLayoutControls
+
 import io.legado.app.ui.main.inkBottom
 import io.legado.app.ui.main.inkSurface
 
@@ -43,6 +45,7 @@ class TipConfigDialog : BaseDialogFragment(R.layout.dialog_tip_config) {
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         view.inkSurface(26)
+        view.inkLayoutControls("页眉与页脚") { dismiss() }
         initView()
         initEvent()
         observeEvent<String>(EventBus.TIP_COLOR) {

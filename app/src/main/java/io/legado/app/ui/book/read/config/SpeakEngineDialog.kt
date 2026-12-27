@@ -1,5 +1,9 @@
 package io.legado.app.ui.book.read.config
 
+import io.legado.app.ui.main.inkMenu
+
+import io.legado.app.ui.main.inkBottom
+
 import io.legado.app.ui.main.inkTool
 import android.content.Context
 import android.os.Bundle
@@ -90,7 +94,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
 
     override fun onStart() {
         super.onStart()
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, 0.9f)
+        resizeEngines()
         inkTool(rows = true)
     }
 
@@ -111,8 +115,8 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
                 sysTtsViews.add(cbName)
                 ivEdit.gone()
                 ivMenuDelete.gone()
-                labelSys.visible()
-                cbName.text = "系统默认"
+                labelSys.gone()
+                cbName.text = "系统默认 · 跟随手机"
                 cbName.tag = ""
                 cbName.isChecked = ttsEngine == null || ttsEngine!!.isJsonObject()
                         && GSON.fromJsonObject<SelectItem<String>>(ttsEngine)
@@ -128,7 +132,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
                     sysTtsViews.add(cbName)
                     ivEdit.gone()
                     ivMenuDelete.gone()
-                    labelSys.visible()
+                    labelSys.gone()
                     cbName.text = engine.label
                     cbName.tag = engine.name
                     cbName.isChecked = GSON.fromJsonObject<SelectItem<String>>(ttsEngine)
@@ -139,7 +143,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
                 }
             }
         }
-        tvFooterLeft.setText(R.string.book)
+        tvFooterLeft.text = "仅用于本书"
         tvFooterLeft.visible()
         tvFooterLeft.setOnClickListener {
             ReadBook.book?.setTtsEngine(ttsEngine)
@@ -147,7 +151,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
             ReadAloud.upReadAloudClass()
             dismissAllowingStateLoss()
         }
-        tvOk.setText(R.string.general)
+        tvOk.text = "设为默认"
         tvOk.visible()
         tvOk.setOnClickListener {
             ReadBook.book?.setTtsEngine(null)
@@ -168,12 +172,24 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
         toolBar.setOnMenuItemClickListener(this@SpeakEngineDialog)
     }
 
+    private fun resizeEngines() {
+        val density = resources.displayMetrics.density
+        val count = adapter.itemCount.coerceAtLeast(3)
+        val height = ((160 + 72 * count) * density).toInt()
+            .coerceAtMost((resources.displayMetrics.heightPixels * .82f).toInt())
+        dialog?.window?.apply {
+            inkBottom()
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, height)
+        }
+    }
+
     private fun initData() {
         lifecycleScope.launch {
             appDb.httpTTSDao.flowAll().catch {
                 AppLog.put("朗读引擎界面获取数据失败\n${it.localizedMessage}", it)
             }.flowOn(IO).conflate().collect {
                 adapter.setItems(it)
+                binding.recyclerView.post { if (view != null) resizeEngines() }
             }
         }
     }
@@ -272,22 +288,27 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
                         }
                     }
                 }
-                ivEdit.setOnClickListener {
-                    val id = getItemByLayoutPosition(holder.layoutPosition)!!.id
-                    showDialogFragment(HttpTtsEditDialog(id))
-                }
-                ivMenuDelete.setOnClickListener {
-                    getItemByLayoutPosition(holder.layoutPosition)?.let { httpTTS ->
-                        appDb.httpTTSDao.delete(httpTTS)
+                ivMenuDelete.gone()
+                ivEdit.setImageResource(R.drawable.ic_more)
+                ivEdit.contentDescription = "引擎操作"
+                ivEdit.setOnClickListener { anchor ->
+                    val entry = getItemByLayoutPosition(holder.layoutPosition) ?: return@setOnClickListener
+                    val options = androidx.appcompat.widget.PopupMenu(anchor.context, anchor).menu
+                    val edit = options.add("编辑引擎").setIcon(R.drawable.ic_edit)
+                    val delete = options.add(0, R.id.menu_del, 1, "删除引擎")
+                    requireActivity().inkMenu(entry.name, mapOf("" to listOf(edit, delete))) {
+                        if (it == edit) showDialogFragment(HttpTtsEditDialog(entry.id))
+                        else requireContext().alert("删除引擎？", entry.name) {
+                            okButton { lifecycleScope.launch(IO) { appDb.httpTTSDao.delete(entry) } }
+                            cancelButton()
+                        }
                     }
                 }
             }
         }
-
     }
 
     interface CallBack {
         fun upSpeakEngineSummary()
     }
-
 }

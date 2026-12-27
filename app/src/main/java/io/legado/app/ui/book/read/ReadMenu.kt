@@ -232,7 +232,12 @@ class ReadMenu @JvmOverloads constructor(
                             5 -> binding.fabAutoPage.performClick()
                             6 -> binding.fabNightTheme.performClick()
                             7 -> binding.fabReplaceRule.performClick()
-                            14 -> runMenuOut { (activity as? ReadBookActivity)?.showPaddingConfig() }
+                            14 -> runMenuOut {
+                                (activity as? ReadBookActivity)?.let {
+                                    io.legado.app.ui.book.read.config.TipConfigDialog().show(it.supportFragmentManager, "pageTips")
+                                }
+                            }
+                            15 -> runMenuOut { (activity as? ReadBookActivity)?.showPaddingConfig() }
                             10 -> runMenuOut { (activity as? ReadBookActivity)?.chooseReaderFont() }
                             2 -> binding.llFont.performClick()
                             3 -> binding.llSetting.performClick()
