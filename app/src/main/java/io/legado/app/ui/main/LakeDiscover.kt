@@ -28,6 +28,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.R
 import io.legado.app.data.appDb
+import io.legado.app.data.entities.Book
+import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.book.isWebFile
+import io.legado.app.help.book.removeType
+import io.legado.app.constant.BookType
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.data.entities.rule.ExploreKind
 import io.legado.app.help.source.clearExploreKindsCache
@@ -51,6 +56,64 @@ internal data class DiscoverySource(val id: String, val name: String, val revisi
 
 internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("lake_discovery", 0)
+    var grid by mutableStateOf(prefs.getBoolean("grid",false))
+        private set
+    var favorites by mutableStateOf(emptySet<String>())
+        private set
+    val pending = mutableStateMapOf<String,Boolean>()
+
+    fun toggleLayout() {
+        grid = !grid
+        prefs.edit().putBoolean("grid",grid).apply()
+    }
+
+    fun favorite(title: String) {
+        val id = selected?.id ?: return
+        favorites = if (title in favorites) favorites - title else favorites + title
+        prefs.edit().putStringSet("favorites:$id",favorites).apply()
+        getApplication<Application>().toastOnUi(if (title in favorites) "已置顶分类" else "已取消置顶")
+    }
+
+    fun add(row: SearchBook) {
+        if (pending[row.bookUrl] == true) return
+        pending[row.bookUrl] = true
+        viewModelScope.launch {
+            try {
+                withTimeout(45000L) {
+                    withContext(Dispatchers.IO) {
+                        val source = requireNotNull(appDb.bookSourceDao.getBookSource(row.origin))
+                        val candidate = row.toBook()
+                        val book = if (candidate.tocUrl.isBlank()) WebBook.getBookInfoAwait(source,candidate,false) else candidate
+                        check(!book.isWebFile)
+                        val chapters = WebBook.getChapterListAwait(source,book).getOrThrow()
+                        check(chapters.isNotEmpty())
+                        ensureActive()
+                        appDb.runInTransaction {
+                            val dao = appDb.bookDao
+                            val existing = dao.getBook(book.bookUrl) ?: dao.getBook(book.name,book.author)
+                            if (existing != null && !existing.isNotShelf) return@runInTransaction
+                            if (existing != null) {
+                                existing.removeType(BookType.notShelf)
+                                dao.update(existing)
+                            } else {
+                                book.removeType(BookType.notShelf)
+                                book.order = dao.minOrder - 1
+                                dao.insert(book)
+                                appDb.bookChapterDao.insert(*chapters.toTypedArray())
+                            }
+                        }
+                    }
+                }
+                pending.remove(row.bookUrl)
+                getApplication<Application>().toastOnUi("已加入书架")
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                pending[row.bookUrl] = false
+                getApplication<Application>().toastOnUi("未能加入书架，请重试或在详情页处理")
+            }
+        }
+    }
+
     var directory by mutableStateOf(prefs.getBoolean("directory",false))
         private set
     var entries by mutableStateOf<List<ExploreKind>>(emptyList())
@@ -147,6 +210,7 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
         val previous = source?.let { prefs.getString("category:${it.id}",null) }
         val values = entries.filter { it.type == "select" }.associate { it.title to it.default }.toMutableMap()
         selected = source
+        favorites = prefs.getStringSet("favorites:${source?.id}",emptySet()).orEmpty().toSet()
         entries = emptyList()
         kinds = emptyList()
         books = emptyList()
@@ -221,7 +285,7 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
             items
         }
         val combined = (books + result).distinctBy { it.bookUrl }
-        end = combined.size == books.size
+        end = combined.size == books.size || discoveryService(kinds[category].title)
         books = combined
         page++
     }
@@ -229,10 +293,39 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LakeDiscover(host: MainActivity) {
+internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String) -> Unit) {
+    val saved = remember(shelf) { shelf.map { it.name to it.author }.toSet() }
+    var chosen by remember { mutableStateOf<SearchBook?>(null) }
+    fun details(b: SearchBook, trial: Boolean = false) {
+        host.startActivity<BookInfoActivity> {
+            putExtra("discoveryKind",b.kind)
+            putExtra("name",b.name)
+            putExtra("author",b.author)
+            putExtra("bookUrl",b.bookUrl)
+            putExtra("discoveryTrial",trial)
+        }
+    }
     var managing by rememberSaveable { mutableStateOf(false) }
     if (managing) SourceManagerSheet(host) { managing = false }
     val model: DiscoveryModel = viewModel()
+    chosen?.let { b ->
+        InkSheet({ chosen = null }) {
+            SheetTitle(b.name,b.author)
+            SettingRow("立即试读",R.drawable.ic_lake_open_book) { chosen = null; details(b,true) }
+            if ((b.name to b.author) !in saved) SettingRow("加入书架",R.drawable.ic_add) { chosen = null; model.add(b) }
+            SettingRow("书籍详情",R.drawable.ic_toc) { chosen = null; details(b) }
+            SettingRow("搜索同名书籍",R.drawable.ic_search) { chosen = null; search(b.name) }
+            SettingRow("分享书籍") {
+                chosen = null
+                val url = android.net.Uri.parse(b.bookUrl)
+                val link = if (url.scheme in listOf("http","https") && url.userInfo == null && url.query == null && !b.bookUrl.contains(",")) "\n${b.bookUrl}" else ""
+                host.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(android.content.Intent.EXTRA_TEXT,"《${b.name}》 ${b.author}$link")
+                },"分享书籍"))
+            }
+        }
+    }
     val sources by model.sources.collectAsStateWithLifecycle()
     var actionId by remember { mutableStateOf<String?>(null) }
     var deleteId by remember { mutableStateOf<String?>(null) }
@@ -259,6 +352,11 @@ internal fun LakeDiscover(host: MainActivity) {
                         color = Ink,fontSize = 15.sp)
                 } else Spacer(Modifier.weight(1f))
                 Spacer(Modifier.width(9.dp))
+                if (!model.directory) {
+                    Bubble(if (model.grid) R.drawable.ic_shelf_list else R.drawable.ic_shelf_grid,
+                        if (model.grid) "切换列表" else "切换三列封面") { model.toggleLayout() }
+                    Spacer(Modifier.width(8.dp))
+                }
                 Bubble(R.drawable.ic_swap_horiz,if (model.directory) "切换到书单" else "切换到书源") {
                     model.showDirectory(!model.directory)
                 }
@@ -285,22 +383,36 @@ internal fun LakeDiscover(host: MainActivity) {
                         onClick = { sourceSheet = true }
                     ).heightIn(min = 46.dp).padding(horizontal = 16.dp,vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text(source.name,Modifier.weight(1f),color = Ink,fontSize = 15.sp,
-                            maxLines = 2,overflow = TextOverflow.Ellipsis)
+                        val subtitle = remember(model.entries) {
+                            val fields = model.entries.filter { it.type == "select" }
+                            listOf("平台","频道","模式").mapNotNull { key ->
+                                fields.firstOrNull { it.title.contains(key) }?.default?.takeIf { it.isNotBlank() }
+                            }.distinct().joinToString(" · ")
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(source.name,color = Ink,fontSize = 15.sp,fontWeight = FontWeight.Medium,
+                                maxLines = 2,overflow = TextOverflow.Ellipsis)
+                            if (subtitle.isNotEmpty()) Text(subtitle,color = Jade,fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                        }
                         Icon(painterResource(R.drawable.ic_arrow_drop_down),"切换书源",Modifier.size(22.dp),tint = Ink)
                     }
                 }
                 val tabs = rememberLazyListState()
                 // Keep the source's original indices for the directory, filters and requests.
-                val tabOrder = remember(model.kinds) {
+                val tabOrder = remember(model.kinds,model.favorites) {
                     val preferred = listOf("推荐榜","新书榜","完本榜","追更榜")
                     model.kinds.indices.sortedBy { index ->
-                        preferred.indexOf(model.kinds[index].title.trim()).takeIf { it >= 0 } ?: preferred.size
+                        val title = model.kinds[index].title
+                        when {
+                            title in model.favorites -> -1
+                            discoveryService(title) -> preferred.size + 2
+                            else -> preferred.indexOf(title.trim()).takeIf { it >= 0 } ?: preferred.size
+                        }
                     }
                 }
                 LaunchedEffect(model.category,tabOrder) {
                     val at = tabOrder.indexOf(model.category)
-                    if (at >= 0) tabs.scrollToItem(if (at < 4) 0 else at - 1)
+                    if (at >= 0) tabs.scrollToItem(at)
                 }
                 if (model.kinds.isNotEmpty()) GlassPane(Modifier.padding(start = 15.dp,end = 15.dp,top = 10.dp)
                     .fillMaxWidth().heightIn(min = 49.dp),25.dp,dark = dark) {
@@ -314,8 +426,8 @@ internal fun LakeDiscover(host: MainActivity) {
                                     val fill by androidx.compose.animation.animateColorAsState(
                                         if (active) Jade.copy(.16f) else androidx.compose.ui.graphics.Color.Transparent,
                                         label = "rank")
-                                    Text(kind.title,Modifier.widthIn(min = width).clip(RoundedCornerShape(19.dp))
-                                        .background(fill).clickable { model.switchTo(i) }
+                                    Text(if (kind.title in model.favorites) "☆ ${kind.title}" else kind.title,Modifier.widthIn(min = width).clip(RoundedCornerShape(19.dp))
+                                        .background(fill).combinedClickable(onLongClick = { model.favorite(kind.title) },onClick = { model.switchTo(i) })
                                         .padding(horizontal = 8.dp,vertical = 10.dp),
                                         textAlign = TextAlign.Center,fontSize = 15.sp,color = if(active) Jade else Ink,
                                         fontWeight = if(active) FontWeight.Bold else FontWeight.Normal)
@@ -328,33 +440,7 @@ internal fun LakeDiscover(host: MainActivity) {
                         }
                     }
                 }
-                val list = rememberLazyListState()
-                val ranked = model.kinds.getOrNull(model.category)?.title?.contains("榜") == true
-                LaunchedEffect(source.id,model.category) { list.scrollToItem(0) }
-                LazyColumn(Modifier.fillMaxSize().shelfFade(0.dp,bottom,paper),state = list,
-                    contentPadding = PaddingValues(start = 14.dp,end = 14.dp,top = 12.dp,bottom = bottom + 110.dp)) {
-                    itemsIndexed(model.books,key = { _, b -> b.bookUrl }) { index,b ->
-                        DiscoveryBook(b,if (ranked) index + 1 else null,index == 0,index == model.books.lastIndex) {
-                            host.startActivity<BookInfoActivity> {
-                                putExtra("discoveryKind",b.kind)
-                                putExtra("name",b.name)
-                                putExtra("author",b.author)
-                                putExtra("bookUrl",b.bookUrl)
-                            }
-                        }
-                    }
-                    item {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 20.dp),horizontalAlignment = Alignment.CenterHorizontally) {
-                            when {
-                                model.busy -> InkStatus("正在加载书籍…", loading = true)
-                                model.error != null -> InkStatus(model.error.orEmpty(), action = "重试", showLandscape = false, onAction = model::more)
-                                model.end && model.books.isEmpty() -> InkStatus("这个分类暂无书籍")
-                                model.end -> Text("已显示全部", color = Ink.copy(.65f))
-                                else -> TextButton(model::more) { Text("加载更多") }
-                            }
-                        }
-                    }
-                }
+                DiscoveryResults(model,saved,bottom,paper,{ details(it) },{ chosen = it })
             }
         }
     }
@@ -403,8 +489,35 @@ internal fun LakeDiscover(host: MainActivity) {
             }
             if (!kindSheet) SourceSearchField(query) { query = it }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp),contentPadding = PaddingValues(bottom = 18.dp)) {
-                if (kindSheet) itemsIndexed(model.kinds) { i, kind ->
-                    DiscoveryItem(kind.title,model.category == i,true) { model.switchTo(i); dismiss() }
+                if (kindSheet) {
+                    item { Text("长按分类可置顶或取消置顶",Modifier.padding(horizontal = 22.dp),color = Ink.copy(.6f),fontSize = 13.sp) }
+                    val grouped = model.kinds.indices.groupBy { i ->
+                        val name = model.kinds[i].title
+                        when {
+                            name in model.favorites -> "常用分类"
+                            discoveryService(name) -> "个人服务"
+                            name.contains("榜") -> "排行榜"
+                            else -> "书籍分类"
+                        }
+                    }
+                    listOf("常用分类","排行榜","书籍分类","个人服务").forEach { label ->
+                        grouped[label]?.let { indices ->
+                            item { Text(label,Modifier.padding(start = 20.dp,top = 15.dp),color = Jade,fontWeight = FontWeight.Bold) }
+                            items(indices.chunked(3)) { row ->
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp,vertical = 4.dp),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    row.forEach { i ->
+                                        val name = model.kinds[i].title
+                                        Text(name,Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                            .background(Jade.copy(if (model.category == i) .2f else .07f))
+                                            .combinedClickable(onLongClick = { model.favorite(name) },onClick = { model.switchTo(i); dismiss() })
+                                            .padding(horizontal = 4.dp,vertical = 13.dp),fontSize = 14.sp,textAlign = TextAlign.Center,
+                                            color = if (model.category == i) Jade else Ink)
+                                    }
+                                    repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
                 } else {
                     if (visible.isEmpty()) item {
                         InkStatus(if (sources.isEmpty()) "暂无已启用书源" else "未找到匹配的书源")
@@ -628,5 +741,73 @@ private fun SourceSearchField(query: String, onQuery: (String) -> Unit) {
                     if (query.isNotEmpty()) TextButton({ onQuery("") }) { Text("清除",color = Jade) }
                 }
             })
+    }
+}
+
+private fun discoveryService(title: String) =
+    listOf("个人中心","登录","历史阅读","书架","签到","账户","设置").any { title.contains(it) }
+
+@Composable
+private fun DiscoveryResults(model: DiscoveryModel, saved: Set<Pair<String,String>>, bottom: Dp,
+    paper: androidx.compose.ui.graphics.Color, open: (SearchBook) -> Unit, hold: (SearchBook) -> Unit) {
+    key(model.selected?.id, model.category, model.grid) {
+        val list = rememberLazyListState()
+        val data = model.books
+        val grid = model.grid
+        val ranked = model.kinds.getOrNull(model.category)?.title?.contains("榜") == true
+        @Composable fun Add(b: SearchBook) {
+            val exists = (b.name to b.author) in saved
+            val state = model.pending[b.bookUrl]
+            IconButton(onClick = { if (exists) open(b) else model.add(b) }, enabled = state != true) {
+                if (state == true) InkRipple(Modifier.size(18.dp))
+                else Icon(painterResource(when {
+                    exists -> R.drawable.ic_check
+                    state == false -> R.drawable.ic_refresh_black_24dp
+                    else -> R.drawable.ic_add
+                }), if (exists) "已在书架，查看详情" else if (state == false) "重新加入" else "加入书架",
+                    Modifier.size(19.dp), tint = Jade)
+            }
+        }
+        LaunchedEffect(list,data.size,model.busy,model.error,model.end) {
+            if (data.isNotEmpty() && !model.busy && model.error == null && !model.end) {
+                val rows = if (grid) (data.size + 2) / 3 else data.size
+                snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+                    .first { it >= (rows - 2).coerceAtLeast(0) }
+                if (!model.busy && model.error == null && !model.end) model.more()
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize().shelfFade(0.dp,bottom,paper), state = list,
+            contentPadding = PaddingValues(start = 14.dp,end = 14.dp,top = 12.dp,bottom = bottom + 110.dp)) {
+            if (grid) itemsIndexed(data.chunked(3)) { index,row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp),horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    row.forEachIndexed { i,b ->
+                        Column(Modifier.weight(1f).combinedClickable(onClick = { open(b) },onLongClick = { hold(b) })) {
+                            Jacket(b.name,b.author,b.coverUrl,b.origin,Modifier.fillMaxWidth(),.76f)
+                            Text((if (ranked) "${index*3+i+1} · " else "") + b.name,Modifier.padding(top = 7.dp),
+                                color = Ink,fontSize = 14.sp,lineHeight = 19.sp,minLines = 2,maxLines = 2,overflow = TextOverflow.Ellipsis)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(b.author,Modifier.weight(1f),color = Ink.copy(.64f),fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                                Add(b)
+                            }
+                        }
+                    }
+                    repeat(3-row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            } else itemsIndexed(data,key = { _,b -> b.bookUrl }) { i,b ->
+                DiscoveryBook(b,if (ranked) i+1 else null,i == 0,i == data.lastIndex,
+                    hold = { hold(b) },trailing = { Add(b) }) { open(b) }
+            }
+            item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 20.dp),horizontalAlignment = Alignment.CenterHorizontally) {
+                    when {
+                        model.busy -> InkRipple()
+                        model.error != null -> InkStatus(model.error.orEmpty(),action = "重试",showLandscape = false,onAction = model::more)
+                        model.end && data.isEmpty() -> InkStatus("这个分类暂无书籍")
+                        model.end -> Text("已显示全部",color = Ink.copy(.65f))
+                        else -> TextButton(model::more) { Text("加载更多") }
+                    }
+                }
+            }
+        }
     }
 }

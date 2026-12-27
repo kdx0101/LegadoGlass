@@ -1,5 +1,6 @@
 package io.legado.app.ui.main
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -94,12 +95,12 @@ internal fun Metrics(vararg pairs: Pair<String, String>) {
 }
 
 @Composable
-private fun Bars(values: List<Long>, labels: List<String>, active: Int, compact: Boolean = false) {
+private fun Bars(values: List<Long>, labels: List<String>, active: Int, compact: Boolean = false, select: ((Int) -> Unit)? = null) {
     val max = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (values.size > 12) 3.dp else 6.dp)) {
         values.forEachIndexed { i, value ->
             val color = if (i == active) Jade else Jade.copy(.65f)
-            Column(Modifier.weight(1f).semantics { contentDescription = "${labels[i]}，${duration(value)}" },
+            Column(Modifier.weight(1f).then(if (select == null) Modifier else Modifier.inkClick(true) { select(i) }).semantics { contentDescription = "${labels[i]}，${duration(value)}" },
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.height(if (compact) 28.dp else 96.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                     val fill = if (value == 0L) Ink.copy(.11f) else color
@@ -116,10 +117,10 @@ private fun Bars(values: List<Long>, labels: List<String>, active: Int, compact:
 }
 
 @Composable
-internal fun ReadingCard(open: () -> Unit) {
-    val stats = readingStats()
+internal fun ReadingCard(stats: ReadingStats?, open: () -> Unit) {
     val today = currentDay()
     GlassPane(Modifier.fillMaxWidth().padding(bottom = 14.dp), 24.dp, dark = isSystemInDarkTheme()) {
+        LakeArt(Modifier.matchParentSize().alpha(.16f),grid = true)
         Column(Modifier.fillMaxWidth().inkClick { open() }.padding(horizontal = 18.dp, vertical = 13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -129,10 +130,19 @@ internal fun ReadingCard(open: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_arrow_right), "查看阅读统计", Modifier.size(18.dp), tint = Jade)
             }
             if (stats == null) InkRipple() else {
-                Metrics("今日阅读" to duration(stats.days[today] ?: 0L), "累计阅读" to duration(stats.total),
-                    "阅读天数" to "${stats.days.size}天")
-                Bars(List(7) { stats.days[today.monday().plusDays(it.toLong())] ?: 0L },
-                    weekdays.map { it.toString() }, today.dayOfWeek.value - 1, true)
+                var selected by remember(today) { mutableIntStateOf(today.dayOfWeek.value - 1) }
+                val week = List(7) { stats.days[today.monday().plusDays(it.toLong())] ?: 0L }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (selected == today.dayOfWeek.value - 1) "今日阅读" else "周${weekdays[selected]}阅读",color = Jade,fontSize = 12.sp)
+                        Text(duration(week[selected]),color = Ink,fontSize = 22.sp,fontWeight = FontWeight.Bold)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("连续 ${stats.streak(today)} 天",color = Jade,fontSize = 14.sp)
+                        Text("累计 ${duration(stats.total)}",color = Ink.copy(.7f),fontSize = 12.sp)
+                    }
+                }
+                Bars(week,weekdays.map { it.toString() },selected,true) { selected = it }
             }
         }
     }

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.*
 internal fun Modifier.shelfFade(top: Dp, bottom: Dp, paper: Color) = drawWithCache {
     val fade = Brush.verticalGradient(
         0f to paper.copy(alpha = 0f), .52f to paper.copy(alpha = .94f), 1f to paper,
-        startY = (size.height - (bottom + 102.dp).toPx()).coerceAtLeast(0f),
+        startY = (size.height - (bottom + 120.dp).toPx()).coerceAtLeast(0f),
         endY = size.height
     )
     // Keep scrolling text fully hidden behind the system icons, then fade below the inset.
@@ -67,7 +67,7 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
-                    ShelfFlags(entry,Modifier.padding(end = if (entry.pinned || entry.failed) 4.dp else 0.dp))
+                    ShelfFlags(entry,Modifier.padding(end = 4.dp),showFinished = false)
                     ShelfTitle(book.name, 17.sp, 22.sp, Modifier.weight(1f).padding(end = 7.dp))
                     if (style.show(ShelfOption.Unread) && unread > 0) Row(Modifier.background(Jade.copy(.11f), CircleShape)
                         .clearAndSetSemantics { contentDescription = "未读 $unread 章" }
@@ -84,7 +84,7 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                         if (style.show(ShelfOption.Author) && book.author.isNotBlank()) Text(book.author,Modifier.weight(1f,fill = false),
                             color = secondary,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                         if (style.show(ShelfOption.Labels)) {
-                            if (entry.completed) ListTag("完结") else if (entry.ongoing) ListTag("连载中")
+                            if (entry.completed && style.show(ShelfOption.Finished)) ListTag("完结") else if (entry.ongoing) ListTag("连载中")
                         }
 
                     }

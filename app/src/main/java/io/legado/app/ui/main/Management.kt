@@ -40,7 +40,7 @@ private fun ManagementFrame(title: String, back: () -> Unit, body: @Composable C
     }
 }
 
-private data class Usage(val images: Long, val books: Long, val database: Long) {
+internal data class Usage(val images: Long, val books: Long, val database: Long) {
     val total get() = images + books + database
 }
 
@@ -51,6 +51,12 @@ private suspend fun File.bytesUsed(): Long {
         if (it.isFile) it.length() else 0L
     }
 }
+
+internal suspend fun measureStorage(host: MainActivity) = withContext(Dispatchers.IO) {
+                Usage(File(host.cacheDir, DiskCache.Factory.DEFAULT_DISK_CACHE_DIR).bytesUsed(),
+                    File(BookHelp.cachePath).bytesUsed(),
+                    host.getDatabasePath("main").parentFile?.bytesUsed() ?: 0L)
+            }
 
 @Composable
 internal fun StoragePage(host: MainActivity, back: () -> Unit) {
@@ -69,11 +75,7 @@ internal fun StoragePage(host: MainActivity, back: () -> Unit) {
         failed = false
         usage = null
         try {
-            usage = withContext(Dispatchers.IO) {
-                Usage(File(host.cacheDir, DiskCache.Factory.DEFAULT_DISK_CACHE_DIR).bytesUsed(),
-                    File(BookHelp.cachePath).bytesUsed(),
-                    host.getDatabasePath("main").parentFile?.bytesUsed() ?: 0L)
-            }
+            usage = measureStorage(host)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

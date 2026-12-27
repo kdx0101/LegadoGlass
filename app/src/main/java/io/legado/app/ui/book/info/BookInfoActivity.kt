@@ -175,7 +175,13 @@ class BookInfoActivity :
             binding.tvIntro.revealOnFocusHint = false
         }
         viewModel.bookData.observe(this) { showBook(it) }
-        viewModel.chapterListData.observe(this) { upLoading(false, it) }
+        viewModel.chapterListData.observe(this) {
+            upLoading(false, it)
+            if (intent.getBooleanExtra("discoveryTrial",false) && !it.isNullOrEmpty() && book != null) {
+                intent.removeExtra("discoveryTrial")
+                openReader()
+            }
+        }
         viewModel.waitDialogData.observe(this) { upWaitDialogStatus(it) }
         viewModel.initData(intent)
         initViewEvent()

@@ -1,5 +1,7 @@
 package io.legado.app.ui.main
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.widget.ImageView
 import io.legado.app.utils.toastOnUi
 import androidx.compose.animation.core.*
@@ -83,6 +85,7 @@ internal fun LakeHome(host: MainActivity) {
     val page = route?.destination?.route ?: "shelf"
     val pages = listOf("shelf","discover","settings")
     var searching by androidx.compose.runtime.saveable.rememberSaveable(page) { mutableStateOf(false) }
+    var seed by remember { mutableStateOf("") }
     val searchModel: SearchViewModel = viewModel()
     fun go(name: String) {
         if (page == name) return
@@ -123,7 +126,7 @@ internal fun LakeHome(host: MainActivity) {
                     composable("shelf") {
                         Shelf(host, all, grid, searching, updates)
                     }
-                    composable("discover") { LakeDiscover(host) }
+                    composable("discover") { LakeDiscover(host,books) { seed = it; searching = true } }
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
                     composable("readingOptions") { ReadingOptions(host, false) { nav.popBackStack() } }
                     composable("rules") { ReadingOptions(host, true) { nav.popBackStack() } }
@@ -145,7 +148,7 @@ internal fun LakeHome(host: MainActivity) {
                 }
             }
             if (searching) {
-                ShelfSearch(host,searchModel,books) { searching = false }
+                ShelfSearch(host,searchModel,books,seed) { searching = false; seed = "" }
             } else if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
                 val height = 68.dp
                 Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
@@ -159,11 +162,11 @@ internal fun LakeHome(host: MainActivity) {
                             val x = animateDpAsState(width * active, if (InkAppearance.motion) spring(.82f, 470f) else androidx.compose.animation.core.snap(), label = "active tab")
                             Spacer(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.roundToPx(), 0) }
                                 .width(width).fillMaxHeight().padding(5.dp)
-                                .background(Jade.copy(.16f), RoundedCornerShape(29.dp)))
+                                .background(Jade.copy(.135f), RoundedCornerShape(29.dp)))
                         }
                         Row(Modifier.fillMaxSize(),verticalAlignment = Alignment.CenterVertically) {
-                            listOf("书架" to R.drawable.ic_bottom_books_e,
-                                "发现" to R.drawable.ic_bottom_explore_e, "我的" to R.drawable.ic_bottom_person_e).forEachIndexed { i, (label,icon) ->
+                            listOf("书架" to R.drawable.ic_lake_tab_books,
+                                "发现" to R.drawable.ic_lake_tab_explore, "我的" to R.drawable.ic_lake_tab_person).forEachIndexed { i, (label,icon) ->
                                 val selected = i == active
                                 val tint by androidx.compose.animation.animateColorAsState(if (selected) Jade else Ink,label = "ink")
                                 val scale by animateFloatAsState(if (selected) 1.08f else 1f, spring(), label = "tab")
@@ -229,7 +232,8 @@ internal fun LakeTitle(text: String) {
 
 @Composable
 internal fun Bubble(icon: Int, title: String, click: () -> Unit) {
-    GlassPane(Modifier.size(46.dp), 23.dp, dark = isSystemInDarkTheme()) {
+    Box(Modifier.size(48.dp),contentAlignment = Alignment.Center) {
+        GlassPane(Modifier.size(42.dp),21.dp,dark = isSystemInDarkTheme()) {}
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         IconButton(click, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
             Icon(painterResource(icon), title, Modifier.size(22.dp), tint = Ink)
@@ -453,7 +457,23 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     LakeArt(Modifier.fillMaxWidth().height(top + if (carousel) 244.dp else if (standard) 202.dp else 210.dp),carousel = carousel,grid = standard)
                     if (!searching) Row(Modifier.padding(start = 23.dp, end = 20.dp, top = top + 15.dp).fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).inkClick(true) { picking = true },
+                        Row(Modifier.weight(1f).pointerInput(groupId,custom,allEntries,carousel) {
+                            if (carousel) return@pointerInput
+                            val order = listOf(-1L) + smartNames.keys.filter {
+                                it == groupId || allEntries.inGroup(it,mask).isNotEmpty()
+                            } + custom.map { it.groupId } + 0L
+                            var drag = 0f
+                            detectHorizontalDragGestures(onDragStart = { drag = 0f },onDragEnd = {
+                                if (kotlin.math.abs(drag) >= 42.dp.toPx()) {
+                                    order.getOrNull(order.indexOf(groupId) + if (drag < 0) 1 else -1)?.let {
+                                        groupId = it
+                                        filter = 0
+                                        focusUrl = null
+                                        grid.requestScrollToItem(0)
+                                    }
+                                }
+                            }) { _,dx -> drag += dx }
+                        }.inkClick(true) { picking = true },
                             verticalAlignment = Alignment.CenterVertically) {
                             if (groupId == -1L) LakeTitle("书架")
                             else Text(active?.groupName ?: smartNames[groupId] ?: "未分组",Modifier.weight(1f,false),color = Ink,
@@ -488,9 +508,10 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                             }
                         }
                         Spacer(Modifier.width(9.dp))
-                        GlassPane(Modifier.size(46.dp).clip(CircleShape).combinedClickable(
+                        Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(
                             onClick = { checkGroup() },onLongClick = { report = true },
-                            onLongClickLabel = "更新选项"),23.dp,dark = dark) {
+                            onLongClickLabel = "更新选项"),contentAlignment = Alignment.Center) {
+                            GlassPane(Modifier.size(42.dp),21.dp,dark = dark) {}
                             if (refresh.running) InkRipple(Modifier.align(Alignment.Center).size(23.dp)
                                 .semantics { contentDescription = "正在检查章节更新" })
                             else Icon(painterResource(R.drawable.ic_refresh_black_24dp),"检查章节更新",

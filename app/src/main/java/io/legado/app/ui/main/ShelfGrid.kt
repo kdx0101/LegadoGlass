@@ -156,10 +156,8 @@ internal fun ShelfSummary(entries: List<ShelfEntry>) {
     val style = LocalShelf.current
     if (!style.show(ShelfOption.Summary)) return
     val tools = LocalShelfTools.current
-    val updates = entries.count { it.hasUpdates }
     val failed = entries.count { it.failed }
     Text("共 ${entries.size} 本" + (if (style.show(ShelfOption.Unread)) " · ${entries.count { it.unread > 0 }} 本有未读" else "") +
-        (if (updates > 0 && style.show(ShelfOption.Updates)) " · $updates 本有更新" else "") +
         (if (failed > 0) " · $failed 本失败" else ""),
         Modifier.padding(start = 23.dp,end = 12.dp).inkClick(true,tools.report), color = Ink,fontSize = 14.sp,lineHeight = 19.sp,maxLines = 2)
 }
@@ -197,18 +195,20 @@ internal fun ShelfControls(entries: List<ShelfEntry>, filter: Int, choose: (Int)
     val view = androidx.compose.ui.platform.LocalView.current
     Box(Modifier.padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp),verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
+                    horizontalArrangement = Arrangement.SpaceEvenly) {
                 listOf("全部 $count","有更新 ${entries.count { it.hasUpdates }}","在读","待读").forEachIndexed { i, name ->
                     val selected = filter == quick[i]
                     Box(Modifier.heightIn(min = 44.dp).selectable(selected,role = Role.Tab) { if (!selected) view.inkTick(); choose(quick[i]) },
                         contentAlignment = Alignment.Center) {
-                        Text(name,Modifier.background(if (selected) Jade else gridTeal.copy(.065f),CircleShape)
+                        Text(name,Modifier.background(if (selected) Jade else gridTeal.copy(.045f),CircleShape)
                             .padding(horizontal = 9.dp,vertical = 4.dp),fontSize = 13.sp,lineHeight = 17.sp,
                             color = if (selected) Paper else Jade,
                             fontWeight = FontWeight.Medium)
                     }
                 }
+            }
             }
             Text(if (filter in quick) "筛选⌄" else "已筛选⌄",Modifier.inkClick(true) { advanced = true }
                 .padding(start = 7.dp,top = 12.dp,bottom = 12.dp),color = Jade,fontSize = 13.sp)

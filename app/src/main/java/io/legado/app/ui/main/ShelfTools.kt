@@ -119,9 +119,23 @@ internal class ShelfTools(val open: (ShelfEntry) -> Unit,val toc: (Book) -> Unit
 internal val LocalShelfTools = staticCompositionLocalOf<ShelfTools> { error("Missing shelf controls") }
 
 @Composable
-internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier) {
-    if (!entry.pinned && !entry.failed) return
-    Text(when { entry.failed && entry.pinned -> "顶 · !"; entry.failed -> "失败"; else -> "置顶" },
+internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier, showFinished: Boolean = true) {
+    val style = LocalShelf.current
+    val showCache = style.show(ShelfOption.Cached) && !entry.failed && !entry.pinned
+    val cached by produceState(false,entry,showCache) {
+        value = showCache && kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { io.legado.app.help.book.BookHelp.getChapterFiles(entry.book).any { it.endsWith(".nb") } }.getOrDefault(false)
+        }
+    }
+    val label = when {
+        entry.failed && entry.pinned -> "顶 · !"
+        entry.failed -> "失败"
+        entry.pinned -> "置顶"
+        cached && showCache -> "有缓存"
+        showFinished && entry.completed && style.show(ShelfOption.Finished) -> "完结"
+        else -> return
+    }
+    Text(label,
         modifier.background(if (entry.failed) Color(0xff955541) else Color(0xff326968),RoundedCornerShape(7.dp))
             .padding(horizontal = 4.dp,vertical = 2.dp),color = Color.White,fontSize = 10.sp,lineHeight = 13.sp,maxLines = 1)
 }

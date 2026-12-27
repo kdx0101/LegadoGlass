@@ -130,7 +130,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
             androidx.compose.animation.Crossfade(selected.book, Modifier.align(Alignment.Center),
                 label = "cover wash") { cover ->
                 Jacket(cover.name,cover.author,cover.getDisplayCover(),cover.origin,
-                    Modifier.width(width * 1.1f).blur(46.dp,BlurredEdgeTreatment.Unbounded).alpha(.13f))
+                    Modifier.width(width * 1.1f).blur(46.dp,BlurredEdgeTreatment.Unbounded).alpha(.095f))
             }
         }
         HorizontalPager(state = pager,
@@ -264,7 +264,12 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, details: () -> Unit, rea
                 if (style.show(ShelfOption.Progress)) Text(if (entry.read == 0) "待读" else "读至 $chapter",
                     Modifier.weight(1f).padding(end = 8.dp),maxLines = 1,overflow = TextOverflow.Ellipsis,
                     fontSize = 13.sp,color = Ink.copy(.78f))
-                if (style.show(ShelfOption.Unread)) Text(if (entry.total == 0) "暂无目录" else if (entry.unread == 0) "暂无未读" else "${entry.unread}章未读",
+                if (style.show(ShelfOption.Progress)) Text(when {
+                    entry.total == 0 -> "暂无目录"
+                    entry.read == 0 -> ""
+                    book.durChapterTime <= 0 -> entry.percent
+                    else -> "${entry.percent} · ${android.text.format.DateUtils.getRelativeTimeSpanString(book.durChapterTime)}"
+                },
                     fontSize = 13.sp,color = Ink.copy(.72f))
             }
             Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))

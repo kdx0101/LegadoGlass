@@ -65,14 +65,14 @@ internal fun FactTag(text: String, status: Boolean = false, large: Boolean = fal
 
 @Composable
 internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: Boolean,
-    saved: Boolean = false, sourceCount: Int? = null, open: () -> Unit) {
+    saved: Boolean = false, sourceCount: Int? = null, hold: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, open: () -> Unit) {
     val facts = remember(book.kind,book.intro) { BookFacts(book.kind,book.intro) }
     val top = if (first) 23.dp else 0.dp
     val bottom = if (last) 23.dp else 0.dp
     val shape = RoundedCornerShape(top,top,bottom,bottom)
     Column(Modifier.fillMaxWidth().clip(shape)
         .background(if (isSystemInDarkTheme()) Color(0xff192b2c) else Color.White.copy(.84f))
-        .clickable(role = Role.Button,onClick = open).padding(horizontal = 14.dp)) {
+        .combinedClickable(role = Role.Button,onLongClick = hold,onClick = open).padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
             Box {
                 Jacket(book.name,book.author,book.coverUrl,book.origin,Modifier.width(68.dp),.76f)
@@ -118,7 +118,7 @@ internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: B
                     }
                 }
             }
-            Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(17.dp),tint = Ink.copy(.55f))
+            if (trailing != null) trailing() else Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(17.dp),tint = Ink.copy(.55f))
         }
         if (!last) HorizontalDivider(Modifier.padding(start = 79.dp),thickness = .7.dp,color = Ink.copy(.09f))
     }

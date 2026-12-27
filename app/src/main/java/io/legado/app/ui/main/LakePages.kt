@@ -85,8 +85,8 @@ internal fun SearchRow(name: String, author: String, cover: String?, origin: Str
 }
 
 @Composable
-internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Book>, close: () -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
+internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Book>, seed: String, close: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf(seed) }
     var submitted by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable(query.trim()) { mutableIntStateOf(0) }
     val shelfKeys = remember(books) { books.map { it.name to it.author }.toSet() }
@@ -111,7 +111,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val requester = remember { FocusRequester() }
     BackHandler(onBack = close)
     DisposableEffect(vm) { onDispose { vm.stop() } }
-    LaunchedEffect(Unit) { requester.requestFocus() }
+    LaunchedEffect(Unit) { if (seed.isNotBlank()) submit() else requester.requestFocus() }
     Box(Modifier.fillMaxSize().background(Ink.copy(.15f))
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
             indication = null, onClick = close))
@@ -256,8 +256,22 @@ internal fun SettingRow(label: String, icon: Int? = null, action: () -> Unit) {
 @Composable
 internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
     var themeMode by remember { mutableStateOf(AppConfig.themeMode) }
+    val stats = readingStats()
+    val marks by remember { appDb.bookmarkDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
+    val rules by remember { appDb.replaceRuleDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
+    var revision by remember { mutableIntStateOf(0) }
+    var usage by remember { mutableStateOf<Usage?>(null) }
+    var backup by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(revision) {
+        if (revision > 0) try {
+            usage = measureStorage(host)
+        } catch (e: java.io.IOException) { usage = null }
+    }
+    fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(host,bytes)
     var hasDirectory by remember { mutableStateOf(!AppConfig.backupPath.isNullOrBlank()) }
     LifecycleResumeEffect(Unit) {
+        revision++
+        backup = host.getSharedPreferences("lake_backup_status",0).getLong("localSuccess",0L)
         themeMode = AppConfig.themeMode
         hasDirectory = !AppConfig.backupPath.isNullOrBlank()
         onPauseOrDispose {}
@@ -270,8 +284,9 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
             LakeArt(Modifier.fillMaxWidth().height(top + 166.dp),grid = true)
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
                 .padding(start = 16.dp,end = 16.dp,top = top + 16.dp,bottom = bottom + 112.dp)) {
-                ReadingCard { open("readingStats") }
-                ReadingShortcuts(host,{ open("readingHistory") }) { open("excerpts") }
+                ReadingCard(stats) { open("readingStats") }
+                ReadingShortcuts(host,listOf("${marks.size} 枚",stats?.let { "${it.books.size} 本" } ?: "—",
+                    usage?.let { size(it.books) } ?: "—","${marks.count { it.content.isNotBlank() }} 条"),{ open("readingHistory") }) { open("excerpts") }
                 SettingsGroup("阅读与管理") {
                     SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingOptions") }
                     SettingsLine()
@@ -279,20 +294,20 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                         if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
                     ) { open("appearance") }
                     SettingsLine()
-                    SettingsLink("规则管理", R.drawable.ic_toc) { open("rules") }
+                    SettingsLink("规则管理", R.drawable.ic_toc,"替换规则 ${rules.count { it.isEnabled }} 条启用") { open("rules") }
                 }
                 SettingsGroup("数据与服务") {
                     SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
-                        if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
+                        if (backup > 0) "本地 · ${android.text.format.DateUtils.getRelativeTimeSpanString(backup)}" else if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
                     SettingsLine()
-                    SettingsLink("数据管理", R.drawable.ic_folder_outline, "存储与缓存") { open("storage") }
+                    SettingsLink("数据管理", R.drawable.ic_folder_outline, usage?.let { size(it.total) } ?: "存储与缓存") { open("storage") }
                 }
                 SettingsGroup("应用与设置") {
                     SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
                     SettingsLine()
                     SettingsLink("应用管理", R.drawable.ic_update, "日志与更新") { open("application") }
                     SettingsLine()
-                    SettingsLink("关于墨舟", R.drawable.ic_lake_open_book, io.legado.app.BuildConfig.VERSION_NAME) { open("about") }
+                    SettingsLink("关于墨舟", R.drawable.ic_lake_open_book, io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-','.')) { open("about") }
                 }
                 Text(host.getString(R.string.ink_launch_tagline), Modifier.align(Alignment.CenterHorizontally)
                     .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,
@@ -303,20 +318,21 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
 }
 
 @Composable
-private fun ReadingShortcuts(host: MainActivity, history: () -> Unit, excerpts: () -> Unit) {
+private fun ReadingShortcuts(host: MainActivity, counts: List<String>, history: () -> Unit, excerpts: () -> Unit) {
     GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            @Composable fun Entry(label: String, icon: Int, action: () -> Unit) {
+            @Composable fun Entry(index: Int, label: String, icon: Int, action: () -> Unit) {
                 Column(Modifier.weight(1f).inkClick(tick = true, action = action).padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(painterResource(icon), null, Modifier.size(24.dp), tint = Jade)
                     Text(label, color = Ink, fontSize = 13.sp, textAlign = TextAlign.Center)
+                    Text(counts[index],color = Ink.copy(.63f),fontSize = 11.sp,maxLines = 1)
                 }
             }
-            Entry("我的书签", R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
-            Entry("阅读记录", R.drawable.ic_history, history)
-            Entry("离线缓存", R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
-            Entry("我的书摘", R.drawable.ic_edit,excerpts)
+            Entry(0,"我的书签", R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
+            Entry(1,"阅读记录", R.drawable.ic_history, history)
+            Entry(2,"离线缓存", R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
+            Entry(3,"我的书摘", R.drawable.ic_edit,excerpts)
         }
     }
 }
@@ -325,7 +341,7 @@ private fun ReadingShortcuts(host: MainActivity, history: () -> Unit, excerpts: 
 internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Text(title,Modifier.padding(start = 7.dp, bottom = 9.dp).semantics { heading() },
         color = Jade, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-        fontSize = 18.5.sp, lineHeight = 24.sp)
+        fontSize = 16.sp, lineHeight = 24.sp)
     GlassPane(Modifier.fillMaxWidth(),23.dp,dark = isSystemInDarkTheme()) {
         Column(Modifier.fillMaxWidth(),content = content)
     }
@@ -340,7 +356,7 @@ internal fun SettingsLine() {
 @Composable
 internal fun SettingsIcon(icon: Int? = null) {
     val color = Jade
-    Box(Modifier.size(36.dp).background(color.copy(.085f),RoundedCornerShape(11.dp)),
+    Box(Modifier.size(36.dp).background(color.copy(.055f),RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center) {
         if (icon != null) Icon(painterResource(icon),null,Modifier.size(22.dp),tint = color)
         else Canvas(Modifier.size(17.dp)) {
@@ -358,7 +374,7 @@ internal fun SettingsLink(label: String, icon: Int, detail: String? = null, acti
         SettingsIcon(icon)
         Text(label,Modifier.padding(start = 14.dp).weight(1f),color = Ink,
             fontSize = 16.5.sp,fontWeight = FontWeight.Medium)
-        if (detail != null) Text(detail,Modifier.padding(horizontal = 7.dp),color = Ink.copy(.65f),fontSize = 14.sp)
+        if (detail != null) Text(detail,Modifier.widthIn(max = 156.dp).padding(horizontal = 7.dp),maxLines = 1,overflow = TextOverflow.Ellipsis,color = Ink.copy(.65f),fontSize = 13.sp)
         Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(18.dp),tint = Ink.copy(.55f))
     }
 }

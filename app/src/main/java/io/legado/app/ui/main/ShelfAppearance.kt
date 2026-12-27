@@ -26,6 +26,7 @@ import io.legado.app.R
 internal enum class ShelfOption(val title: String, val initial: Int = 1, vararg val choices: String) {
     Recent("最近阅读卡片（宫格、列表）"), Summary("书架汇总"), Filters("状态筛选栏"),
     Unread("未读章节数"), Updates("章节更新标识"), Progress("阅读进度"),
+    Finished("完结标识"), Cached("已缓存标识",0),
     Columns("每行数量",0,"3 本","4 本","5 本"), Lines("书名行数",1,"1 行","2 行"),
     Radius("封面圆角",1,"小","标准","大"), Shadow("封面阴影"),
     Density("列表密度",1,"紧凑","标准","宽松"), Author("作者"), Latest("最新章节"),
@@ -49,7 +50,8 @@ internal val LocalShelf = staticCompositionLocalOf<ShelfStyle> { error("Missing 
 
 private enum class StyleSection(val title: String, val icon: Int, val detail: String, val options: List<ShelfOption>) {
     Common("通用设置",R.drawable.ic_settings,"阅读卡片、筛选与提示",listOf(
-        ShelfOption.Recent,ShelfOption.Summary,ShelfOption.Filters,ShelfOption.Unread,ShelfOption.Updates,ShelfOption.Progress)),
+        ShelfOption.Recent,ShelfOption.Summary,ShelfOption.Filters,ShelfOption.Unread,ShelfOption.Updates,ShelfOption.Progress,
+        ShelfOption.Finished,ShelfOption.Cached)),
     Grid("九宫格",R.drawable.ic_shelf_grid,"列数、书名与封面",listOf(
         ShelfOption.Columns,ShelfOption.Lines,ShelfOption.Radius,ShelfOption.Shadow)),
     ListMode("列表",R.drawable.ic_shelf_list,"信息密度与显示内容",listOf(

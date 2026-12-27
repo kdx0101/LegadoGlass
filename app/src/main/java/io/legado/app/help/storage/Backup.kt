@@ -230,6 +230,8 @@ object Backup {
                     copyBackup(File(path), backupFileName)
                 }
             }
+            context.getSharedPreferences("lake_backup_status",0).edit()
+                .putLong("localSuccess",System.currentTimeMillis()).apply()
             try {
                 AppWebDav.backUpWebDav(zipFileName)
             } catch (e: Exception) {
