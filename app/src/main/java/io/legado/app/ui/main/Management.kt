@@ -155,20 +155,6 @@ internal fun StoragePage(host: MainActivity, back: () -> Unit) {
 }
 
 @Composable
-internal fun PreferencesPage(back: () -> Unit, open: (String) -> Unit) {
-    ManagementFrame("设置", back) {
-        SettingsGroup("使用偏好") {
-            SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
-        }
-        SettingsGroup("应用信息") {
-            SettingsLink("应用管理", R.drawable.ic_update, "日志与更新") { open("application") }
-            SettingsLine()
-            SettingsLink("关于墨舟", R.drawable.ic_lake_open_book, BuildConfig.VERSION_NAME) { open("about") }
-        }
-    }
-}
-
-@Composable
 internal fun AboutPage(host: MainActivity, back: () -> Unit) {
     fun document(title: String, file: String) {
         val body = host.assets.open(file).bufferedReader().use { it.readText() }

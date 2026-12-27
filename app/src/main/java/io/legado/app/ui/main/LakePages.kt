@@ -269,12 +269,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             LakeArt(Modifier.fillMaxWidth().height(top + 166.dp),grid = true)
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
-                .padding(start = 16.dp,end = 16.dp,top = top + 19.dp,bottom = bottom + 112.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = 6.dp).heightIn(min = 108.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    LakeTitle("我的")
-                    Bubble(R.drawable.ic_settings, "设置") { open("preferences") }
-                }
+                .padding(start = 16.dp,end = 16.dp,top = top + 16.dp,bottom = bottom + 112.dp)) {
                 ReadingCard { open("readingStats") }
                 ReadingShortcuts(host,{ open("readingHistory") }) { open("excerpts") }
                 SettingsGroup("阅读与管理") {
@@ -291,6 +286,13 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                         if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
                     SettingsLine()
                     SettingsLink("数据管理", R.drawable.ic_folder_outline, "存储与缓存") { open("storage") }
+                }
+                SettingsGroup("应用与设置") {
+                    SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
+                    SettingsLine()
+                    SettingsLink("应用管理", R.drawable.ic_update, "日志与更新") { open("application") }
+                    SettingsLine()
+                    SettingsLink("关于墨舟", R.drawable.ic_lake_open_book, io.legado.app.BuildConfig.VERSION_NAME) { open("about") }
                 }
                 Text(host.getString(R.string.ink_launch_tagline), Modifier.align(Alignment.CenterHorizontally)
                     .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,
