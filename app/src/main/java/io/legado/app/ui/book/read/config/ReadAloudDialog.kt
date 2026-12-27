@@ -35,10 +35,29 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
     private var revision by mutableIntStateOf(0)
     override fun upSpeakEngineSummary() { revision++ }
 
+    override fun getTheme() = android.R.style.Theme_Material_NoActionBar
+
+    @Suppress("DEPRECATION")
     override fun onStart() {
         super.onStart()
         dialog?.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindows(this, false)
+            statusBarColor = android.graphics.Color.TRANSPARENT
+            navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                isStatusBarContrastEnforced = false
+                isNavigationBarContrastEnforced = false
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                attributes = attributes.apply {
+                    layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            androidx.core.view.WindowCompat.getInsetsController(this, decorView).apply {
+                isAppearanceLightStatusBars = !AppConfig.isNightTheme
+                isAppearanceLightNavigationBars = !AppConfig.isNightTheme
+            }
             decorView.setPadding(0, 0, 0, 0)
             setLayout(-1, -1)
         }
@@ -96,7 +115,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
             val height = maxHeight
             val cover = (height * .19f).coerceIn(88.dp, 176.dp)
             val scroll = if (height < 620.dp) Modifier.verticalScroll(rememberScrollState()) else Modifier
-            Column(Modifier.fillMaxSize().then(scroll).padding(horizontal = 18.dp, vertical = 10.dp),
+            Column(Modifier.fillMaxSize().safeDrawingPadding().then(scroll).padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Bubble(R.drawable.ic_arrow_back, "返回") { dismiss() }
