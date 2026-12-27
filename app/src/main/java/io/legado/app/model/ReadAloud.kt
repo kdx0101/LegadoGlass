@@ -20,12 +20,20 @@ import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
 
 object ReadAloud {
-    private var aloudClass: Class<*> = getReadAloudClass()
     val ttsEngine get() = ReadBook.book?.getTtsEngine() ?: AppConfig.ttsEngine
     var httpTTS: HttpTTS? = null
+    private var aloudClass: Class<*> = getReadAloudClass()
 
     private fun getReadAloudClass(): Class<*> {
         val ttsEngine = ttsEngine
+        httpTTS = null
+        EdgeVoices.parse(ttsEngine)?.let {
+            if (EdgeSpeech.supported) {
+                httpTTS = it.engine()
+                return HttpReadAloudService::class.java
+            }
+            return TTSReadAloudService::class.java
+        }
         if (ttsEngine.isNullOrBlank()) {
             return TTSReadAloudService::class.java
         }
@@ -36,6 +44,15 @@ object ReadAloud {
             }
         }
         return TTSReadAloudService::class.java
+    }
+
+    fun setBookEngine(engine: String?) {
+        val book = ReadBook.book ?: return
+        book.setTtsEngine(engine)
+        ReadBook.executor.execute {
+            runCatching { appDb.bookDao.updateReaderConfig(book.bookUrl, book.config) }
+                .onFailure { AppLog.put("保存本书朗读设置失败",it) }
+        }
     }
 
     fun upReadAloudClass() {

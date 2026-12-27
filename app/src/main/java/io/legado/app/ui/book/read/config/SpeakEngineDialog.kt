@@ -146,7 +146,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
         tvFooterLeft.text = "仅用于本书"
         tvFooterLeft.visible()
         tvFooterLeft.setOnClickListener {
-            ReadBook.book?.setTtsEngine(ttsEngine)
+            ReadAloud.setBookEngine(ttsEngine)
             callBack?.upSpeakEngineSummary()
             ReadAloud.upReadAloudClass()
             dismissAllowingStateLoss()
@@ -154,7 +154,7 @@ class SpeakEngineDialog() : BaseDialogFragment(R.layout.dialog_recycler_view),
         tvOk.text = "设为默认"
         tvOk.visible()
         tvOk.setOnClickListener {
-            ReadBook.book?.setTtsEngine(null)
+            ReadAloud.setBookEngine(null)
             AppConfig.ttsEngine = ttsEngine
             callBack?.upSpeakEngineSummary()
             ReadAloud.upReadAloudClass()

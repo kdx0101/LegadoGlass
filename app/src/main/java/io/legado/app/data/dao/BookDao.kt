@@ -160,6 +160,10 @@ interface BookDao {
     @Query("update books set durChapterPos = :pos where bookUrl = :bookUrl")
     fun upProgress(bookUrl: String, pos: Int)
 
+    @androidx.room.TypeConverters(Book.Converters::class)
+    @Query("update books set readConfig = :config where bookUrl = :bookUrl")
+    fun updateReaderConfig(bookUrl: String, config: Book.ReadConfig)
+
     @Query("update books set `group` = :newGroupId where `group` = :oldGroupId")
     fun upGroup(oldGroupId: Long, newGroupId: Long)
 

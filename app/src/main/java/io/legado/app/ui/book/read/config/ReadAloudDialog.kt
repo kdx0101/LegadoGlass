@@ -29,7 +29,9 @@ import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.read.InkSlider
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.main.*
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.*
+import io.legado.app.model.EdgeSpeech
+import io.legado.app.model.EdgeVoices
 
 class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEngineDialog.CallBack {
     private val callBack get() = activity as? CallBack
@@ -159,8 +161,8 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     Tool(R.drawable.ic_timer_black_24dp, "定时关闭", if (timer > 0) "$timer 分钟" else "未设置") { sheet = "定时关闭" }
-                    Tool(R.drawable.ic_read_aloud, "朗读音色", ReadAloud.httpTTS?.name ?: "系统引擎") {
-                        SpeakEngineDialog().show(childFragmentManager, "engines")
+                    Tool(R.drawable.ic_read_aloud, "朗读音色", EdgeVoices.parse(ReadAloud.ttsEngine)?.title ?: ReadAloud.httpTTS?.name ?: "系统引擎") {
+                        sheet = "朗读引擎"
                     }
                     Tool(R.drawable.ic_reader_speed, "语速", if (AppConfig.ttsFlowSys) "默认速度" else "${(AppConfig.ttsSpeechRate + 5) / 10f}×") { sheet = "语速" }
                 }
@@ -237,6 +239,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Caption(sheet, 19, true)
                 when (sheet) {
+                    "朗读引擎" -> VoicePanel(close)
                     "定时关闭" -> listOf(0, 10, 15, 30, 45, 60, 90, 120, 180).forEach { minute ->
                         Choice(if (minute == 0) "关闭定时" else "$minute 分钟",
                             minute == (if (BaseReadAloudService.isRun) BaseReadAloudService.timeMinute else AppConfig.ttsTimer)) {
@@ -255,6 +258,120 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun VoicePanel(close: () -> Unit) {
+        val ctx = requireContext()
+        val current = EdgeVoices.parse(ReadAloud.ttsEngine)
+        var narrator by remember { mutableStateOf(current?.narrator ?: "Yunxi") }
+        var dialogue by remember { mutableStateOf(current?.dialogue ?: if (narrator == "Xiaoxiao") "Yunxi" else "Xiaoxiao") }
+        var dual by remember { mutableStateOf(current?.dialogue != null) }
+        val voices = EdgeVoices(narrator,dialogue.takeIf { dual })
+        val scope = rememberCoroutineScope()
+        var status by remember { mutableStateOf("") }
+        var preview by remember { mutableStateOf<Job?>(null) }
+        fun stopPreview() {
+            preview?.cancel()
+            preview = null
+            status = ""
+        }
+        DisposableEffect(Unit) { onDispose { preview?.cancel() } }
+        fun applyVoice(local: Boolean) {
+            stopPreview()
+            if (local) ReadAloud.setBookEngine(voices.key) else {
+                ReadAloud.setBookEngine(null)
+                AppConfig.ttsEngine = voices.key
+            }
+            ReadAloud.upReadAloudClass()
+            close()
+        }
+        if (ReadBook.book?.getTtsEngine() != null) {
+            Choice("本书恢复跟随默认") {
+                stopPreview()
+                ReadAloud.setBookEngine(null)
+                ReadAloud.upReadAloudClass()
+                close()
+            }
+        }
+        Choice("系统与自定义引擎",current == null) {
+            stopPreview()
+            close()
+            SpeakEngineDialog().show(childFragmentManager,"engines")
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp,vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_read_aloud),null,Modifier.size(20.dp),tint = Jade)
+            Text("微软在线 · Edge TTS",Modifier.weight(1f).padding(start = 8.dp),color = Ink,fontWeight = FontWeight.Bold)
+            if (current == voices) Text("使用中",color = Jade,fontSize = 12.sp)
+        }
+        if (!EdgeSpeech.supported) {
+            Text("当前设备不支持内置在线语音，请使用系统或自定义引擎。",color = Ink)
+            return
+        }
+        Text("联网合成，朗读时将所选正文发送至微软。试听仅使用示例句。",Modifier.padding(horizontal = 6.dp),
+            color = Ink.copy(.7f),fontSize = 12.sp,lineHeight = 18.sp)
+        Row(Modifier.padding(vertical = 7.dp)) {
+            listOf("单人朗读","双人朗读").forEachIndexed { i,label ->
+                Box(Modifier.weight(1f)) { Choice(label,dual == (i == 1)) {
+                    stopPreview()
+                    dual = i == 1
+                    if (dual && dialogue == narrator) dialogue = if (narrator == "Xiaoxiao") "Yunxi" else "Xiaoxiao"
+                } }
+            }
+        }
+        @Composable fun voicesFor(label: String, selected: String, choose: (String) -> Unit) {
+            Text(label,Modifier.fillMaxWidth().padding(start = 6.dp,top = 6.dp,bottom = 3.dp),color = Jade,fontSize = 13.sp)
+            EdgeVoices.names.entries.chunked(3).forEach { row ->
+                Row {
+                    row.forEach { (id,name) ->
+                        Box(Modifier.weight(1f)) { Choice(name,selected == id) { stopPreview(); choose(id) } }
+                    }
+                }
+            }
+        }
+        voicesFor(if (dual) "旁白" else "朗读音色",narrator) {
+            if (dual && it == dialogue) dialogue = narrator
+            narrator = it
+        }
+        if (dual) voicesFor("对白 · 按引号识别",dialogue) {
+            if (it == narrator) narrator = dialogue
+            dialogue = it
+        }
+        Choice(if (preview == null) "试听 · ${voices.title}" else "$status · 点击停止",true) {
+            if (preview != null) stopPreview() else {
+                if (BaseReadAloudService.isPlay()) ReadAloud.pause(ctx)
+                status = "正在合成"
+                preview = scope.launch {
+                    val player = android.media.MediaPlayer()
+                    val file = java.io.File.createTempFile("voice-", ".mp3",ctx.cacheDir)
+                    try {
+                        val bytes = EdgeSpeech.render(voices,"风吹过湖面。“欢迎使用墨舟朗读。”",AppConfig.speechRatePlay + 5)
+                        withContext(Dispatchers.IO) {
+                            file.writeBytes(bytes)
+                            player.setDataSource(file.path)
+                            player.prepare()
+                        }
+                        status = "正在试听"
+                        player.start()
+                        delay(player.duration.toLong() + 150)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(ctx,"试听失败，请检查网络后重试",android.widget.Toast.LENGTH_SHORT).show()
+                    } finally {
+                        player.release()
+                        file.delete()
+                        if (isActive) preview = null
+                    }
+                }
+            }
+        }
+        Row(Modifier.padding(top = 6.dp)) {
+            Box(Modifier.weight(1f)) { Choice("仅用于本书") { applyVoice(true) } }
+            Text("设为默认",Modifier.weight(1f).padding(3.dp).background(Jade,RoundedCornerShape(16.dp))
+                .inkClick(true) { applyVoice(false) }.padding(vertical = 12.dp),color = Paper,textAlign = TextAlign.Center)
         }
     }
 

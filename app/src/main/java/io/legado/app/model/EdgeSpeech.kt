@@ -1,0 +1,107 @@
+package io.legado.app.model
+
+import android.os.Build
+import android.os.Process
+import androidx.annotation.Keep
+import io.legado.app.data.entities.HttpTTS
+import kotlinx.coroutines.*
+import org.json.JSONArray
+import splitties.init.appCtx
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.Executors
+import java.util.zip.ZipInputStream
+
+internal data class EdgeVoices(val narrator: String = "Yunxi", val dialogue: String? = null) {
+    val key get() = "edge-tts:$narrator:${dialogue.orEmpty()}"
+    val title get() = listOfNotNull(narrator, dialogue).joinToString(" · ") { names.getValue(it) }
+    fun engine() = HttpTTS(id = -83L, name = title, url = key)
+
+    companion object {
+        val names = linkedMapOf("Xiaoxiao" to "晓晓", "Xiaoyi" to "晓伊", "Yunxi" to "云希",
+            "Yunjian" to "云健", "Yunyang" to "云扬", "Yunxia" to "云夏")
+        fun parse(key: String?): EdgeVoices? {
+            if (key?.startsWith("edge-tts:") != true) return null
+            val fields = key.split(':')
+            if (fields.size != 3 || fields[1] !in names || fields[2].isNotEmpty() && fields[2] !in names) return null
+            return EdgeVoices(fields[1], fields[2].ifEmpty { null })
+        }
+    }
+
+    fun parts(text: String): List<Pair<String,String>> = buildList {
+        val voices = Regex("“[^”]*”?|「[^」]*」?|『[^』]*』?|\"[^\"]+\"")
+        fun segment(voice: String, start: Int, end: Int) {
+            var i = start
+            while (i < end) {
+                var j = (i + 800).coerceAtMost(end)
+                if (j < end && text[j-1].isHighSurrogate()) j--
+                add(voice to text.substring(i,j))
+                i = j
+            }
+        }
+        var pos = 0
+        if (dialogue != null && dialogue != narrator) for (match in voices.findAll(text)) {
+            segment(narrator,pos,match.range.first)
+            pos = match.range.last + 1
+            segment(dialogue,match.range.first,pos)
+        }
+        segment(narrator,pos,text.length)
+    }
+}
+
+@Keep
+internal object EdgeSpeech {
+    val supported get() = Build.VERSION.SDK_INT >= 24 && Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a" && Process.is64Bit()
+    private val worker = Executors.newSingleThreadExecutor { Thread(it,"InkVoice") }.asCoroutineDispatcher()
+    private external fun synthesize(root: String, request: ByteArray): ByteArray?
+
+    // Only load files extracted from the signed APK, never a book source or remote script.
+    private val root by lazy {
+        check(supported)
+        val dir = File(appCtx.codeCacheDir,"edge-743-v1")
+        if (!dir.resolve("ready").isFile) {
+            val stage = File(appCtx.codeCacheDir,"edge-743-stage")
+            stage.deleteRecursively()
+            ZipInputStream(appCtx.assets.open("edge-arm64.zip").buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val dest = stage.resolve(entry.name)
+                    check(dest.canonicalPath.startsWith(stage.canonicalPath + File.separator))
+                    dest.parentFile?.mkdirs()
+                    dest.outputStream().use { zip.copyTo(it) }
+                    check(dest.setReadOnly())
+                }
+            }
+            stage.resolve("ready").createNewFile()
+            check(stage.renameTo(dir))
+        }
+        for (lib in listOf("crypto_python","ssl_python","python3.14","inkvoice")) {
+            System.load(dir.resolve("lib/lib$lib.so").absolutePath)
+        }
+        dir.absolutePath
+    }
+
+    suspend fun render(voices: EdgeVoices, text: String, speed: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        for ((voice, part) in voices.parts(text)) {
+            currentCoroutineContext().ensureActive()
+            if (part.none { it.isLetterOrDigit() }) continue
+            val request = JSONArray().put(part).put(voice).put((speed.coerceIn(5,30)-10)*10).toString().toByteArray()
+            for (attempt in 0..1) {
+                val bytes = try {
+                    withContext(worker) { synthesize(root,request) }
+                } catch (e: LinkageError) { throw IOException("语音组件加载失败",e) }
+                if (bytes != null && bytes.size > 128 && bytes[0] != 33.toByte()) {
+                    output.write(bytes)
+                    break
+                }
+                val reason = bytes?.takeIf { it.size < 100 }?.decodeToString() ?: "NoAudio"
+                if (attempt == 1 || reason.contains("Handshake")) throw IOException("Edge TTS $reason")
+                delay(600)
+            }
+        }
+        if (output.size() == 0) throw IOException("没有可朗读文字")
+        return output.toByteArray()
+    }
+}
