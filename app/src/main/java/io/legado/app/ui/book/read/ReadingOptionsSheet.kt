@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
@@ -29,6 +30,8 @@ internal class ReadingOptionGrid(
 )
 
 private fun MenuItem.presentation() = when (itemId) {
+    R.id.tv_chapter_name -> R.drawable.ic_web_outline to "章节原文"
+    R.id.tv_source_action -> R.drawable.ic_cfg_source to "书源操作"
     R.id.menu_change_source -> R.drawable.ic_exchange to "换源"
     R.id.menu_refresh -> R.drawable.ic_refresh_black_24dp to "刷新"
     R.id.menu_download -> R.drawable.ic_download_line to "离线缓存"
@@ -64,40 +67,108 @@ internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, close:
                     Icon(painterResource(R.drawable.ic_baseline_close), "关闭", Modifier.size(21.dp), tint = ink)
                 }
             }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val capacity = (maxWidth.value / (72 * LocalDensity.current.fontScale)).toInt().coerceIn(2, 4)
-                val columns = minOf(capacity, grid.items.size.coerceAtLeast(1))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    grid.items.chunked(columns).forEach { row ->
-                        Row(Modifier.fillMaxWidth()) {
-                            row.forEach { item ->
-                                val (icon, label) = item.presentation()
-                                val active = item.isCheckable && item.isChecked
-                                val click = if (item.isEnabled) Modifier.inkClick(tick = true) {
-                                    close()
-                                    grid.select(item)
-                                } else Modifier
-                                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                                    .semantics(mergeDescendants = true) {
-                                        role = Role.Button
-                                        if (item.isCheckable) selected = active
-                                        if (!item.isEnabled) disabled()
-                                    }.then(click).padding(vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(Modifier.size(44.dp).background(
-                                        if (active) jade else jade.copy(.085f), RoundedCornerShape(16.dp)),
-                                        contentAlignment = Alignment.Center) {
-                                        Icon(painterResource(icon), null, Modifier.size(23.dp),
-                                            tint = if (active) { if (night) Color(0xff142b2c) else Color.White } else jade)
-                                    }
-                                    Text(label, color = if (active) jade else ink, fontSize = 13.sp,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-                                }
-                            }
-                            if (row.size < columns) Spacer(Modifier.weight((columns - row.size).toFloat()))
+            val (footer, main) = grid.items.partition {
+                it.itemId == R.id.menu_enable_replace || it.itemId == R.id.tv_source_action
+            }
+            fun action(item: MenuItem): Tool {
+                val (icon, name) = item.presentation()
+                return Tool(icon, name, item.isCheckable && item.isChecked, item.isEnabled) {
+                    close()
+                    grid.select(item)
+                }
+            }
+            ToolGrid(main.map(::action), jade, ink)
+            if (footer.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = jade.copy(.13f))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    footer.forEach { item ->
+                        val tool = action(item)
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                            .background(jade.copy(if (tool.active) .15f else .05f))
+                            .then(tool.click()).heightIn(min = 46.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                            Icon(painterResource(tool.icon), null, Modifier.size(19.dp), tint = jade)
+                            Text(tool.name, Modifier.padding(horizontal = 6.dp), color = ink, fontSize = 13.sp)
+                            if (item.isCheckable) {
+                                Text(if (tool.active) "开" else "关", color = jade, fontSize = 12.sp)
+                            } else Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(16.dp), tint = jade)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+private class Tool(val icon: Int, val name: String, val active: Boolean = false,
+                   val enabled: Boolean = true, val select: () -> Unit) {
+    fun click() = Modifier.semantics(mergeDescendants = true) {
+        role = Role.Button
+        if (active) selected = true
+        if (!enabled) disabled()
+    }.then(if (enabled) Modifier.inkClick(tick = true, action = select) else Modifier)
+}
+
+@Composable
+private fun ToolGrid(tools: List<Tool>, jade: Color, ink: Color) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val capacity = (maxWidth.value / (68 * LocalDensity.current.fontScale)).toInt().coerceIn(2, 4)
+        val columns = minOf(if (capacity == 3 && tools.size % 4 == 0) 2 else capacity, tools.size.coerceAtLeast(1))
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            tools.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { tool ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                            .background(if (tool.active) jade.copy(.14f) else Color.Transparent)
+                            .then(tool.click()).padding(vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Icon(painterResource(tool.icon), null, Modifier.size(24.dp),
+                                tint = if (tool.enabled) jade else jade.copy(.4f))
+                            Text(tool.name, color = when {
+                                !tool.enabled -> ink.copy(.4f)
+                                tool.active -> jade
+                                else -> ink
+                            }, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center,
+                                fontWeight = if (tool.active) FontWeight.SemiBold else FontWeight.Normal)
+                        }
+                    }
+                    if (row.size < columns) Spacer(Modifier.weight((columns - row.size).toFloat()))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ReaderTools(state: Position, open: (Int) -> Unit, typography: (Int) -> Unit) {
+    val jade = MaterialTheme.colorScheme.primary
+    val ink = LocalContentColor.current
+    val tools = listOf(
+        Tool(if (state.autoPage) R.drawable.ic_auto_page_stop else R.drawable.ic_reader_turn,
+            if (state.autoPage) "停止翻页" else "自动翻页", state.autoPage) { open(5) },
+        Tool(R.drawable.ic_read_aloud, "朗读设置", state.playing) { open(13) },
+        Tool(R.drawable.ic_find_replace, "替换规则") { open(7) },
+        Tool(R.drawable.ic_reader_marker, "高亮规则", ReaderHighlight.enabled(3)) { typography(3) }
+    )
+    val settings = listOf(
+        Tool(R.drawable.ic_image, "阅读背景") { typography(1) },
+        Tool(R.drawable.ic_reader_margins, "页眉页脚") { open(14) },
+        Tool(R.drawable.ic_settings, "阅读偏好") { open(3) }
+    )
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
+        Text("阅读辅助", Modifier.padding(vertical = 8.dp), fontSize = 13.sp, color = jade)
+        ToolGrid(tools, jade, ink)
+        Text("个性化设置", Modifier.padding(top = 18.dp, bottom = 10.dp), fontSize = 13.sp, color = jade)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(if (state.night) Color.White.copy(.055f) else Color.White.copy(.65f))) {
+            settings.forEachIndexed { i, tool ->
+                if (i > 0) HorizontalDivider(Modifier.padding(start = 50.dp, end = 16.dp), color = jade.copy(.11f))
+                Row(Modifier.fillMaxWidth().then(tool.click()).heightIn(min = 54.dp).padding(horizontal = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(painterResource(tool.icon), null, Modifier.size(22.dp), tint = jade)
+                    Text(tool.name, Modifier.weight(1f).padding(start = 13.dp), color = ink, fontSize = 15.sp)
+                    Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(19.dp), tint = ink.copy(.5f))
                 }
             }
         }

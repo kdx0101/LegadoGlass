@@ -1,0 +1,15 @@
+<resources>
+    <string name="reader_status_protection">状态栏背景保护</string>
+    <string-array name="reader_status_protection_names">
+        <item>智能适配</item>
+        <item>轻柔渐隐</item>
+        <item>增强保护</item>
+        <item>完全透明</item>
+    </string-array>
+    <string-array name="reader_status_protection_values" translatable="false">
+        <item>auto</item>
+        <item>soft</item>
+        <item>strong</item>
+        <item>off</item>
+    </string-array>
+</resources>

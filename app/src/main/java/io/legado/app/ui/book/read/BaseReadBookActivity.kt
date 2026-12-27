@@ -80,6 +80,14 @@ abstract class BaseReadBookActivity :
         setOrientation()
         upLayoutInDisplayCutoutMode()
         super.onCreate(savedInstanceState)
+        binding.root.setOnApplyWindowInsetsListenerCompat { _, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            if (binding.statusBarProtection.inset != top) {
+                binding.statusBarProtection.inset = top
+                updateStatusProtection()
+            }
+            insets
+        }
         binding.navigationBar.setOnApplyWindowInsetsListenerCompat { view, windowInsets ->
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.updateLayoutParams {
@@ -159,6 +167,7 @@ abstract class BaseReadBookActivity :
             }
         }
         upSystemUiVisibilityO(isInMultiWindow, toolBarHide)
+        if (updateStatusProtection(toolBarHide, isInMultiWindow)) return
         if (toolBarHide) {
             setLightStatusBar(ReadBookConfig.durConfig.curStatusIconDark())
         } else {
@@ -173,6 +182,16 @@ abstract class BaseReadBookActivity :
                 }
             setLightStatusBar(ColorUtils.isColorLight(statusBarColor))
         }
+    }
+
+    private fun updateStatusProtection(
+        hideMenu: Boolean = !menuLayoutIsVisible,
+        multiWindow: Boolean = isInMultiWindow
+    ): Boolean {
+        val protect = !multiWindow && !(hideMenu && ReadBookConfig.hideStatusBar)
+        val darkIcons = binding.statusBarProtection.refresh(protect, binding.root.height) ?: return false
+        setLightStatusBar(darkIcons)
+        return true
     }
 
     @Suppress("DEPRECATION")

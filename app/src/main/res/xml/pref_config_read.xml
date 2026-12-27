@@ -27,6 +27,15 @@
         app:iconSpaceReserved="false"
         app:isBottomBackground="true" />
 
+    <io.legado.app.lib.prefs.NameListPreference
+        android:defaultValue="auto"
+        android:entries="@array/reader_status_protection_names"
+        android:entryValues="@array/reader_status_protection_values"
+        android:key="statusBarProtection"
+        android:title="@string/reader_status_protection"
+        app:iconSpaceReserved="false"
+        app:isBottomBackground="true" />
+
     <io.legado.app.lib.prefs.SwitchPreference
         android:defaultValue="false"
         android:key="hideNavigationBar"

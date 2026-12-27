@@ -407,22 +407,28 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
         val menu = menu ?: return
         menu.findItem(R.id.menu_same_title_removed)?.isChecked =
             ReadBook.curTextChapter?.sameTitleRemoved == true
+        val online = !ReadBook.isLocalBook
+        val extras = PopupMenu(this, binding.readMenu).menu
         val actions = listOfNotNull(
             toolbarMenu?.findItem(R.id.menu_change_source),
             toolbarMenu?.findItem(R.id.menu_refresh),
-            menu.findItem(R.id.menu_download),
             menu.findItem(R.id.menu_update_toc),
+            menu.findItem(R.id.menu_download),
             menu.findItem(R.id.menu_edit_content),
-            menu.findItem(R.id.menu_enable_replace),
+            if (online) extras.add(0, R.id.tv_chapter_name, 0, "章节原文") else null,
             menu.findItem(R.id.menu_same_title_removed),
             menu.findItem(R.id.menu_re_segment),
             toolbarMenu?.findItem(R.id.menu_toc_regex),
             toolbarMenu?.findItem(R.id.menu_set_charset),
             menu.findItem(R.id.menu_del_ruby_tag),
-            menu.findItem(R.id.menu_del_h_tag)
+            menu.findItem(R.id.menu_del_h_tag),
+            if (online) extras.add(0, R.id.tv_source_action, 0, "书源操作") else null,
+            menu.findItem(R.id.menu_enable_replace)
         ).filter { it.isVisible }
         binding.readMenu.showOptionGrid("阅读选项", actions) { item ->
             when (item.itemId) {
+                R.id.tv_chapter_name -> binding.readMenu.openOriginal()
+                R.id.tv_source_action -> binding.readMenu.openSourceTools()
                 R.id.menu_change_source -> showReadingScope(true)
                 R.id.menu_refresh -> showReadingScope(false)
                 else -> onCompatOptionsItemSelected(item)
@@ -1648,9 +1654,15 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
             it.forEach { value ->
                 when (value) {
                     0 -> upSystemUiVisibility()
-                    1 -> readView.upBg()
+                    1 -> {
+                        readView.upBg()
+                        upSystemUiVisibility()
+                    }
                     2 -> readView.upStyle()
-                    3 -> readView.upBgAlpha()
+                    3 -> {
+                        readView.upBgAlpha()
+                        upSystemUiVisibility()
+                    }
                     4 -> readView.upPageSlopSquare()
                     5 -> if (isInitFinish) ReadBook.loadContent(resetPageOffset = false)
                     6 -> readView.upContent(resetPageOffset = false)

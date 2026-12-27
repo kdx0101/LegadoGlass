@@ -162,6 +162,9 @@ class ReadMenu @JvmOverloads constructor(
         optionsSheet.value = ReadingOptionGrid(title, items, select)
     }
 
+    internal fun openOriginal() { binding.tvChapterName.performClick() }
+    internal fun openSourceTools() { binding.tvSourceAction.performClick() }
+
     private val dockPosition = androidx.compose.runtime.mutableStateOf(Position())
 
     private fun refreshDock() {
@@ -172,7 +175,7 @@ class ReadMenu @JvmOverloads constructor(
             !ColorUtils.isColorLight(bgColor), AppConfig.progressBarBehavior == "chapter" || slider.max == 0,
             brightnessAuto(), AppConfig.readBrightness, AppConfig.isNightTheme,
             io.legado.app.service.BaseReadAloudService.isPlay(),
-            ReadBook.book?.name.orEmpty(), ReadBook.book?.author.orEmpty(), ReadBook.durChapterPos)
+            ReadBook.book?.name.orEmpty(), ReadBook.book?.author.orEmpty(), ReadBook.durChapterPos, dockPosition.value.autoPage)
     }
 
     init {
@@ -214,8 +217,10 @@ class ReadMenu @JvmOverloads constructor(
                         setScreenBrightness(level.toFloat())
                         refreshDock()
                     },
+                    closeOptions = { optionsSheet.value = null },
                     preview = { binding.readerHeader.alpha = if (it) 0f else 1f },
                     actions = { n ->
+                        optionsSheet.value = null
                         when(n) {
                             0 -> binding.llCatalog.performClick()
                             1 -> {
@@ -227,11 +232,10 @@ class ReadMenu @JvmOverloads constructor(
                             5 -> binding.fabAutoPage.performClick()
                             6 -> binding.fabNightTheme.performClick()
                             7 -> binding.fabReplaceRule.performClick()
-                            8 -> binding.tvSourceAction.performClick()
-                            9 -> binding.tvChapterName.performClick()
+                            14 -> runMenuOut { (activity as? ReadBookActivity)?.showPaddingConfig() }
                             10 -> runMenuOut { (activity as? ReadBookActivity)?.chooseReaderFont() }
                             2 -> binding.llFont.performClick()
-                            else -> binding.llSetting.performClick()
+                            3 -> binding.llSetting.performClick()
                         }
                     })
             }
@@ -661,6 +665,7 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     fun setAutoPage(autoPage: Boolean) = binding.run {
+        dockPosition.value = dockPosition.value.copy(autoPage = autoPage)
         if (autoPage) {
             fabAutoPage.setImageResource(R.drawable.ic_auto_page_stop)
             fabAutoPage.contentDescription = context.getString(R.string.auto_next_page_stop)

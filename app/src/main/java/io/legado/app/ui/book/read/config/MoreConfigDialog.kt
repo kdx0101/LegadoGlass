@@ -101,7 +101,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
             for (i in 0 until preferenceScreen.preferenceCount) {
                 val pref = preferenceScreen.getPreference(i)
                 val group = when (pref.key) {
-                    "screenOrientation", "keep_light", "hideStatusBar", "hideNavigationBar",
+                    "screenOrientation", "keep_light", PreferKey.statusBarProtection, "hideStatusBar", "hideNavigationBar",
                     "paddingDisplayCutouts", "doubleHorizontalPage", "showBrightnessView" -> 0
                     "readBodyToLh", "useZhLayout", "textFullJustify", "textBottomJustify",
                     "showReadTitleAddition", "readBarStyleFollowPage", "optimizeRender" -> 1
@@ -124,11 +124,15 @@ class MoreConfigDialog : BasePrefDialogFragment() {
                 setPadding(context.dp(12), context.dp(3), context.dp(12), context.dp(8))
             }
             host.addView(bar, 1)
-            val labels = listOf("屏幕", "排版", "翻页", "交互")
+            val labels = listOf("显示与屏幕", "正文与排版", "翻页与动画", "手势与按键")
             val buttons = labels.map { label ->
                 TextView(requireContext()).apply {
                     text = label
-                    textSize = 14f
+                    textSize = 13f
+                    maxLines = 1
+                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                        this, 10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP
+                    )
                     bar.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply {
                         marginStart = context.dp(2)
                         marginEnd = context.dp(2)
@@ -177,6 +181,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
         ) {
             when (key) {
                 PreferKey.readBodyToLh -> activity?.recreate()
+                PreferKey.statusBarProtection -> postEvent(EventBus.UP_CONFIG, arrayListOf(0))
                 PreferKey.hideStatusBar -> {
                     ReadBookConfig.hideStatusBar = getPrefBoolean(PreferKey.hideStatusBar)
                     postEvent(EventBus.UP_CONFIG, arrayListOf(0, 2))

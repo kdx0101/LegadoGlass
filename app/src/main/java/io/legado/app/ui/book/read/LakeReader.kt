@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
 internal data class Position(val url: String = "", val index: Int = 0, val count: Int = 0,
     val page: Int = 0, val max: Int = 0, val night: Boolean = false, val chapterMode: Boolean = false,
     val automatic: Boolean = true, val light: Int = 100, val nightTheme: Boolean = false, val playing: Boolean = false,
-    val bookName: String = "", val author: String = "", val chapterPos: Int = 0)
+    val bookName: String = "", val author: String = "", val chapterPos: Int = 0, val autoPage: Boolean = false)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,12 +90,14 @@ internal fun ReaderHeader(state: Position, back: () -> Unit, details: () -> Unit
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Unit,
-    brightness: (Int) -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
+    brightness: (Int) -> Unit, closeOptions: () -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
     val ink = if (state.night) Color(0xffebf6f4) else Color(0xff16292a)
     val jade = if (state.night) Color(0xff80daca) else Color(0xff007268)
     var panel by remember(state.url) { mutableIntStateOf(-1) }
+    var tab by androidx.compose.runtime.saveable.rememberSaveable(state.url) { mutableIntStateOf(0) }
     var sliding by remember(state.url,state.index,state.max) { mutableStateOf<Float?>(null) }
     val current = sliding ?: state.page.toFloat()
+    LaunchedEffect(panel) { if (panel > 0) closeOptions() }
     if (panel == 2) DisposableEffect(Unit) {
         preview(true)
         onDispose { preview(false) }
@@ -141,7 +143,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     Row {
                         tool("目录", R.drawable.ic_toc) { actions(0) }
                         tool("亮度", R.drawable.ic_daytime) { panel = 1 }
-                        tool("排版", null) { panel = 2 }
+                        tool("排版", null) { tab = 0; panel = 2 }
                         tool(if (state.nightTheme) "日间" else "夜间",
                             if (state.nightTheme) R.drawable.ic_daytime else R.drawable.ic_brightness) { actions(6) }
                         tool(if (state.playing) "听书" else "朗读",
@@ -151,7 +153,6 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                 }
             }
             if (panel > 0) {
-                var tab by androidx.compose.runtime.saveable.rememberSaveable(panel) { mutableIntStateOf(0) }
                 fun close() { panel = -1 }
                 fun open(n: Int) { close(); actions(n) }
                 ModalBottomSheet(onDismissRequest = { close() },containerColor = Color.Transparent,
@@ -185,24 +186,9 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                     }
                                 }
                                 2 -> TypographyPanel(::open, tab, { tab = it })
-                                3 -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                                    val tools = buildList {
-                                        add(13 to "朗读设置")
-                                        if (!ReadBook.isLocalBook) {
-                                            add(8 to "书源操作")
-                                            add(9 to "章节原文")
-                                        }
-                                        add(5 to "自动翻页")
-                                        add(7 to "替换规则")
-                                        add(3 to "更多设置")
-                                    }
-                                    tools.forEach { (id,label) ->
-                                        Row(Modifier.fillMaxWidth().inkClick { open(id) }.padding(vertical = 13.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            Text(label,Modifier.weight(1f))
-                                            Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(21.dp),tint = jade)
-                                        }
-                                    }
+                                3 -> ReaderTools(state, ::open) { target ->
+                                    tab = target
+                                    panel = 2
                                 }
                             }
                         }
