@@ -49,6 +49,11 @@ internal fun ReadTrack(entry: ShelfEntry, modifier: Modifier) {
 @Composable
 internal fun ShelfTitle(name: String, size: TextUnit, line: TextUnit, modifier: Modifier = Modifier,
                         grid: Boolean = false) {
+    if (grid && LocalShelf.current[ShelfOption.Lines] == 0) {
+        Text(name,modifier,color = Ink,fontSize = size,lineHeight = line,fontWeight = FontWeight.SemiBold,
+            maxLines = 1,overflow = TextOverflow.Ellipsis)
+        return
+    }
     BoxWithConstraints(modifier) {
         val measurer = androidx.compose.ui.text.rememberTextMeasurer()
         val width = constraints.maxWidth
@@ -80,7 +85,8 @@ internal fun GridBook(entry: ShelfEntry, current: Boolean, modifier: Modifier) {
     val book = entry.book
     Column(modifier) {
         ShelfCover(entry, Modifier.fillMaxWidth(),current = current)
-        ShelfTitle(book.name, 14.5.sp, 19.sp, Modifier.fillMaxWidth().padding(top = 7.dp), grid = true)
+        ShelfTitle(book.name, (14.5f - LocalShelf.current[ShelfOption.Columns]).sp, 19.sp, Modifier.fillMaxWidth().padding(top = 7.dp), grid = true)
+        if (!LocalShelf.current.show(ShelfOption.Progress)) return@Column
         ReadTrack(entry,Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp))
         val read = entry.read
         Text(if (read == 0) "待读" else "第${read}章 · ${entry.percent}",
@@ -102,12 +108,12 @@ private fun RecentCard(entry: ShelfEntry, open: () -> Unit) {
                 Text(if (read > 0) "最近阅读" else "待读",color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
                 ShelfTitle(book.name, 16.sp, 21.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (read > 0) Text(chapter,Modifier.weight(1f,fill = false),color = Ink.copy(.78f),
+                    if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) Text(chapter,Modifier.weight(1f,fill = false),color = Ink.copy(.78f),
                         fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                    Text((if (read > 0) " · " else "") + if (book.totalChapterNum > 0) "${entry.unread}章未读" else "暂无目录",
+                    if (LocalShelf.current.show(ShelfOption.Unread)) Text((if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) " · " else "") + if (book.totalChapterNum > 0) "${entry.unread}章未读" else "暂无目录",
                         color = Ink.copy(.75f),fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (LocalShelf.current.show(ShelfOption.Progress)) Row(verticalAlignment = Alignment.CenterVertically) {
                     ReadTrack(entry,Modifier.weight(1f).height(5.dp))
                     Text(if (read == 0) "—" else entry.percent,Modifier.padding(start = 8.dp),
                         fontSize = 12.sp,color = Jade,lineHeight = 16.sp)
@@ -139,9 +145,11 @@ internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun ShelfSummary(entries: List<ShelfEntry>) {
+    val style = LocalShelf.current
+    if (!style.show(ShelfOption.Summary)) return
     val updates = entries.count { it.hasUpdates }
-    Text("共 ${entries.size} 本 · ${entries.count { it.unread > 0 }} 本有未读" +
-        if (updates > 0) " · $updates 本有更新" else "",
+    Text("共 ${entries.size} 本" + (if (style.show(ShelfOption.Unread)) " · ${entries.count { it.unread > 0 }} 本有未读" else "") +
+        if (updates > 0 && style.show(ShelfOption.Updates)) " · $updates 本有更新" else "",
         Modifier.padding(start = 23.dp), color = Ink,fontSize = 14.sp,lineHeight = 19.sp)
 }
 
@@ -150,10 +158,10 @@ internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: 
                         filter: Int, choose: (Int) -> Unit, order: Int, sort: (Int) -> Unit) {
     Box(Modifier.padding(top = top + 58.dp)) { ShelfSummary(entries) }
     Column(Modifier.fillMaxWidth().padding(top = top + 150.dp)) {
-        Box(Modifier.padding(horizontal = 14.dp)) {
+        if (LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
             RecentCard(recent) { host.startActivityForBook(recent.book) }
         }
-        ShelfControls(entries.size,filter,choose,order,sort)
+        if (LocalShelf.current.show(ShelfOption.Filters)) ShelfControls(entries.size,filter,choose,order,sort)
     }
 }
 

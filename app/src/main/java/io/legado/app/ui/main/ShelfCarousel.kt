@@ -40,7 +40,7 @@ private val statusField = Regex("""(?:书籍状态|连载状态|作品状态|状
 private val categoryField = Regex("""(?:书籍分类|作品分类|分类)\s*[:：]\s*([\p{L}]{2,10})""")
 private val tagBreak = Regex("""[,，、|/\s·]+""")
 
-internal class ShelfEntry(val book: Book, recorded: Boolean) {
+internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0) {
     private val tags = book.kind.orEmpty().split(tagBreak).filter { it.isNotBlank() }
     private val state = tags.firstOrNull { it in listOf("连载","连载中","已完结","已完本","完结","完本") }
         ?: statusField.find(book.intro.orEmpty())?.groupValues?.get(1)
@@ -55,7 +55,8 @@ internal class ShelfEntry(val book: Book, recorded: Boolean) {
     // Loading the directory also fills durChapterTitle for unopened books.
     val read = if (recorded || book.durChapterIndex > 0 || book.durChapterPos > 0)
         (book.durChapterIndex + 1).coerceIn(0, total) else 0
-    val unread = (book.simulatedTotalChapterNum() - read).coerceAtLeast(0)
+    val available = book.simulatedTotalChapterNum()
+    val unread = (available - maxOf(read,marked)).coerceAtLeast(0)
     val progress = if (total == 0) 0f else read.toFloat() / total
     val percent = when {
         read == 0 -> "待读"
@@ -64,7 +65,7 @@ internal class ShelfEntry(val book: Book, recorded: Boolean) {
     }
     val updateCount = book.lastCheckCount.takeIf {
         !book.isLocal && unread > 0 && it in 1 until total && book.latestChapterTime > book.durChapterTime
-    } ?: 0
+    }?.coerceAtMost(unread) ?: 0
     val hasUpdates = updateCount > 0
     val latest = book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) }
 }
@@ -81,7 +82,7 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
     room: Dp, modifier: Modifier, filter: Int, choose: (Int) -> Unit, order: Int, sort: (Int) -> Unit, focusUrl: String?, focus: (String) -> Unit) {
     Column(modifier.fillMaxWidth()) {
         ShelfSummary(entries)
-        Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.38f),CircleShape)) {
+        if (LocalShelf.current.show(ShelfOption.Filters)) Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.38f),CircleShape)) {
             ShelfControls(entries.size,filter,choose,order,sort)
         }
         if (visible.isNotEmpty()) key(filter,order,visible.size) {
@@ -94,6 +95,10 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
 private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, accent: Color,
     focusUrl: String?, focus: (String) -> Unit) {
     // Start at a multiple of the real count. A singleton never scrolls.
+    val style = LocalShelf.current
+    val motion = InkAppearance.motion && style.show(ShelfOption.Motion)
+    val angle = listOf(25f,42f,55f)[style[ShelfOption.Angle]]
+    val depthEnabled = style.show(ShelfOption.Depth)
     val count = items.size
     val middle = if (count == 1) 0 else (100000 / count).coerceAtLeast(1) * count
     val initial = remember { items.indexOfFirst { it.book.bookUrl == focusUrl }.coerceAtLeast(0) }
@@ -123,7 +128,8 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
         putExtra("bookUrl",book.bookUrl)
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = minOf(maxWidth * .51f, 272.dp, ((room - 528.dp) * (5f/7f)).coerceAtLeast(142.dp))
+        val baseWidth = minOf(maxWidth * .51f, 272.dp, ((room - 528.dp) * (5f/7f)).coerceAtLeast(142.dp))
+        val width = baseWidth * (.88f + .12f * style[ShelfOption.Size])
         val shift = (maxWidth - width * .86f) * (if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f)
         if (android.os.Build.VERSION.SDK_INT >= 31) {
             // A blurred copy follows the actual cover palette, including offline artwork.
@@ -136,7 +142,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
         HorizontalPager(state = pager,
             flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(
                 state = pager, snapPositionalThreshold = .38f,
-                snapAnimationSpec = androidx.compose.animation.core.spring(dampingRatio = .91f, stiffness = 320f)
+                snapAnimationSpec = if (!motion) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = .91f, stiffness = 320f)
             ),
             contentPadding = PaddingValues(top = 20.dp,bottom = 15.dp),
             beyondViewportPageCount = 2, modifier = Modifier.fillMaxWidth()) { page ->
@@ -144,14 +150,14 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
             val book = entry.book
             val distance = page - pager.currentPage - pager.currentPageOffsetFraction
             val tilt = distance.coerceIn(-1f,1f)
-            val depth = abs(tilt) * abs(tilt) * (3f - 2f * abs(tilt))
+            val depth = if (!depthEnabled) 0f else abs(tilt) * abs(tilt) * (3f - 2f * abs(tilt))
             Box(Modifier.fillMaxWidth().zIndex(2f - abs(distance)).graphicsLayer {
                 translationX = -distance * shift.toPx()
             },contentAlignment = Alignment.Center) {
                 val shape = RoundedCornerShape(11.dp)
                 Box(Modifier.width(width).graphicsLayer {
                     cameraDistance = 12f * density
-                    rotationY = -tilt * 42f
+                    rotationY = -tilt * angle
                     scaleX = 1f - .18f * depth
                     scaleY = scaleX
                     alpha = 1f - .20f * depth
@@ -163,7 +169,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                         onLongClick = { details(book) },
                         onClick = {
                             if (page == pager.currentPage) host.startActivityForBook(book)
-                            else scope.launch { pager.animateScrollToPage(page) }
+                            else scope.launch { if (motion) pager.animateScrollToPage(page) else pager.scrollToPage(page) }
                         }
                     )) {
                     val layer = rememberGraphicsLayer()
@@ -177,7 +183,11 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                         .04f to Color.Black.copy(.19f), .065f to Color.Transparent,
                         .975f to Color.Transparent, 1f to Color.White.copy(.18f)
                     )).border(.7.dp, Color.White.copy(.28f),shape))
-                    if (entry.unread > 0 && page == pager.currentPage) {
+                    if (!style.show(ShelfOption.Card) && style.show(ShelfOption.Updates) &&
+                        entry.hasUpdates && page == pager.currentPage) {
+                        ChapterUpdateBadge(entry.updateCount,Modifier.align(Alignment.BottomStart).padding(9.dp))
+                    }
+                    if (style.show(ShelfOption.Unread) && entry.unread > 0 && page == pager.currentPage) {
                         GlassPane(Modifier.align(Alignment.TopEnd).padding(9.dp),16.dp,layer,true) {
                             Row(Modifier.background(Color.Black.copy(.24f)).padding(horizontal = 9.dp,vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
@@ -213,8 +223,8 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
         }
         Text("${index + 1} / ${items.size}",Modifier.padding(start = 11.dp),color = Ink.copy(.64f),fontSize = 14.sp)
     }
-    Box(Modifier.graphicsLayer {
-        alpha = 1f - abs(pager.currentPageOffsetFraction) * 1.6f
+    if (style.show(ShelfOption.Card)) Box(Modifier.graphicsLayer {
+        alpha = if (!motion) 1f else 1f - abs(pager.currentPageOffsetFraction) * 1.6f
     }) {
         ShelfCard(selected,accent,details = { details(selected.book) },
             read = { host.startActivityForBook(selected.book) },
@@ -242,24 +252,25 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, details: () -> Unit, rea
                         fontSize = 12.sp,lineHeight = 17.sp)
                 }
             }
+            val style = LocalShelf.current
             val progress = entry.progress
-            Box(Modifier.padding(top = 15.dp).fillMaxWidth().height(6.dp).clip(CircleShape)
+            if (style.show(ShelfOption.Progress)) Box(Modifier.padding(top = 15.dp).fillMaxWidth().height(6.dp).clip(CircleShape)
                 .background(accent.copy(.14f)).progressSemantics(progress)) {
                 if (progress > 0f) Spacer(Modifier.widthIn(min = 5.dp).fillMaxWidth(progress)
                     .fillMaxHeight().background(accent,CircleShape))
             }
             Row(Modifier.padding(top = 6.dp).fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
                 val chapter = book.durChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) } ?: "第${entry.read}章"
-                Text(if (entry.read == 0) "待读" else "读至 $chapter",
+                if (style.show(ShelfOption.Progress)) Text(if (entry.read == 0) "待读" else "读至 $chapter",
                     Modifier.weight(1f).padding(end = 8.dp),maxLines = 1,overflow = TextOverflow.Ellipsis,
                     fontSize = 13.sp,color = Ink.copy(.78f))
-                Text(if (entry.total == 0) "暂无目录" else if (entry.unread == 0) "已读完" else "${entry.unread}章未读",
+                if (style.show(ShelfOption.Unread)) Text(if (entry.total == 0) "暂无目录" else if (entry.unread == 0) "暂无未读" else "${entry.unread}章未读",
                     fontSize = 13.sp,color = Ink.copy(.72f))
             }
             Row(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(accent.copy(.075f)).clickable(onClick = chapters).heightIn(min = 45.dp)
                 .padding(horizontal = 11.dp),verticalAlignment = Alignment.CenterVertically) {
-                if (entry.hasUpdates) ChapterUpdateBadge(entry.updateCount)
+                if (entry.hasUpdates && style.show(ShelfOption.Updates)) ChapterUpdateBadge(entry.updateCount)
                 else Text("最新",Modifier.background(accent.copy(.1f),RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp,vertical = 3.dp),color = accent,fontSize = 12.sp)
                 Text(entry.latest ?: if (entry.total > 0) "共 ${entry.total} 章" else "查看目录",

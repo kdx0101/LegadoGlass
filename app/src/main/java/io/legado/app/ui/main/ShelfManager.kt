@@ -23,9 +23,10 @@ import io.legado.app.ui.book.manage.BookshelfManageViewModel
 import io.legado.app.utils.startActivity
 
 @Composable
-internal fun ShelfManager(host: MainActivity, books: List<Book>, close: () -> Unit) {
+internal fun ShelfManager(host: MainActivity, books: List<Book>, markAll: () -> Unit, close: () -> Unit) {
     val manager: BookshelfManageViewModel = viewModel()
     var selected by remember { mutableStateOf(emptySet<String>()) }
+    var marking by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val chosen = books.filter { it.bookUrl in selected }
     val all = books.isNotEmpty() && chosen.size == books.size
@@ -33,7 +34,7 @@ internal fun ShelfManager(host: MainActivity, books: List<Book>, close: () -> Un
         InkPanel(isSystemInDarkTheme(),Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("书架管理", Modifier.weight(1f), color = Ink, fontSize = 21.sp,
+                    Text("书籍管理", Modifier.weight(1f), color = Ink, fontSize = 21.sp,
                         fontWeight = FontWeight.Bold)
                     TextButton(onClick = {
                         close()
@@ -43,6 +44,7 @@ internal fun ShelfManager(host: MainActivity, books: List<Book>, close: () -> Un
                     TextButton(onClick = close) { Text("完成", color = Jade) }
                 }
                 if (books.isNotEmpty()) {
+                    TextButton(onClick = { marking = true }) { Text("全部标为已读",color = Jade) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("已选 ${chosen.size} / ${books.size}", Modifier.weight(1f),
                             color = Ink.copy(.7f), fontSize = 14.sp)
@@ -88,6 +90,14 @@ internal fun ShelfManager(host: MainActivity, books: List<Book>, close: () -> Un
                     }
                 }
             }
+        }
+    }
+    if (marking) {
+        InkConfirm("全部标为已读？","清除书架全部 ${books.size} 本书当前的未读数和更新提示，保留阅读位置和进度。新章节仍会提醒。",
+            "标为已读",close = { marking = false },destructive = false) {
+            markAll()
+            marking = false
+            close()
         }
     }
     if (confirm && chosen.isNotEmpty()) {

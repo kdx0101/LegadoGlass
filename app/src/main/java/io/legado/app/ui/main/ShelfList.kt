@@ -47,6 +47,8 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
     val book = entry.book
     val top = if (first) 19.dp else 0.dp
     val bottom = if (last) 19.dp else 0.dp
+    val style = LocalShelf.current
+    val densityIndex = style[ShelfOption.Density]
     val unread = entry.unread
     val dark = isSystemInDarkTheme()
     val reading = current && entry.read > 0
@@ -59,14 +61,14 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
         .background(Brush.horizontalGradient(listOf(
             Jade.copy(if (reading) .13f else 0f), Jade.copy(if (reading) .035f else 0f)))).then(action)
         .padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 11.dp),
+        Row(Modifier.fillMaxWidth().padding(vertical = (5 + 6 * densityIndex).dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(62.dp))
+            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width((54 + 8 * densityIndex).dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     ShelfTitle(book.name, 17.sp, 22.sp, Modifier.weight(1f).padding(end = 7.dp))
-                    if (unread > 0) Row(Modifier.background(Jade.copy(.11f), CircleShape)
+                    if (style.show(ShelfOption.Unread) && unread > 0) Row(Modifier.background(Jade.copy(.11f), CircleShape)
                         .clearAndSetSemantics { contentDescription = "未读 $unread 章" }
                         .padding(horizontal = 8.dp,vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -78,42 +80,44 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                 }
                 Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.weight(1f),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (book.author.isNotBlank()) Text(book.author,Modifier.weight(1f,fill = false),
+                        if (style.show(ShelfOption.Author) && book.author.isNotBlank()) Text(book.author,Modifier.weight(1f,fill = false),
                             color = secondary,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                        if (entry.completed) ListTag("完结") else if (entry.ongoing) ListTag("连载中")
+                        if (style.show(ShelfOption.Labels)) {
+                            if (entry.completed) ListTag("完结") else if (entry.ongoing) ListTag("连载中")
+                        }
 
                     }
-                    if (entry.read == 0) Text("待读",
+                    if (style.show(ShelfOption.Progress) && entry.read == 0) Text("待读",
                         color = secondary,fontSize = 12.sp,maxLines = 1)
                 }
                 val info = listOfNotNull(
-                    entry.labels.firstOrNull { it != "已完结" && it != "连载中" },
+                    if (!style.show(ShelfOption.Labels)) null else entry.labels.firstOrNull { it != "已完结" && it != "连载中" },
                     book.wordCount?.trim()?.takeIf { it.any(Char::isDigit) }?.let { if (it.endsWith("字")) it else "${it}字" },
                     if (entry.total > 0) "共${entry.total}章" else null
                 )
                 if (info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
                     fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                if (entry.read > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (style.show(ShelfOption.Progress) && entry.read > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (reading) ListTag("在读", true)
                     Text("读至第${entry.read}章",Modifier.padding(start = if (reading) 6.dp else 0.dp),color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
                     ReadTrack(entry,Modifier.padding(start = 9.dp).weight(1f).height(3.dp))
                     Text(entry.percent, Modifier.padding(start = 7.dp), color = Jade, fontSize = 12.sp)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (entry.hasUpdates) ChapterUpdateBadge(entry.updateCount) else ListTag("最新",true)
-                    Text(entry.latest ?: "暂无章节信息",Modifier.weight(1f).padding(start = 7.dp),
+                if (style.show(ShelfOption.Latest) || (style.show(ShelfOption.Updates) && entry.hasUpdates)) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (style.show(ShelfOption.Updates) && entry.hasUpdates) ChapterUpdateBadge(entry.updateCount) else ListTag("最新",true)
+                    if (style.show(ShelfOption.Latest)) Text(entry.latest ?: "暂无章节信息",Modifier.weight(1f).padding(start = 7.dp),
                         color = Ink,fontSize = 13.5.sp,lineHeight = 19.sp,
                         maxLines = 1,overflow = TextOverflow.Ellipsis)
                 }
-                if (entry.hasUpdates) {
+                if (style.show(ShelfOption.Time) && book.latestChapterTime > 0) {
                     val stamp = androidx.compose.runtime.remember(book.latestChapterTime) {
                         java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.CHINA)
                             .format(java.util.Date(book.latestChapterTime))
                     }
-                    Text("$stamp 检测到更新",color = secondary,fontSize = 11.sp,lineHeight = 14.sp)
+                    Text("更新于 $stamp",color = secondary,fontSize = 11.sp,lineHeight = 14.sp)
                 }
             }
         }
-        if (!last) HorizontalDivider(Modifier.padding(start = 76.dp),thickness = 1.dp,color = Ink.copy(.09f))
+        if (!last) HorizontalDivider(Modifier.padding(start = (68 + 8 * densityIndex).dp),thickness = 1.dp,color = Ink.copy(.09f))
     }
 }
