@@ -5,6 +5,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -44,36 +47,68 @@ internal class ShelfStyle(private val prefs: SharedPreferences) {
 
 internal val LocalShelf = staticCompositionLocalOf<ShelfStyle> { error("Missing shelf style") }
 
+private enum class StyleSection(val title: String, val icon: Int, val detail: String, val options: List<ShelfOption>) {
+    Common("通用设置",R.drawable.ic_settings,"阅读卡片、筛选与提示",listOf(
+        ShelfOption.Recent,ShelfOption.Summary,ShelfOption.Filters,ShelfOption.Unread,ShelfOption.Updates,ShelfOption.Progress)),
+    Grid("九宫格",R.drawable.ic_shelf_grid,"列数、书名与封面",listOf(
+        ShelfOption.Columns,ShelfOption.Lines,ShelfOption.Radius,ShelfOption.Shadow)),
+    ListMode("列表",R.drawable.ic_shelf_list,"信息密度与显示内容",listOf(
+        ShelfOption.Density,ShelfOption.Author,ShelfOption.Latest,ShelfOption.Labels,ShelfOption.Time)),
+    Carousel("3D 轮播",R.drawable.ic_shelf_depth,"角度、景深与动画",listOf(
+        ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.Motion,ShelfOption.Card))
+}
+
+@Composable
+private fun ShelfCardRow(title: String, icon: Int, detail: String? = null, action: () -> Unit) {
+    val shape = RoundedCornerShape(17.dp)
+    val night = isSystemInDarkTheme()
+    Row(Modifier.fillMaxWidth().clip(shape)
+        .background(if (night) Jade.copy(.09f) else Color.White.copy(.66f))
+        .border(.7.dp,if (night) Jade.copy(.14f) else Color.White.copy(.86f),shape)
+        .inkClick(true,action).heightIn(min = 55.dp).padding(horizontal = 15.dp,vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(painterResource(icon),null,Modifier.size(22.dp),tint = Jade)
+        Column(Modifier.weight(1f)) {
+            Text(title,color = Ink,fontSize = 16.sp,fontWeight = FontWeight.Medium)
+            if (detail != null) Text(detail,Modifier.padding(top = 3.dp),fontSize = 13.sp,color = Ink.copy(.65f))
+        }
+        Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(16.dp),tint = Ink.copy(.5f))
+    }
+}
+
 @Composable
 internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
+    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<StyleSection?>(null) }
     InkSheet(close) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("书架外观",Modifier.weight(1f),fontSize = 20.sp,color = Ink,fontWeight = FontWeight.Bold)
-            Text("完成",Modifier.inkClick(true,close).padding(vertical = 12.dp),color = Jade)
+        val current = section
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (current != null) Box(Modifier.size(44.dp).inkClick(true) { section = null },contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_arrow_back),"返回书架样式",Modifier.size(21.dp),tint = Jade)
+            }
+            Text(current?.title ?: "书架样式",Modifier.weight(1f),fontSize = 20.sp,color = Ink,fontWeight = FontWeight.Bold)
+            Text("完成",Modifier.inkClick(true,close).padding(12.dp),color = Jade)
         }
-        Column(Modifier.fillMaxWidth().weight(1f,false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            for (option in ShelfOption.values()) {
-                val group = when(option) {
-                    ShelfOption.Recent -> "通用"
-                    ShelfOption.Columns -> "九宫格"
-                    ShelfOption.Density -> "列表"
-                    ShelfOption.Angle -> "3D 轮播"
-                    else -> null
-                }
-                if (group != null) Text(group,Modifier.padding(top = 14.dp,bottom = 6.dp),color = Jade,
-                    fontSize = 14.sp,fontWeight = FontWeight.Bold)
-                val toggle = option.choices.isEmpty()
-                val selected = style[option]
-                Row(Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                    .then(if (toggle) Modifier.inkClick(true) { style.set(option,1-selected) } else Modifier),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(option.title,Modifier.weight(1f),color = Ink,fontSize = 15.sp)
-                    if (toggle) InkToggle(selected == 1)
-                    else Row(Modifier.background(Jade.copy(.09f),CircleShape).padding(3.dp)) {
-                        option.choices.forEachIndexed { i, label ->
-                            Text(label,Modifier.background(Jade.copy(if (i == selected) .19f else 0f),CircleShape)
-                                .inkClick(true) { style.set(option,i) }.padding(horizontal = 10.dp,vertical = 8.dp),
-                                fontSize = 13.sp,color = if (i == selected) Jade else Ink.copy(.72f))
+        key(current) {
+            Column(Modifier.fillMaxWidth().weight(1f,false).verticalScroll(rememberScrollState()).padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (current == null) {
+                    StyleSection.values().forEach { item ->
+                        ShelfCardRow(item.title,item.icon,item.detail) { section = item }
+                    }
+                } else current.options.forEach { option ->
+                    val toggle = option.choices.isEmpty()
+                    val selected = style[option]
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                        .then(if (toggle) Modifier.inkClick(true) { style.set(option,1-selected) } else Modifier),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(option.title,Modifier.weight(1f),color = Ink,fontSize = 15.sp)
+                        if (toggle) InkToggle(selected == 1)
+                        else Row(Modifier.background(Jade.copy(.09f),CircleShape).padding(3.dp)) {
+                            option.choices.forEachIndexed { i, label ->
+                                Text(label,Modifier.background(Jade.copy(if (i == selected) .19f else 0f),CircleShape)
+                                    .inkClick(true) { style.set(option,i) }.padding(horizontal = 10.dp,vertical = 8.dp),
+                                    fontSize = 13.sp,color = if (i == selected) Jade else Ink.copy(.72f))
+                            }
                         }
                     }
                 }
@@ -83,43 +118,38 @@ internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
 }
 
 @Composable
-internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, refresh: () -> Unit,
-    importFile: () -> Unit, groups: () -> Unit, sort: () -> Unit, cache: () -> Unit, appearance: () -> Unit) {
+internal fun ShelfImport(close: () -> Unit, local: () -> Unit, scan: () -> Unit, remote: () -> Unit) {
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("书籍导入",Modifier.padding(bottom = 6.dp),color = Ink,fontSize = 20.sp,fontWeight = FontWeight.Bold)
+            ShelfCardRow("本地书籍",R.drawable.ic_folder_outline,"浏览文件，选择一本或多本书") { close(); local() }
+            ShelfCardRow("扫描文件夹",R.drawable.ic_search,"选择目录，查找其中及子目录中的书籍") { close(); scan() }
+            ShelfCardRow("远程书籍",R.drawable.ic_outline_cloud_24,"从远程服务器浏览并导入") { close(); remote() }
+        }
+    }
+}
+
+@Composable
+internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, groups: () -> Unit,
+    importFile: () -> Unit, cache: () -> Unit, appearance: () -> Unit) {
     Popup(Alignment.TopEnd, IntOffset(0,with(LocalDensity.current) { 48.dp.roundToPx() }),
         onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         val reveal = remember { Animatable(if (InkAppearance.motion) 0f else 1f) }
         LaunchedEffect(Unit) { reveal.animateTo(1f,tween(170)) }
-        InkPanel(isSystemInDarkTheme(), Modifier.width(302.dp).padding(6.dp).graphicsLayer {
+        InkPanel(isSystemInDarkTheme(), Modifier.width(254.dp).padding(6.dp).graphicsLayer {
             transformOrigin = TransformOrigin(1f,0f)
             alpha = reveal.value
             scaleX = .92f + .08f * alpha
             scaleY = scaleX
         }) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp)) {
-                @Composable fun RowScope.item(label: String, icon: Int, action: () -> Unit) {
-                    Column(Modifier.weight(1f).inkClick(true) { close(); action() }.padding(vertical = 11.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painterResource(icon),null,Modifier.size(23.dp),tint = Jade)
-                        Text(label,Modifier.padding(top = 6.dp),color = Ink,fontSize = 13.sp)
-                    }
-                }
-                Row {
-                    item("书籍管理",R.drawable.ic_shelf_grid,manage)
-                    item("检查更新",R.drawable.ic_refresh_black_24dp,refresh)
-                    item("本地导入",R.drawable.ic_folder_outline,importFile)
-                }
-                Row {
-                    item("分组管理",R.drawable.ic_groups,groups)
-                    item("排序方式",R.drawable.ic_shelf_list,sort)
-                    item("批量缓存",R.drawable.ic_download_line,cache)
-                }
-                Spacer(Modifier.fillMaxWidth().padding(horizontal = 12.dp,vertical = 5.dp).height(1.dp).background(Jade.copy(.15f)))
-                Row(Modifier.fillMaxWidth().inkClick(true) { close(); appearance() }.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_settings),null,Modifier.size(20.dp),tint = Jade)
-                    Text("书架外观",Modifier.weight(1f).padding(start = 10.dp),color = Ink,fontSize = 15.sp)
-                    Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(17.dp),tint = Ink.copy(.55f))
-                }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                ShelfCardRow("书籍管理",R.drawable.ic_lake_open_book) { close(); manage() }
+                ShelfCardRow("分组管理",R.drawable.ic_groups) { close(); groups() }
+                ShelfCardRow("书籍导入",R.drawable.ic_folder_outline) { close(); importFile() }
+                ShelfCardRow("批量缓存",R.drawable.ic_download_line) { close(); cache() }
+                ShelfCardRow("书架样式",R.drawable.ic_settings) { close(); appearance() }
             }
         }
     }

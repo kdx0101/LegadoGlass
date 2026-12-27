@@ -167,7 +167,7 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
                 }
             }
             SettingsGroup("书架与封面") {
-                SettingsLink("书架外观",R.drawable.ic_shelf_grid,"九宫格、列表、3D 轮播") { showShelf = true }
+                SettingsLink("书架样式",R.drawable.ic_shelf_grid,"九宫格、列表、3D 轮播") { showShelf = true }
                 SettingsLine()
                 SettingsLink("封面设置", R.drawable.ic_lake_open_book) {
                     host.startActivity<ConfigActivity> { putExtra("configTag", ConfigTag.COVER_CONFIG) }

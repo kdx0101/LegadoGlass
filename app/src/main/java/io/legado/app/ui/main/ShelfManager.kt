@@ -20,7 +20,7 @@ internal fun inShelfGroup(bits: Long, id: Long, mask: Long) = when (id) {
 
 @Composable
 internal fun ShelfGroups(host: MainActivity, groups: List<BookGroup>, books: List<Book>,
-    selected: Long, mask: Long, close: () -> Unit, choose: (Long) -> Unit) {
+    selected: Long, mask: Long, close: () -> Unit, sort: () -> Unit, choose: (Long) -> Unit) {
     val rows = listOf(-1L to "全部书籍") + groups.map { it.groupId to it.groupName } + (0L to "未分组")
     InkSheet(close) {
         SheetTitle("切换书架","一本书可以同时属于多个分组")
@@ -34,6 +34,7 @@ internal fun ShelfGroups(host: MainActivity, groups: List<BookGroup>, books: Lis
                 }
             }
         }
+        Text("排序方式",Modifier.fillMaxWidth().inkClick(true) { close(); sort() }.padding(horizontal = 22.dp,vertical = 14.dp),color = Jade)
         Text("＋ 新建分组",Modifier.fillMaxWidth().inkClick(true) {
             close()
             GroupEditDialog().show(host.supportFragmentManager,"newShelfGroup")

@@ -56,7 +56,14 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     private val adapter by lazy { ImportBookAdapter(this, this) }
     private var scanDocJob: Job? = null
 
+    private var scanSelection = false
+    private var awaitingFolder = false
     private val selectFolder = registerForActivityResult(HandleFileContract()) {
+        awaitingFolder = false
+        if (scanSelection && it.uri == null) {
+            finish()
+            return@registerForActivityResult
+        }
         it.uri?.let { uri ->
             AppConfig.importBookPath = uri.toString()
             initRootDoc(true)
@@ -64,6 +71,8 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
+        scanSelection = savedInstanceState?.getBoolean("scanSelection") ?: intent.getBooleanExtra("scanFolder",false)
+        awaitingFolder = savedInstanceState?.getBoolean("awaitingFolder") ?: false
         io.legado.app.ui.main.inkPage(this, binding.root)
         binding.layTop.inkCard()
         binding.selectActionBar.inkCard()
@@ -161,9 +170,19 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("scanSelection",scanSelection)
+        outState.putBoolean("awaitingFolder",awaitingFolder)
+        super.onSaveInstanceState(outState)
+    }
+
     private fun initData() {
         viewModel.dataFlowStart = {
-            initRootDoc()
+            if (!scanSelection) initRootDoc()
+            else if (!awaitingFolder) {
+                awaitingFolder = true
+                selectFolder.launch()
+            }
         }
         lifecycleScope.launch {
             viewModel.dataFlow.conflate().collect { docs ->
@@ -263,7 +282,10 @@ class ImportBookActivity : BaseImportBookActivity<ImportBookViewModel>(),
         binding.tvPath.text = path
         adapter.selected.clear()
         adapter.clearItems()
-        viewModel.loadDoc(lastDoc)
+        if (scanSelection) {
+            scanSelection = false
+            scanFolder()
+        } else viewModel.loadDoc(lastDoc)
     }
 
     /**

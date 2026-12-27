@@ -16,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
@@ -353,7 +354,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         allEntries.filter { inShelfGroup(it.book.group,groupId,mask) }
     }
     if (sorting) ShelfSort(sort,sortShelf) { sorting = false }
-    if (picking) ShelfGroups(host,custom,books,groupId,mask,{ picking = false }) {
+    if (picking) ShelfGroups(host,custom,books,groupId,mask,{ picking = false },{ sorting = true }) {
         groupId = it
         filter = 0
         focusUrl = null
@@ -368,7 +369,13 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val screen = LocalConfiguration.current.screenHeightDp.dp
     val room = screen - top - bottom
     val dark = isSystemInDarkTheme()
-    fun importFile() = host.startActivity<ImportBookActivity>()
+    var importing by remember { mutableStateOf(false) }
+    if (importing) ShelfImport(
+        close = { importing = false },
+        local = { host.startActivity<ImportBookActivity>() },
+        scan = { host.startActivity<ImportBookActivity> { putExtra("scanFolder",true) } },
+        remote = { host.startActivity<io.legado.app.ui.book.import.remote.RemoteBookActivity>() }
+    )
     val refresh by updates.shelfRefresh.collectAsStateWithLifecycle()
     androidx.compose.runtime.CompositionLocalProvider(LocalShelf provides style) {
     ShelfPull(refresh, top, !searching, { updates.refreshOngoing(entries) }) {
@@ -415,14 +422,26 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                                 }
                             }
                         }
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(9.dp))
+                        if (refresh.running) {
+                            GlassPane(Modifier.size(46.dp),23.dp,dark = dark) {
+                                InkRipple(Modifier.align(Alignment.Center).size(23.dp)
+                                    .semantics { contentDescription = "正在检查章节更新" })
+                            }
+                        } else Bubble(R.drawable.ic_refresh_black_24dp,"检查章节更新") {
+                            updates.refreshOngoing(entries)
+                        }
+                        Spacer(Modifier.width(9.dp))
                         Box {
                             Bubble(R.drawable.ic_more,"书架快捷操作") { popup = true }
-                            if (popup) ShelfPopup({ popup = false }, { manage(false) },
-                                { updates.refreshOngoing(entries) }, { importFile() },
-                                { io.legado.app.ui.book.group.GroupManageDialog().show(host.supportFragmentManager,"shelfGroups") },
-                                { sorting = true }, { manage(true) },
-                                { appearance = true })
+                            if (popup) ShelfPopup(
+                                close = { popup = false },
+                                manage = { manage(false) },
+                                groups = { io.legado.app.ui.book.group.GroupManageDialog().show(host.supportFragmentManager,"shelfGroups") },
+                                importFile = { importing = true },
+                                cache = { manage(true) },
+                                appearance = { appearance = true }
+                            )
                         }
                     }
                     if (carousel) androidx.compose.runtime.key(groupId) { ShelfCarousel(host,entries,displayed,room,Modifier.padding(top = top + 58.dp),filter,{ filter = it },sort,focusUrl) { focusUrl = it } }
@@ -430,7 +449,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                         ShelfHeader(host,entries,recent,top,filter,{ filter = it })
                     } else GlassPane(Modifier.padding(start = 18.dp,end = 18.dp,top = top + 174.dp,bottom = 20.dp)
                         .fillMaxWidth(), 26.dp, dark = dark) {
-                        Row(Modifier.fillMaxWidth().clickable { importFile() }.padding(14.dp)
+                        Row(Modifier.fillMaxWidth().clickable { importing = true }.padding(14.dp)
                             .heightIn(min = 84.dp),verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Text("导入第一本书",color = Ink,fontSize = 19.sp,fontWeight = FontWeight.Bold)
