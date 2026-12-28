@@ -61,7 +61,7 @@ internal val ShelfEntry.online get() = !book.isLocal && !book.isWebFile
 internal const val RECENT_GROUP = -101L
 internal const val UPDATED_GROUP = -102L
 internal val smartNames = linkedMapOf(RECENT_GROUP to "最近阅读",UPDATED_GROUP to "有更新",
-    BookGroup.IdError to "更新失败",BookGroup.IdLocal to "本地书籍",BookGroup.IdAudio to "有声书")
+    BookGroup.IdError to "更新失败",BookGroup.IdLocal to "本地书籍")
 
 internal fun List<ShelfEntry>.inGroup(id: Long,mask: Long) = when(id) {
     RECENT_GROUP -> filter { it.read > 0 }.sortedByDescending { it.book.durChapterTime }.take(20)
@@ -76,7 +76,7 @@ private val criteria = listOf(
     "阅读状态" to listOf("全部","在读","待读","已读完"),
     "连载状态" to listOf("全部","连载中","已完结","未知"),
     "更新状态" to listOf("全部","有更新","有未读","更新失败"),
-    "书籍类型" to listOf("全部","网络小说","本地书籍","有声书")
+    "书籍类型" to listOf("全部","网络小说","本地书籍")
 )
 
 // Each category occupies two bits. Quick filters use the same values as the sheet.

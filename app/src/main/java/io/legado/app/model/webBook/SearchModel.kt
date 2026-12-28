@@ -80,7 +80,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
         searchJob = scope.launch(searchPool!!) {
             flow {
                 for (bs in bookSourceParts) {
-                    bs.getBookSource()?.let {
+                    bs.getBookSource()?.takeIf { it.bookSourceType !in 1..2 }?.let {
                         emit(it)
                     }
                     workingState.first { it }

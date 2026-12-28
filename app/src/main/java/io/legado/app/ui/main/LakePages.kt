@@ -92,7 +92,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val shelfKeys = remember(books) { books.map { it.name to it.author }.toSet() }
     val remote by remember(vm) { vm.searchBookLiveData.asFlow() }.collectAsStateWithLifecycle(emptyList())
     val busy by remember(vm) { vm.isSearchLiveData.asFlow() }.collectAsStateWithLifecycle(false)
-    val sources by remember { appDb.bookSourceDao.flowEnabled() }.collectAsStateWithLifecycle(emptyList())
+    val sources by remember { appDb.bookSourceDao.flowNovelSources() }.collectAsStateWithLifecycle(emptyList())
     val local = remember(books,query) {
         books.filter { it.name.contains(query.trim(),true) || it.author.contains(query.trim(),true) }
     }

@@ -246,14 +246,13 @@ class BookSourceEditActivity :
             binding.cbIsEnable.isChecked = it.enabled
             binding.cbIsEnableExplore.isChecked = it.enabledExplore
             binding.cbIsEnableCookie.isChecked = it.enabledCookieJar ?: false
-            binding.spType.setSelection(
-                when (it.bookSourceType) {
-                    BookSourceType.file -> 3
-                    BookSourceType.image -> 2
-                    BookSourceType.audio -> 1
-                    else -> 0
-                }
+            val labels = resources.getStringArray(R.array.book_type)
+            binding.spType.adapter = android.widget.ArrayAdapter(
+                this, android.R.layout.simple_spinner_dropdown_item,
+                listOf(labels[BookSourceType.default], labels[BookSourceType.file])
             )
+            binding.spType.isEnabled = it.bookSourceType !in 1..2
+            binding.spType.setSelection(if (it.bookSourceType == BookSourceType.file) 1 else 0)
         }
         // 基本信息
         sourceEntities.clear()
@@ -372,11 +371,10 @@ class BookSourceEditActivity :
         source.enabled = binding.cbIsEnable.isChecked
         source.enabledExplore = binding.cbIsEnableExplore.isChecked
         source.enabledCookieJar = binding.cbIsEnableCookie.isChecked
-        source.bookSourceType = when (binding.spType.selectedItemPosition) {
-            3 -> BookSourceType.file
-            2 -> BookSourceType.image
-            1 -> BookSourceType.audio
-            else -> BookSourceType.default
+        // Preserve imported legacy source types when editing unrelated fields.
+        if (binding.spType.isEnabled) {
+            source.bookSourceType = if (binding.spType.selectedItemPosition == 1)
+                BookSourceType.file else BookSourceType.default
         }
         val searchRule = SearchRule()
         val exploreRule = ExploreRule()

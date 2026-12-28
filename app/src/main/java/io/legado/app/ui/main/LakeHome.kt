@@ -43,6 +43,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.help.book.isAudio
+import io.legado.app.help.book.isImage
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.info.BookInfoActivity
@@ -67,10 +68,10 @@ internal val Paper @Composable get() = if (isSystemInDarkTheme()) Color(InkPalet
 internal suspend fun android.content.Context.lastReadableBook(): Book? = withContext(Dispatchers.IO) {
     val url = getSharedPreferences("lake_shelf", android.content.Context.MODE_PRIVATE)
         .getString(ReadBookActivity.LAST_READER_BOOK, null)
-    if (url != null) appDb.bookDao.getBook(url)?.takeUnless { it.isNotShelf || it.isAudio }
+    if (url != null) appDb.bookDao.getBook(url)?.takeUnless { it.isNotShelf || it.isAudio || it.isImage && !it.isLocal }
         ?.let { return@withContext it }
     val history = appDb.readRecordDao.allShow.mapTo(hashSetOf()) { it.bookName }
-    appDb.bookDao.all.asSequence().filterNot { it.isNotShelf || it.isAudio }
+    appDb.bookDao.all.asSequence().filterNot { it.isNotShelf || it.isAudio || it.isImage && !it.isLocal }
         .filter { it.durChapterIndex > 0 || it.durChapterPos > 0 || it.name in history }
         .maxByOrNull { it.durChapterTime }
 }
@@ -98,7 +99,7 @@ internal fun LakeHome(host: MainActivity) {
     val layer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
     val grid = rememberLazyGridState()
-    val all by remember { appDb.bookDao.flowAll().map { Library(it.filterNot { b -> b.isNotShelf }) } }.collectAsStateWithLifecycle(Library(emptyList()))
+    val all by remember { appDb.bookDao.flowAll().map { Library(it.filterNot { b -> b.isNotShelf || b.isAudio || b.isImage && !b.isLocal }) } }.collectAsStateWithLifecycle(Library(emptyList()))
     val books = all.books
     // Adding a book can outlive the detail screen's metadata request.
     val updates = viewModel<MainViewModel>()

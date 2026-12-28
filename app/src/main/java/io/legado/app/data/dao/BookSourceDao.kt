@@ -82,6 +82,11 @@ interface BookSourceDao {
     @Query("select * from book_sources_part where enabled = 1 order by customOrder asc")
     fun flowEnabled(): Flow<List<BookSourcePart>>
 
+    @Query("""select * from book_sources_part where enabled = 1 and bookSourceUrl in
+        (select bookSourceUrl from book_sources where bookSourceType in (0, 3))
+        order by customOrder asc""")
+    fun flowNovelSources(): Flow<List<BookSourcePart>>
+
     @Query("select * from book_sources_part where enabled = 0 order by customOrder asc")
     fun flowDisabled(): Flow<List<BookSourcePart>>
 

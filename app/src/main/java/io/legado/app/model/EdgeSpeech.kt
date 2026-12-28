@@ -61,7 +61,7 @@ internal object EdgeSpeech {
     // Only load files extracted from the signed APK, never a book source or remote script.
     private val root by lazy {
         check(supported)
-        val dir = File(appCtx.codeCacheDir,"edge-743-v2")
+        val dir = File(appCtx.codeCacheDir,"edge-743-slim1")
         if (!dir.resolve("ready").isFile) {
             val stage = File(appCtx.codeCacheDir,"edge-743-stage")
             stage.deleteRecursively()

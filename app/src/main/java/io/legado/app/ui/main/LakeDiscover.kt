@@ -133,8 +133,8 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("source",id).putString("category:$id",title).apply()
     }
 
-    val sources = appDb.bookSourceDao.flowAll().map { list ->
-        list.filter { it.enabled }.map {
+    val sources = appDb.bookSourceDao.flowNovelSources().map { list ->
+        list.map {
             DiscoverySource(it.bookSourceUrl,it.bookSourceName,it.lastUpdateTime,it.hasExploreUrl,it.enabledExplore,it.hasLoginUrl)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -244,8 +244,8 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
             if (filter != null && found.none { it.title == filter.first.title && it.default == filter.second }) {
                 getApplication<Application>().toastOnUi("书源未确认筛选结果，请检查当前选项")
             }
-            entries = found
-            kinds = found.filterNot { it.url.isNullOrBlank() }
+            entries = found.filterNot { mediaCategory(it.title) }
+            kinds = entries.filterNot { it.url.isNullOrBlank() }
             if (kinds.isEmpty()) {
                 error = "暂无可用分类，请检查书源的发现规则"
                 return@request
@@ -714,7 +714,7 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
         InkSheet({ picker = null }) {
             Text(field.title,Modifier.padding(horizontal = 22.dp),color = Ink,fontWeight = FontWeight.Bold,fontSize = 19.sp)
             LazyColumn(Modifier.heightIn(max = 420.dp),contentPadding = PaddingValues(vertical = 14.dp)) {
-                items(field.chars!!.asJsonArray.filter { it.isJsonPrimitive }.map { it.asString }) { option ->
+                items(field.chars!!.asJsonArray.filter { it.isJsonPrimitive }.map { it.asString }.filterNot(::mediaCategory)) { option ->
                     DiscoveryItem(option,option == field.default,true) {
                         picker = null
                         if (option != field.default) model.choose(selected,true,field to option)
@@ -811,3 +811,7 @@ private fun DiscoveryResults(model: DiscoveryModel, saved: Set<Pair<String,Strin
         }
     }
 }
+
+private fun mediaCategory(label: String) =
+    listOf("漫画", "有声书", "有声小说", "短剧", "听书", "广播剧").any { it in label } ||
+        label.trim() in setOf("有声", "音频", "动漫", "视频")
