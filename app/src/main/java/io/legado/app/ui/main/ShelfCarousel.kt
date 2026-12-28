@@ -216,12 +216,8 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                 Spacer(Modifier.size(length,7.dp).background(lerp(Ink.copy(.21f),accent,weight),CircleShape))
             }
         }
-        var locating by remember { mutableStateOf(false) }
-        if (locating) ShelfLocator(items,{ locating = false }) { target ->
-            locating = false
-            scope.launch { pager.scrollToPage(middle + target) }
-        }
-        Text("${index + 1} / ${items.size} ﹀",Modifier.clickable { locating = true }.padding(9.dp),color = Ink.copy(.64f),fontSize = 14.sp)
+        Text("${index + 1} / $count", Modifier.padding(start = 9.dp),
+            color = Ink.copy(.64f), fontSize = 14.sp, maxLines = 1)
     }
     if (style.show(ShelfOption.Card)) Box(Modifier.graphicsLayer {
         alpha = if (!motion) 1f else 1f - abs(pager.currentPageOffsetFraction) * 1.6f

@@ -141,20 +141,6 @@ internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier, showFinished: Bool
 }
 
 @Composable
-internal fun ShelfLocator(books: List<ShelfEntry>,close: () -> Unit,select: (Int) -> Unit) {
-    var query by remember { mutableStateOf("") }
-    InkSheet(close) {
-        OutlinedTextField(query,{ query = it },Modifier.fillMaxWidth().padding(14.dp),singleLine = true,
-            placeholder = { Text("定位书名或作者") },shape = RoundedCornerShape(24.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-            items(books.indices.filter { books[it].book.name.contains(query,true) || books[it].book.author.contains(query,true) }) { i ->
-                SettingRow("${i+1}  ${books[i].book.name}") { select(i) }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun SwipeShelfRow(entry: ShelfEntry,content: @Composable () -> Unit) {
     val tools = LocalShelfTools.current
     val distance = with(LocalDensity.current) { 144.dp.toPx() }

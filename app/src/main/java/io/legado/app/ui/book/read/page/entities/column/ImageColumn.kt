@@ -48,10 +48,6 @@ data class ImageColumn(
             if (paragraphComment && bitmap.hasAlpha() && bitmap.getPixel(0, 0) ushr 24 < 128) {
                 val night = androidx.core.graphics.ColorUtils.calculateLuminance(
                     io.legado.app.help.config.ReadBookConfig.bgMeanColor) < .32
-                val radius = rectF.height() * .35f
-                bubble.colorFilter = null
-                bubble.color = if (night) 0xff203e40.toInt() else 0xffe0efeb.toInt()
-                canvas.drawRoundRect(rectF, radius, radius, bubble)
                 val color = if (night) 0xffb8e6d9.toInt() else 0xff265e59.toInt()
                 fun channel(shift: Int) = (color ushr shift and 255).toFloat()
                 bubble.colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(
