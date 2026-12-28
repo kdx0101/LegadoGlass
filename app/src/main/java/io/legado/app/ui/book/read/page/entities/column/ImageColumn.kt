@@ -21,6 +21,8 @@ data class ImageColumn(
     var src: String
 ) : BaseColumn {
 
+    val paragraphComment by lazy { io.legado.app.help.book.CommentImage.parse(src)?.title == "段评" }
+    private val bubble by lazy { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     override var textLine: TextLine = emptyTextLine
     override fun draw(view: ContentTextView, canvas: Canvas) {
         val book = ReadBook.book ?: return
@@ -43,7 +45,23 @@ data class ImageColumn(
             RectF(start, div, end, height - div)
         }
         kotlin.runCatching {
-            canvas.drawBitmap(bitmap, null, rectF, view.imagePaint)
+            if (paragraphComment && bitmap.hasAlpha() && bitmap.getPixel(0, 0) ushr 24 < 128) {
+                val night = androidx.core.graphics.ColorUtils.calculateLuminance(
+                    io.legado.app.help.config.ReadBookConfig.bgMeanColor) < .32
+                val radius = rectF.height() * .35f
+                bubble.colorFilter = null
+                bubble.color = if (night) 0xff203e40.toInt() else 0xffe0efeb.toInt()
+                canvas.drawRoundRect(rectF, radius, radius, bubble)
+                val color = if (night) 0xffb8e6d9.toInt() else 0xff265e59.toInt()
+                fun channel(shift: Int) = (color ushr shift and 255).toFloat()
+                bubble.colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(
+                    0f, 0f, 0f, 0f, channel(16),
+                    0f, 0f, 0f, 0f, channel(8),
+                    0f, 0f, 0f, 0f, channel(0),
+                    0f, 0f, 0f, 2.2f, 0f
+                ))
+                canvas.drawBitmap(bitmap, null, rectF, bubble)
+            } else canvas.drawBitmap(bitmap, null, rectF, view.imagePaint)
         }.onFailure { e ->
             appCtx.toastOnUi(e.localizedMessage)
         }

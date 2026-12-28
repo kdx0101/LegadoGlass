@@ -7,7 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,18 +53,21 @@ private fun MenuItem.presentation() = when (itemId) {
 }
 
 @Composable
-internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, close: () -> Unit) {
+internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, rules: () -> Unit, close: () -> Unit) {
     val ink = if (night) Color(0xffebf6f4) else Color(0xff16292a)
     val jade = if (night) Color(0xff80daca) else Color(0xff276e68)
-    androidx.activity.compose.BackHandler(onBack = close)
+    var processing by remember(grid) { mutableStateOf(false) }
+    fun back() { if (processing) processing = false else close() }
+    androidx.activity.compose.BackHandler { back() }
     InkPanel(night, Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(grid.title, Modifier.weight(1f).padding(start = 9.dp), fontSize = 20.sp,
+                Text(if (processing) "正文处理" else grid.title, Modifier.weight(1f).padding(start = 9.dp), fontSize = 20.sp,
                     fontWeight = FontWeight.Bold, color = ink)
-                IconButton(close) {
-                    Icon(painterResource(R.drawable.ic_baseline_close), "关闭", Modifier.size(21.dp), tint = ink)
+                IconButton({ back() }) {
+                    if (processing) Text("返回", color = jade)
+                    else Icon(painterResource(R.drawable.ic_baseline_close), "关闭", Modifier.size(21.dp), tint = ink)
                 }
             }
             val (footer, main) = grid.items.partition {
@@ -77,13 +80,29 @@ internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, close:
                     grid.select(item)
                 }
             }
-            ToolGrid(main.map(::action), jade, ink)
-            if (footer.isNotEmpty()) {
+            val (editing, other) = main.partition {
+                it.itemId in listOf(R.id.menu_edit_content, R.id.menu_same_title_removed, R.id.menu_re_segment,
+                    R.id.menu_del_ruby_tag, R.id.menu_del_h_tag)
+            }
+            val tools = if (processing) editing.map(::action) else buildList {
+                addAll(other.map(::action))
+                if (editing.isNotEmpty()) add(Tool(R.drawable.ic_edit, "正文处理") { processing = true })
+            }
+            if (tools.isNotEmpty()) ToolGrid(tools, jade, ink)
+            if (!processing && footer.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = jade.copy(.13f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     footer.forEach { item ->
                         val tool = action(item)
-                        Row(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                        if (item.itemId == R.id.menu_enable_replace) {
+                            Row(Modifier.weight(1.25f).clip(RoundedCornerShape(18.dp))
+                                .background(jade.copy(.08f)).padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("替换规则", Modifier.weight(1f).inkClick { rules() }.padding(vertical = 14.dp),
+                                    color = ink, fontSize = 13.sp)
+                                io.legado.app.ui.main.InkToggle(tool.active) { if (tool.enabled) tool.select() }
+                            }
+                        } else Row(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
                             .background(jade.copy(if (tool.active) .15f else .05f))
                             .then(tool.click()).heightIn(min = 46.dp),
                             horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -147,12 +166,9 @@ internal fun ReaderTools(state: Position, open: (Int) -> Unit, typography: (Int)
     val tools = listOf(
         Tool(if (state.autoPage) R.drawable.ic_auto_page_stop else R.drawable.ic_reader_turn,
             if (state.autoPage) "停止翻页" else "自动翻页", state.autoPage) { open(5) },
-        Tool(R.drawable.ic_read_aloud, "朗读设置", state.playing) { open(13) },
-        Tool(R.drawable.ic_find_replace, "替换规则") { open(7) },
         Tool(if (ReaderHighlight.enabled(7)) R.drawable.ic_reader_marker_filled else R.drawable.ic_reader_marker, "高亮") { typography(3) }
     )
     val settings = listOf(
-        Tool(R.drawable.ic_image, "阅读背景") { typography(1) },
         Tool(R.drawable.ic_shelf_depth, "页面边距") { open(15) },
         Tool(R.drawable.ic_reader_margins, "页眉与页脚") { open(14) },
         Tool(R.drawable.ic_settings, "阅读偏好") { open(3) }

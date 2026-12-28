@@ -175,7 +175,8 @@ class ReadMenu @JvmOverloads constructor(
             !ColorUtils.isColorLight(bgColor), AppConfig.progressBarBehavior == "chapter" || slider.max == 0,
             brightnessAuto(), AppConfig.readBrightness, AppConfig.isNightTheme,
             io.legado.app.service.BaseReadAloudService.isPlay(),
-            ReadBook.book?.name.orEmpty(), ReadBook.book?.author.orEmpty(), ReadBook.durChapterPos, dockPosition.value.autoPage)
+            ReadBook.book?.name.orEmpty(), ReadBook.book?.author.orEmpty(), ReadBook.durChapterPos, dockPosition.value.autoPage,
+            ReadBook.curTextChapter?.title ?: ReadBook.book?.durChapterTitle.orEmpty())
     }
 
     init {
@@ -189,7 +190,10 @@ class ReadMenu @JvmOverloads constructor(
         }
         binding.readerOptions.setContent {
             optionsSheet.value?.let { grid ->
-                ReadingOptionsSheet(grid, dockPosition.value.night) { optionsSheet.value = null }
+                ReadingOptionsSheet(grid, dockPosition.value.night, rules = {
+                    optionsSheet.value = null
+                    callBack.openReplaceRule()
+                }) { optionsSheet.value = null }
             }
         }
         binding.headerGlass.setContent {
@@ -222,6 +226,11 @@ class ReadMenu @JvmOverloads constructor(
                     actions = { n ->
                         optionsSheet.value = null
                         when(n) {
+                            16 -> {
+                                io.legado.app.help.config.AppConfig.progressBarBehavior =
+                                    if (dockPosition.value.chapterMode) "page" else "chapter"
+                                upSeekBar()
+                            }
                             0 -> binding.llCatalog.performClick()
                             1 -> {
                                 binding.ivBrightnessAuto.performClick()

@@ -93,13 +93,13 @@ abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_
 }
 
 @Composable
-internal fun PageMeasure(label: String, value: Int, max: Int, write: (Int) -> Unit) {
+internal fun PageMeasure(label: String, value: Int, max: Int, min: Int = 0, write: (Int) -> Unit) {
     var draft by remember(value) { mutableIntStateOf(value) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 14.sp)
-        IconButton({ write(draft - 1) }, enabled = draft > 0) { AdjustGlyph("−") }
-        InkSlider(draft.toFloat(), max, Modifier.weight(1f),
-            change = { draft = it.roundToInt() }) { write(draft) }
+        IconButton({ write(draft - 1) }, enabled = draft > min) { AdjustGlyph("−") }
+        InkSlider((draft - min).toFloat(), max - min, Modifier.weight(1f),
+            change = { draft = it.roundToInt() + min }) { write(draft) }
         IconButton({ write(draft + 1) }, enabled = draft < max) { AdjustGlyph("+") }
         Text("$draft", Modifier.width(34.dp), color = Jade, textAlign = TextAlign.End, fontSize = 14.sp)
     }

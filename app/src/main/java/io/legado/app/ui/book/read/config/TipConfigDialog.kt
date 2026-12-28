@@ -37,6 +37,13 @@ class TipConfigDialog : ReaderPagePanel() {
                     update(5)
                 }
                 if (ReadBookConfig.titleMode != 2) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("水墨标题装饰", Modifier.weight(1f))
+                        InkToggle(ReadBookConfig.config.inkTitle) {
+                            ReadBookConfig.config.inkTitle = it
+                            update(5)
+                        }
+                    }
                     PageMeasure("字号增量", ReadBookConfig.titleSize, 10) {
                         ReadBookConfig.titleSize = it
                         update(8, 5)
@@ -52,6 +59,19 @@ class TipConfigDialog : ReaderPagePanel() {
                 }
             }
             3 -> {
+                val config = ReadBookConfig.config
+                PageMeasure("字号", config.inkTipsSize.coerceIn(9, 18), 18, 9) {
+                    config.inkTipsSize = it.coerceAtLeast(9)
+                    update(2, 10, 5)
+                }
+                PageMeasure("不透明度", config.inkTipsOpacity, 100) {
+                    config.inkTipsOpacity = it
+                    update(2)
+                }
+                PageMeasure("底色圆角", config.inkTipsRadius, 24) {
+                    config.inkTipsRadius = it
+                    update(2)
+                }
                 ColorSetting("页眉与页脚文字", Tips.tipColor, listOf(0)) { Tips.tipColor = it }
                 ColorSetting("分隔线", Tips.tipDividerColor, listOf(-1, 0)) { Tips.tipDividerColor = it }
             }
@@ -66,6 +86,15 @@ class TipConfigDialog : ReaderPagePanel() {
         ReaderTabs(modes, mode.get(), Modifier.fillMaxWidth()) {
             mode.set(it)
             update(2)
+        }
+        if (!header) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("本章进度细线", Modifier.weight(1f))
+                InkToggle(ReadBookConfig.config.inkProgress) {
+                    ReadBookConfig.config.inkProgress = it
+                    update(2, 6)
+                }
+            }
         }
         if (mode.get() == modes.lastIndex) return
         if (header && mode.get() == 0) {

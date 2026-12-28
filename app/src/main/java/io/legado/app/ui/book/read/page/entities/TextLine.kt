@@ -162,6 +162,20 @@ data class TextLine(
             }
         }
 
+        if (isTitle && ReadBookConfig.config.inkTitle && !ReadBookConfig.underline) {
+            val paint = PaintPool.obtain()
+            paint.set(ChapterProvider.titlePaint)
+            paint.alpha = 110
+            val center = (lineStart + lineEnd) / 2f
+            val y = height - 2.dpToPx()
+            paint.strokeWidth = 1.dpToPx().toFloat()
+            val gap = 6.dpToPx()
+            canvas.drawLine(center - 4 * gap, y, center - gap, y, paint)
+            canvas.drawLine(center + gap, y, center + 4 * gap, y, paint)
+            canvas.drawCircle(center, y, 2.dpToPx().toFloat(), paint)
+            PaintPool.recycle(paint)
+        }
+
         // 墨水屏模式下的朗读和搜索下划线
         if (AppConfig.isEInkMode && (isReadAloud || searchResultColumnCount > 0)) {
             val underlinePaint = PaintPool.obtain()

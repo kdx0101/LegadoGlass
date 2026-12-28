@@ -33,7 +33,7 @@ class HighlightRangesTest {
         for (preset in HighlightGradient.entries) {
             val stops = if (preset == HighlightGradient.CUSTOM) listOf(0, 4) else preset.stops
             stops.forEachIndexed { i, stop ->
-                assertEquals(palette[stop], preset.sample(palette, i.toFloat() / stops.lastIndex, listOf(0, 4)))
+                assertEquals(if (stop < 0) stop else palette[stop], preset.sample(palette, i.toFloat() / stops.lastIndex, listOf(0, 4)))
             }
         }
         assertEquals(0xff303030.toInt(), HighlightGradient.CANDY.sample(palette, .5f, listOf(0, 4)))

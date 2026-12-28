@@ -17,7 +17,8 @@ internal enum class HighlightGradient(val id: Int, val label: String, vararg col
     CANDY(1, "糖果", 3, 2, 1, 0),
     NEON(2, "霓虹", 2, 1, 0, 5, 4),
     AURORA(3, "极光", 0, 1, 2),
-    DUSK(4, "暮色", 4, 3, 2);
+    DUSK(4, "暮色", 4, 3, 2),
+    INK(5, "水墨", 0xff38766d.toInt(), 0xff456580.toInt(), 0xff675d7a.toInt());
 
     val stops = colors.toList()
     fun resolve(custom: List<Int>) = if (this == CUSTOM) custom else stops

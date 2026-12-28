@@ -54,6 +54,10 @@ class PageView(context: Context) : FrameLayout(context) {
     private var tvBookName: BatteryView? = null
     private var tvTimeBattery: BatteryView? = null
     private var tvTimeBatteryP: BatteryView? = null
+    private var showProgress = false
+    private var chapterFraction = 0f
+    private val progressPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
     private var isMainView = false
     var isScroll = false
 
@@ -91,6 +95,19 @@ class PageView(context: Context) : FrameLayout(context) {
                     else -> tipDividerColor
                 }
             }
+            val style = it.config
+            listOf(tvHeaderLeft, tvHeaderMiddle, tvHeaderRight, tvFooterLeft, tvFooterMiddle, tvFooterRight)
+                .forEach { label -> label.textSize = style.inkTipsSize.coerceIn(9, 18).toFloat() }
+            listOf(llHeader, llFooter).forEach { bar ->
+                bar.alpha = style.inkTipsOpacity.coerceIn(0, 100) / 100f
+                bar.background = if (style.inkTipsRadius == 0) null else android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = style.inkTipsRadius.dpToPx().toFloat()
+                    setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tipColor, 15))
+                }
+            }
+            showProgress = style.inkProgress
+            progressPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(tipColor, 158)
+            invalidate()
             tvHeaderLeft.setColor(tipColor)
             tvHeaderMiddle.setColor(tipColor)
             tvHeaderRight.setColor(tipColor)
@@ -347,11 +364,17 @@ class PageView(context: Context) : FrameLayout(context) {
         binding.contentTextView.resetPageOffset()
     }
 
-    /**
-     * 设置进度
-     */
-    @SuppressLint("SetTextI18n")
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        super.dispatchDraw(canvas)
+        if (!showProgress || chapterFraction <= 0f) return
+        val bottom = height - binding.vwNavigationBar.let { if (it.isGone) 0 else it.height }
+        canvas.drawRect(0f, bottom - resources.displayMetrics.density,
+            width * chapterFraction, bottom.toFloat(), progressPaint)
+    }
+
     fun setProgress(textPage: TextPage) = textPage.apply {
+        chapterFraction = if (textChapter.isCompleted && pageSize > 0) (index + 1f) / pageSize else 0f
+        if (showProgress) this@PageView.invalidate()
         tvBookName?.setTextIfNotEqual(ReadBook.book?.name)
         tvTitle?.setTextIfNotEqual(textPage.title)
         val readProgress = readProgress

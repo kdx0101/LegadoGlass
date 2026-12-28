@@ -234,7 +234,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     @Suppress("UNUSED_ANONYMOUS_PARAMETER")
     fun click(x: Float, y: Float): Boolean {
         var handled = false
-        touch(x, y) { _, textPos, textPage, textLine, column ->
+        touch(x, y, expandComment = true) { _, textPos, textPage, textLine, column ->
             when (column) {
                 is ButtonColumn -> {
                     context.toastOnUi("Button Pressed!")
@@ -337,6 +337,7 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private fun touch(
         x: Float,
         y: Float,
+        expandComment: Boolean = false,
         touched: (
             relativeOffset: Float,
             textPos: TextPos,
@@ -356,7 +357,18 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
             }
             val textPage = relativePage(relativePos)
             for ((lineIndex, textLine) in textPage.lines.withIndex()) {
-                if (textLine.isTouch(x, y, relativeOffset)) {
+                if (textLine.isTouch(x, y, relativeOffset) ||
+                    (expandComment && textLine.isTouchY(y, relativeOffset))) {
+                    if (expandComment) {
+                        val extra = 5f * resources.displayMetrics.density
+                        for ((i, col) in textLine.columns.withIndex()) {
+                            if (col is ImageColumn && col.paragraphComment && x in col.start - extra..col.end + extra) {
+                                touched(relativeOffset, TextPos(relativePos, lineIndex, i), textPage, textLine, col)
+                                return
+                            }
+                        }
+                    }
+                    if (!textLine.isTouch(x, y, relativeOffset)) continue
                     for ((charIndex, textColumn) in textLine.columns.withIndex()) {
                         if (textColumn.isTouch(x)) {
                             touched.invoke(

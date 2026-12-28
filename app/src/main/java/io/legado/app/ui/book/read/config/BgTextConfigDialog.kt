@@ -14,7 +14,9 @@ import android.widget.SeekBar
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.graphics.toColorInt
 import androidx.core.view.isGone
-import com.jaredrummler.android.colorpicker.ColorPickerDialog
+import androidx.compose.ui.platform.ComposeView
+import io.legado.app.ui.book.read.HighlightPicker
+import io.legado.app.ui.book.read.ReaderAppearanceHost
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.AppLog
@@ -126,9 +128,11 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
         val isLight = ColorUtils.isColorLight(bg)
         primaryTextColor = requireContext().getPrimaryTextColor(isLight)
         secondaryTextColor = requireContext().getSecondaryTextColor(isLight)
+        (tvName.parent as android.view.View).inkCard(3, 4)
+        (tvTextColor.parent as android.view.View).inkCard(3, 4)
         rootView.inkChoices()
         rootView.inkSurface(26, !isLight)
-        rootView.addView(requireContext().inkHeader("自定义背景") { dismiss() }, 0)
+        rootView.addView(requireContext().inkHeader("编辑配色") { dismiss() }, 0)
         sbBgAlpha.apply {
             progressTintList = android.content.res.ColorStateList.valueOf(InkPalette.accent)
             thumbTintList = progressTintList
@@ -168,8 +172,8 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
     private fun initData() = with(ReadBookConfig.durConfig) {
         binding.tvName.text = name.ifBlank { "文字" }
         binding.swDarkStatusIcon.isChecked = curStatusIconDark()
-        binding.swUnderline.isChecked = underline
-        binding.sbBgAlpha.progress = bgAlpha
+        binding.swUnderline.isChecked = ReadBookConfig.config.underline
+        binding.sbBgAlpha.progress = ReadBookConfig.bgAlpha
     }
 
     @SuppressLint("InflateParams")
@@ -202,31 +206,26 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
             }
         }
         binding.swDarkStatusIcon.setOnCheckedChangeListener { _, isChecked ->
-            setCurStatusIconDark(isChecked)
+            ReadBookConfig.durConfig.setCurStatusIconDark(isChecked)
             (activity as? ReadBookActivity)?.upSystemUiVisibility()
         }
         binding.swUnderline.setOnCheckedChangeListener { _, isChecked ->
-            underline = isChecked
+            ReadBookConfig.config.underline = isChecked
             postEvent(EventBus.UP_CONFIG, arrayListOf(6, 9, 11))
         }
-        binding.tvTextColor.setOnClickListener {
-            ColorPickerDialog.newBuilder()
-                .setColor(curTextColor())
-                .setShowAlphaSlider(false)
-                .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-                .setDialogId(TEXT_COLOR)
-                .show(requireActivity())
+        val picker = ComposeView(requireContext())
+        binding.rootView.addView(picker, 0, 0)
+        fun pick(id: Int, initial: Int) {
+            picker.setContent {
+                HighlightPicker(initial, { picker.setContent {} }) { color ->
+                    (activity as? ReaderAppearanceHost)?.onColorSelected(id, color)
+                    picker.setContent {}
+                }
+            }
         }
+        binding.tvTextColor.setOnClickListener { pick(TEXT_COLOR, ReadBookConfig.durConfig.curTextColor()) }
         binding.tvBgColor.setOnClickListener {
-            val bgColor =
-                if (curBgType() == 0) curBgStr().toColorInt()
-                else "#015A86".toColorInt()
-            ColorPickerDialog.newBuilder()
-                .setColor(bgColor)
-                .setShowAlphaSlider(false)
-                .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-                .setDialogId(BG_COLOR)
-                .show(requireActivity())
+            pick(BG_COLOR, with(ReadBookConfig.durConfig) { if (curBgType() == 0) curBgStr().toColorInt() else ReadBookConfig.bgMeanColor })
         }
         binding.tvBgColor.apply {
             TooltipCompat.setTooltipText(this, text)

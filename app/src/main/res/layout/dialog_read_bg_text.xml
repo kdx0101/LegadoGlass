@@ -7,7 +7,7 @@
     android:layout_height="match_parent"
     android:background="@color/background"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -25,7 +25,10 @@
 
         <TextView
             android:id="@+id/tv_name"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:layout_height="wrap_content"
             android:paddingLeft="6dp"
             android:paddingRight="6dp"
@@ -34,16 +37,12 @@
 
         <ImageView
             android:id="@+id/iv_edit"
-            android:layout_width="20dp"
-            android:layout_height="20dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="11dp"
             android:contentDescription="@string/edit"
             android:src="@drawable/ic_edit"
             app:tint="@color/secondaryText" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/tv_restore"
@@ -130,7 +129,7 @@
             android:layout_marginLeft="6dp"
             android:layout_marginRight="6dp"
             android:background="?attr/selectableItemBackground"
-            android:contentDescription="@string/import_str"
+            android:contentDescription="@string/export_str"
             android:src="@drawable/ic_export"
             android:tooltipText="@string/export_str"
             tools:ignore="UnusedAttribute" />

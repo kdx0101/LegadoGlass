@@ -2,7 +2,6 @@ package io.legado.app.ui.book.read.page.entities.column
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import androidx.annotation.Keep
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextLine
@@ -36,30 +35,19 @@ data class ReviewColumn(
         return@lazy count.toString()
     }
 
-    val path by lazy { Path() }
+    private val bubble by lazy { Paint(Paint.ANTI_ALIAS_FLAG) }
 
     fun drawToCanvas(canvas: Canvas, baseLine: Float, height: Float) {
-        if (count == 0) return
-        path.reset()
-        path.moveTo(start + 1, baseLine - height * 2 / 5)
-        path.lineTo(start + height / 6, baseLine - height * 0.55f)
-        path.lineTo(start + height / 6, baseLine - height * 0.8f)
-        path.lineTo(end - 1, baseLine - height * 0.8f)
-        path.lineTo(end - 1, baseLine)
-        path.lineTo(start + height / 6, baseLine)
-        path.lineTo(start + height / 6, baseLine - height / 4)
-        path.close()
-        val reviewPaint = ChapterProvider.reviewPaint
-        reviewPaint.style = Paint.Style.STROKE
-        canvas.drawPath(path, reviewPaint)
-        reviewPaint.style = Paint.Style.FILL
-        canvas.drawText(
-            countText,
-            (start + height / 9 + end) / 2,
-            baseLine - height * 0.23f,
-            reviewPaint
-        )
+        if (count <= 0) return
+        val night = androidx.core.graphics.ColorUtils.calculateLuminance(
+            io.legado.app.help.config.ReadBookConfig.bgMeanColor) < .32
+        val radius = height * .35f
+        val center = baseLine - radius
+        bubble.color = if (night) 0xff203e40.toInt() else 0xffe0efeb.toInt()
+        canvas.drawRoundRect(start, center - radius, end, center + radius, radius, radius, bubble)
+        bubble.color = if (night) 0xffb8e6d9.toInt() else 0xff265e59.toInt()
+        bubble.textAlign = Paint.Align.CENTER
+        bubble.textSize = minOf(height * .52f, (end - start) / (countText.length * .65f))
+        canvas.drawText(countText, (start + end) / 2, center - (bubble.ascent() + bubble.descent()) / 2, bubble)
     }
-
-
 }

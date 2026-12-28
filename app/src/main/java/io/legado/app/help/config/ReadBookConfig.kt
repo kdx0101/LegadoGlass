@@ -1,5 +1,6 @@
 package io.legado.app.help.config
 
+import io.legado.app.utils.stackBlur
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
@@ -151,12 +152,7 @@ object ReadBookConfig {
         if (configList.size > 5) {
             val removeIndex = styleSelect
             configList.removeAt(removeIndex)
-            if (removeIndex <= readStyleSelect) {
-                readStyleSelect -= 1
-            }
-            if (removeIndex <= comicStyleSelect) {
-                comicStyleSelect -= 1
-            }
+            remapStyles { if (it >= removeIndex) (it - 1).coerceAtLeast(0) else it }
             return true
         }
         return false
@@ -196,13 +192,46 @@ object ReadBookConfig {
             field = value
             appCtx.putPrefInt(PreferKey.autoReadSpeed, value)
         }
+    private var nightSelection = appCtx.getPrefInt("inkNightSelection", -1)
+        set(value) {
+            field = value
+            appCtx.putPrefInt("inkNightSelection", value)
+        }
+
+    private fun remapStyles(map: (Int) -> Int) {
+        if (nightSelection >= 0) nightSelection = map(nightSelection)
+        readStyleSelect = map(readStyleSelect)
+        comicStyleSelect = map(comicStyleSelect)
+    }
+
+    fun moveStyle(from: Int, to: Int) {
+        if (from == to || from !in configList.indices || to !in configList.indices) return
+        configList.add(to, configList.removeAt(from))
+        remapStyles { i ->
+            when {
+                i == from -> to
+                i in (from + 1)..to -> i - 1
+                i in to until from -> i + 1
+                else -> i
+            }
+        }
+        save()
+    }
+
     var styleSelect: Int
-        get() = if (isComic) comicStyleSelect else readStyleSelect
+        get() = when {
+            isComic -> comicStyleSelect
+            AppConfig.isNightTheme && nightSelection in configList.indices -> nightSelection
+            else -> readStyleSelect
+        }
         set(value) {
             if (isComic) {
                 comicStyleSelect = value
             } else {
-                readStyleSelect = value
+                if (AppConfig.isNightTheme) nightSelection = value else {
+                    if (nightSelection < 0) nightSelection = readStyleSelect
+                    readStyleSelect = value
+                }
             }
         }
     var readStyleSelect = appCtx.getPrefInt(PreferKey.readStyleSelect)
@@ -533,6 +562,14 @@ object ReadBookConfig {
         var bgStr: String = "#EEEEEE",//白天背景
         var bgStrNight: String = "#000000",//夜间背景
         var bgStrEInk: String = "#FFFFFF",//EInk背景
+        var inkProgress: Boolean = false,
+        var inkTitle: Boolean = false,
+        var inkTipsSize: Int = 12,
+        var inkTipsOpacity: Int = 100,
+        var inkTipsRadius: Int = 0,
+        var inkBlur: Int = 0,
+        var inkBrightness: Int = 100,
+        var inkMask: Int = 0,
         var bgAlpha: Int = 100,//背景透明度
         var bgType: Int = 0,//白天背景类型 0:颜色, 1:assets图片, 2其它图片
         var bgTypeNight: Int = 0,//夜间背景类型
@@ -697,6 +734,26 @@ object ReadBookConfig {
             }
         }
 
+        private fun renderPaper(source: android.graphics.Bitmap, w: Int, h: Int): android.graphics.Bitmap {
+            if (inkBrightness == 100 && inkMask == 0 && inkBlur == 0) return source.resizeAndRecycle(w, h)
+            val scale = if (inkBlur > 0) minOf(1f, 680f / maxOf(w, h)) else 1f
+            val small = source.resizeAndRecycle((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
+            val paper = if (inkBlur > 0) small.stackBlur(inkBlur.coerceIn(1, 25)) else small
+            val output = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(output)
+            val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            val gain = inkBrightness.coerceIn(50, 150) / 100f
+            paint.colorFilter = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply {
+                setScale(gain, gain, gain, 1f)
+            })
+            canvas.drawBitmap(paper, null, android.graphics.Rect(0, 0, w, h), paint)
+            val shade = if (AppConfig.isNightTheme) 0x00102223 else 0x00f7faf9
+            canvas.drawColor(shade or ((inkMask.coerceIn(0, 100) * 255 / 100) shl 24))
+            if (paper !== small) small.recycle()
+            paper.recycle()
+            return output
+        }
+
         fun curBgDrawable(width: Int, height: Int): Drawable {
             if (width == 0 || height == 0) {
                 return ColorDrawable(appCtx.getCompatColor(R.color.background))
@@ -709,7 +766,7 @@ object ReadBookConfig {
                     1 -> {
                         val path = "bg" + File.separator + curBgStr()
                         val bitmap = BitmapUtils.decodeAssetsBitmap(appCtx, path, width, height)
-                        BitmapDrawable(resources, bitmap?.resizeAndRecycle(width, height))
+                        BitmapDrawable(resources, bitmap?.let { renderPaper(it, width, height) })
                     }
 
                     else -> {
@@ -718,7 +775,7 @@ object ReadBookConfig {
                             else FileUtils.getPath(appCtx.externalFiles, "bg", curBgStr())
                         }
                         val bitmap = BitmapUtils.decodeBitmap(path, width, height)
-                        BitmapDrawable(resources, bitmap?.resizeAndRecycle(width, height))
+                        BitmapDrawable(resources, bitmap?.let { renderPaper(it, width, height) })
                     }
                 }
             } catch (e: OutOfMemoryError) {
