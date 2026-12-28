@@ -1,5 +1,6 @@
 package io.legado.app
 
+import io.legado.app.ui.book.read.LetteringScheme
 import io.legado.app.ui.book.read.HighlightRanges
 import org.junit.Assert.*
 import io.legado.app.ui.book.read.HighlightGradient
@@ -9,6 +10,23 @@ import io.legado.app.ui.book.read.parseInkHex
 import io.legado.app.ui.book.read.hexRgb
 
 class HighlightRangesTest {
+    @Test fun letteringLegacyAndInheritance() {
+        val palette = intArrayOf(-1, -2, -3, -4, -5, -6)
+        val old = LetteringScheme.decode(null, -9, palette)
+        for (i in 0..2) assertArrayEquals(intArrayOf(-9), old.colors(i, palette))
+        val body = old.slots.first().copy(mode = 2, custom = listOf(0, -11, 1, 2))
+        val scheme = LetteringScheme(listOf(body, old.slots[1], old.slots[2]), false)
+        val loaded = LetteringScheme.decode(scheme.encode(), -1, palette)
+        assertEquals(scheme, loaded)
+        assertArrayEquals(intArrayOf(-1, -11, -2, -3), loaded.colors(2, palette))
+        val title = body.copy(mode = 1, solid = -37)
+        val separate = LetteringScheme(listOf(body, title, old.slots[2]), true)
+        assertArrayEquals(intArrayOf(-37), separate.colors(2, palette))
+        val custom = LetteringScheme(listOf(body, title, body.copy(custom = listOf(2, 4, 5))), true)
+        assertArrayEquals(intArrayOf(-3, -5, -6), custom.colors(2, palette))
+        assertArrayEquals(intArrayOf(-9), LetteringScheme.decode("1|bad", -9, palette).colors(0, palette))
+    }
+
     @Test fun customMatchesRespectBuiltInsAndSingleCharacters() {
         val text = "“去墨舟吧”【信】《海》山山"
         val rules = HighlightRanges.parse("墨舟\n《…》\n山\n山")

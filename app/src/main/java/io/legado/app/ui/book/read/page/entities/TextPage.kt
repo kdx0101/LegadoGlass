@@ -299,6 +299,7 @@ data class TextPage(
 
     internal var highlightOffset = 0f
         private set
+    private var renderedInk: String? = null
     private var renderedPaper: Any? = null
     private var renderedProtection: Any? = null
     private var renderedTop = -1
@@ -308,8 +309,9 @@ data class TextPage(
         if (kotlin.math.abs(highlightOffset - relativeOffset) >= maxOf(1f, view.height / 96f)) {
             highlightOffset = relativeOffset
             var changed = false
+            val adaptive = io.legado.app.help.config.ReadBookConfig.durConfig.currentLettering?.startsWith("1|") == true
             for (line in lines) {
-                if (line.highlightMask != 0) {
+                if (adaptive || line.highlightMask != 0) {
                     line.invalidateSelf()
                     changed = true
                 }
@@ -359,8 +361,10 @@ data class TextPage(
         val styles = io.legado.app.ui.book.read.ReaderHighlight.styles
         val paper = io.legado.app.ui.book.read.HighlightPaper.identity
         val options = io.legado.app.ui.book.read.ReaderHighlight.protection
-        if (renderedHighlights !== styles || renderedPaper !== paper ||
+        val ink = io.legado.app.help.config.ReadBookConfig.durConfig.currentLettering
+        if (renderedInk != ink || renderedHighlights !== styles || renderedPaper !== paper ||
             renderedProtection !== options || renderedTop != view.top) {
+            renderedInk = ink
             renderedPaper = paper
             renderedProtection = options
             renderedTop = view.top

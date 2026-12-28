@@ -5,7 +5,7 @@ import io.legado.app.ui.book.read.HighlightPaper
 import io.legado.app.ui.book.read.ReaderHighlight
 import android.os.Build
 import androidx.annotation.Keep
-import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.PaintPool
 import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextLine
@@ -48,6 +48,10 @@ data class TextColumn(
         }
 
     override fun draw(view: ContentTextView, canvas: Canvas) {
+        draw(view, canvas, if (textLine.isTitle) ChapterProvider.titlePaint else ChapterProvider.contentPaint)
+    }
+
+    internal fun draw(view: ContentTextView, canvas: Canvas, normal: android.graphics.Paint) {
         val original = if (textLine.isTitle) {
             ChapterProvider.titlePaint
         } else {
@@ -61,10 +65,12 @@ data class TextColumn(
             val bg = HighlightPaper.at((view.left + (start + end) / 2) / width,
                 (view.top + textLine.textPage.highlightOffset + (textLine.lineTop + textLine.lineBottom) / 2) / height)
             HighlightPaper.paint(original, highlightRule, highlightFraction, bg)
-        } else {
-            original.color = if (accent) ThemeStore.accentColor else ReadBookConfig.textColor
-            original
-        }
+        } else if (accent) {
+            PaintPool.obtain().apply {
+                set(original)
+                color = ThemeStore.accentColor
+            }
+        } else normal
         val y = textLine.lineBase - textLine.lineTop
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             val letterSpacing = textPaint.letterSpacing * textPaint.textSize
@@ -73,7 +79,7 @@ data class TextColumn(
         } else {
             canvas.drawText(charData, start, y, textPaint)
         }
-        if (accent && highlightRule >= 0) original.color = ReadBookConfig.textColor
+        if (accent) PaintPool.recycle(textPaint)
         if (selected) {
             canvas.drawRect(start, 0f, end, textLine.height, view.selectedPaint)
         }

@@ -72,7 +72,6 @@ import java.io.FileOutputStream
 class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
 
     companion object {
-        const val TEXT_COLOR = 121
         const val BG_COLOR = 122
     }
 
@@ -223,7 +222,12 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
                 }
             }
         }
-        binding.tvTextColor.setOnClickListener { pick(TEXT_COLOR, ReadBookConfig.durConfig.curTextColor()) }
+        binding.tvTextColor.text = "文字配色"
+        binding.tvTextColor.setOnClickListener {
+            if (childFragmentManager.findFragmentByTag("lettering") == null) {
+                LetteringDialog().show(childFragmentManager, "lettering")
+            }
+        }
         binding.tvBgColor.setOnClickListener {
             pick(BG_COLOR, with(ReadBookConfig.durConfig) { if (curBgType() == 0) curBgStr().toColorInt() else ReadBookConfig.bgMeanColor })
         }

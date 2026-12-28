@@ -6,6 +6,7 @@ import android.graphics.Paint.FontMetrics
 import android.os.Build
 import androidx.annotation.Keep
 import io.legado.app.help.PaintPool
+import io.legado.app.ui.book.read.LetteringPaint
 import io.legado.app.help.book.isImage
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
@@ -157,19 +158,25 @@ data class TextLine(
         if (checkFastDraw()) {
             fastDrawTextLine(view, canvas)
         } else {
+            val paint = PaintPool.obtain()
+            paint.set(if (isTitle) ChapterProvider.titlePaint else ChapterProvider.contentPaint)
+            LetteringPaint.apply(paint, if (isTitle) 1 else 0, view, this, lineStart + indentWidth, lineEnd)
             for (i in columns.indices) {
-                columns[i].draw(view, canvas)
+                val column = columns[i]
+                if (column is TextColumn) column.draw(view, canvas, paint) else column.draw(view, canvas)
             }
+            PaintPool.recycle(paint)
         }
 
-        if (isTitle && ReadBookConfig.config.inkTitle && !ReadBookConfig.underline) {
+        if (isTitle && ReadBookConfig.config.inkTitle) {
             val paint = PaintPool.obtain()
             paint.set(ChapterProvider.titlePaint)
-            paint.alpha = 110
             val center = (lineStart + lineEnd) / 2f
             val y = height - 2.dpToPx()
             paint.strokeWidth = 1.dpToPx().toFloat()
             val gap = 6.dpToPx()
+            LetteringPaint.apply(paint, 2, view, this, center - 4 * gap, center + 4 * gap)
+            paint.alpha = if (ReadBookConfig.durConfig.currentLettering == null) 110 else 255
             canvas.drawLine(center - 4 * gap, y, center - gap, y, paint)
             canvas.drawLine(center + gap, y, center + 4 * gap, y, paint)
             canvas.drawCircle(center, y, 2.dpToPx().toFloat(), paint)
@@ -186,7 +193,7 @@ data class TextLine(
             PaintPool.recycle(underlinePaint)
         }
         
-        if (ReadBookConfig.underline && !isImage && ReadBook.book?.isImage != true) {
+        if (!(isTitle && ReadBookConfig.config.inkTitle) && ReadBookConfig.underline && !isImage && ReadBook.book?.isImage != true) {
             drawUnderline(canvas)
         }
     }
@@ -198,16 +205,10 @@ data class TextLine(
         } else {
             ChapterProvider.contentPaint
         }
-        val textColor = if (isReadAloud) {
-            ThemeStore.accentColor
-        } else {
-            ReadBookConfig.textColor
-        }
-        if (textPaint.color != textColor) {
-            textPaint.color = textColor
-        }
         val paint = PaintPool.obtain()
         paint.set(textPaint)
+        if (isReadAloud) paint.color = ThemeStore.accentColor
+        else LetteringPaint.apply(paint, if (isTitle) 1 else 0, view, this, lineStart + indentWidth, lineEnd)
         val letterSpacing = paint.letterSpacing * paint.textSize
         val letterSpacingHalf = letterSpacing * 0.5f
         if (extraLetterSpacing != 0f) {

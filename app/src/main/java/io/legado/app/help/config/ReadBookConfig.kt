@@ -564,6 +564,9 @@ object ReadBookConfig {
         var bgStrEInk: String = "#FFFFFF",//EInk背景
         var inkProgress: Boolean = false,
         var inkTitle: Boolean = false,
+        var letteringDay: String? = null,
+        var letteringNight: String? = null,
+        var letteringEInk: String? = null,
         var inkTipsSize: Int = 12,
         var inkTipsOpacity: Int = 100,
         var inkTipsRadius: Int = 0,
@@ -657,6 +660,20 @@ object ReadBookConfig {
                 }
             }
         }
+
+        var currentLettering: String?
+            get() = when {
+                AppConfig.isEInkMode -> letteringEInk
+                AppConfig.isNightTheme -> letteringNight
+                else -> letteringDay
+            }
+            set(value) {
+                when {
+                    AppConfig.isEInkMode -> letteringEInk = value
+                    AppConfig.isNightTheme -> letteringNight = value
+                    else -> letteringDay = value
+                }
+            }
 
         fun curTextColor(): Int {
             if (!initColorInt) {

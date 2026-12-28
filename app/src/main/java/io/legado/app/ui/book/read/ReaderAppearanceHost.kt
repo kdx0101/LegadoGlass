@@ -2,7 +2,6 @@ package io.legado.app.ui.book.read
 
 import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.BG_COLOR
-import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.TEXT_COLOR
 import io.legado.app.utils.hexString
 import io.legado.app.constant.EventBus
 import io.legado.app.help.config.AppConfig
@@ -24,14 +23,6 @@ interface ReaderAppearanceHost : FontSelectDialog.CallBack, ColorPickerDialogLis
      */
     override fun onColorSelected(dialogId: Int, color: Int) = ReadBookConfig.durConfig.run {
         when (dialogId) {
-            TEXT_COLOR -> {
-                setCurTextColor(color)
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6, 9, 11))
-                if (AppConfig.readBarStyleFollowPage) {
-                    postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
-                }
-            }
-
             BG_COLOR -> {
                 setCurBg(0, "#${color.hexString}")
                 postEvent(EventBus.UP_CONFIG, arrayListOf(1))

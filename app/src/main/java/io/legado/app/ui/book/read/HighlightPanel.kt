@@ -93,104 +93,8 @@ internal fun HighlightPanel() {
         ReaderTabs(listOf("关闭", "单色", "渐变"), style.mode, Modifier.fillMaxWidth()) {
             save(style.copy(mode = it))
         }
-        @Composable fun colors(title: String, selected: Int, pick: (Int) -> Unit) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                var showPicker by remember { mutableStateOf(false) }
-                Text(title, fontSize = 14.sp)
-                if (showPicker) HighlightPicker(palette.resolveInk(selected), { showPicker = false }) {
-                    pick(it)
-                    showPicker = false
-                }
-                palette.forEachIndexed { i, color ->
-                    Box(Modifier.weight(1f).height(44.dp).clip(CircleShape)
-                        .semantics { contentDescription = title + ReaderHighlight.names[i] }
-                        .clickable(role = Role.RadioButton) { pick(i) },
-                        contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(31.dp)
-                            .border(1.dp, if (i == selected) Color(color) else Color.Transparent, CircleShape)
-                            .padding(3.dp).background(Color(color), CircleShape), contentAlignment = Alignment.Center) {
-                            if (i == selected) Icon(painterResource(R.drawable.ic_check), "已选",
-                                Modifier.size(16.dp), tint = MaterialTheme.colorScheme.surface)
-                        }
-                    }
-                }
-                Box(Modifier.size(44.dp).clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "自定义选色") { showPicker = true }
-                    .semantics { contentDescription = "自定义选色" }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(32.dp).background(Brush.sweepGradient(
-                        (0..6).map { Color.hsv(it * 60f, .75f, .92f) }), CircleShape).padding(4.dp)
-                        .background(if (selected < 0) Color(selected) else MaterialTheme.colorScheme.surface, CircleShape),
-                        contentAlignment = Alignment.Center) {
-                        if (selected >= 0) Text("＋", color = ink, fontSize = 15.sp)
-                    }
-                }
-            }
-        }
-        if (style.mode == 2) {
-            Row(Modifier.fillMaxWidth()) {
-                HighlightGradient.entries.forEach { preset ->
-                    val active = style.gradient == preset
-                    val swatch = preset.resolve(style.custom)
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .selectable(active, role = Role.RadioButton) { save(style.copy(gradient = preset)) }
-                        .padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(38.dp)
-                            .border(2.dp, if (active) ink else Color.Transparent, CircleShape)
-                            .padding(4.dp).background(Brush.linearGradient(swatch.map { Color(palette.resolveInk(it)) }), CircleShape),
-                            contentAlignment = Alignment.Center) {
-                            if (active) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(19.dp)
-                                .background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp), tint = ink)
-                        }
-                        Text(preset.label, fontSize = 13.sp, color = ink.copy(if (active) 1f else .76f))
-                    }
-                }
-            }
-        }
         val custom = style.mode == 2 && style.gradient == HighlightGradient.CUSTOM
-        if (style.mode == 1) colors("文字", style.solid) { save(style.copy(solid = it)) }
-        if (custom) key(rule) {
-            val stops = style.custom
-            var selected by remember { mutableIntStateOf(0) }
-            val strip = rememberLazyListState()
-            LaunchedEffect(stops.size) {
-                if (selected > 0) strip.animateScrollToItem(selected)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("色点 ${selected + 1} / ${stops.size}", Modifier.weight(1f), fontSize = 14.sp)
-                TextButton(enabled = stops.size > 2, onClick = {
-                    val remaining = stops.toMutableList().apply { removeAt(selected) }
-                    selected = selected.coerceAtMost(remaining.lastIndex)
-                    save(style.copy(custom = remaining))
-                }) { Text("删除") }
-                TextButton(onClick = {
-                    val next = (stops[selected].coerceAtLeast(-1) + 1) % palette.size
-                    val color = if (next == stops.getOrNull(selected + 1)) (next + 1) % palette.size else next
-                    val updated = stops.toMutableList().apply { add(selected + 1, color) }
-                    selected++
-                    save(style.copy(custom = updated))
-                }) { Text("＋ 添加") }
-            }
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
-                .background(Brush.horizontalGradient(stops.map { Color(palette.resolveInk(it)) })))
-            LazyRow(state = strip, modifier = Modifier.fillMaxWidth()) {
-                items(stops.size) { i ->
-                    Box(Modifier.size(44.dp).clip(CircleShape)
-                        .semantics { contentDescription = "色点${i + 1} " + (ReaderHighlight.names.getOrNull(stops[i]) ?: "#${stops[i].hexRgb()}") }
-                        .selectable(i == selected, role = Role.RadioButton) { selected = i },
-                        contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(37.dp)
-                            .border(2.dp, if (i == selected) ink else Color.Transparent, CircleShape)
-                            .padding(4.dp).background(Color(palette.resolveInk(stops[i])), CircleShape),
-                            contentAlignment = Alignment.Center) {
-                            Text("${i + 1}", color = if (Color(palette.resolveInk(stops[i])).luminance() > .4f) Color.Black else Color.White, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-            colors("换色", stops[selected]) { color ->
-                save(style.copy(custom = stops.toMutableList().apply { set(selected, color) }))
-            }
-        }
+        ColorStopEditor(rule, style, palette, ::save)
         if (style.mode != 0) {
             var advanced by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -215,5 +119,109 @@ internal fun HighlightPanel() {
         }
         Text(if (custom) "点选色点换色或删除，添加会插在选中点之后" else if (rule == 0) "匹配同段的 “ ”、‘ ’、「 」、 『 』 和英文双引号" else if (rule == 1) "识别同段成对的【】及其中的文字" else "同段内优先高亮自定义内容，所有自定义规则共用此配色",
             color = ink.copy(.72f), fontSize = 12.sp)
+    }
+}
+
+
+@Composable
+internal fun ColorStopEditor(rule: Int, style: HighlightStyle, palette: IntArray, save: (HighlightStyle) -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    @Composable fun colors(title: String, selected: Int, pick: (Int) -> Unit) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            var showPicker by remember { mutableStateOf(false) }
+            Text(title, fontSize = 14.sp)
+            if (showPicker) HighlightPicker(palette.resolveInk(selected), { showPicker = false }) {
+                pick(it)
+                showPicker = false
+            }
+            palette.forEachIndexed { i, color ->
+                Box(Modifier.weight(1f).height(44.dp).clip(CircleShape)
+                    .semantics { contentDescription = title + ReaderHighlight.names[i] }
+                    .clickable(role = Role.RadioButton) { pick(i) },
+                    contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(31.dp)
+                        .border(1.dp, if (i == selected) Color(color) else Color.Transparent, CircleShape)
+                        .padding(3.dp).background(Color(color), CircleShape), contentAlignment = Alignment.Center) {
+                        if (i == selected) Icon(painterResource(R.drawable.ic_check), "已选",
+                            Modifier.size(16.dp), tint = MaterialTheme.colorScheme.surface)
+                    }
+                }
+            }
+            Box(Modifier.size(44.dp).clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "自定义选色") { showPicker = true }
+                .semantics { contentDescription = "自定义选色" }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).background(Brush.sweepGradient(
+                    (0..6).map { Color.hsv(it * 60f, .75f, .92f) }), CircleShape).padding(4.dp)
+                    .background(if (selected < 0) Color(selected) else MaterialTheme.colorScheme.surface, CircleShape),
+                    contentAlignment = Alignment.Center) {
+                    if (selected >= 0) Text("＋", color = ink, fontSize = 15.sp)
+                }
+            }
+        }
+    }
+    if (style.mode == 2) {
+        Row(Modifier.fillMaxWidth()) {
+            HighlightGradient.entries.forEach { preset ->
+                val active = style.gradient == preset
+                val swatch = preset.resolve(style.custom)
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                    .selectable(active, role = Role.RadioButton) { save(style.copy(gradient = preset)) }
+                    .padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(38.dp)
+                        .border(2.dp, if (active) ink else Color.Transparent, CircleShape)
+                        .padding(4.dp).background(Brush.linearGradient(swatch.map { Color(palette.resolveInk(it)) }), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        if (active) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(19.dp)
+                            .background(MaterialTheme.colorScheme.surface, CircleShape).padding(2.dp), tint = ink)
+                    }
+                    Text(preset.label, fontSize = 13.sp, color = ink.copy(if (active) 1f else .76f))
+                }
+            }
+        }
+    }
+    val custom = style.mode == 2 && style.gradient == HighlightGradient.CUSTOM
+    if (style.mode == 1) colors("文字", style.solid) { save(style.copy(solid = it)) }
+    if (custom) key(rule) {
+        val stops = style.custom
+        var selected by remember { mutableIntStateOf(0) }
+        val strip = rememberLazyListState()
+        LaunchedEffect(stops.size) {
+            if (selected > 0) strip.animateScrollToItem(selected)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("色点 ${selected + 1} / ${stops.size}", Modifier.weight(1f), fontSize = 14.sp)
+            TextButton(enabled = stops.size > 2, onClick = {
+                val remaining = stops.toMutableList().apply { removeAt(selected) }
+                selected = selected.coerceAtMost(remaining.lastIndex)
+                save(style.copy(custom = remaining))
+            }) { Text("删除") }
+            TextButton(onClick = {
+                val next = (stops[selected].coerceAtLeast(-1) + 1) % palette.size
+                val color = if (next == stops.getOrNull(selected + 1)) (next + 1) % palette.size else next
+                val updated = stops.toMutableList().apply { add(selected + 1, color) }
+                selected++
+                save(style.copy(custom = updated))
+            }) { Text("＋ 添加") }
+        }
+        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
+            .background(Brush.horizontalGradient(stops.map { Color(palette.resolveInk(it)) })))
+        LazyRow(state = strip, modifier = Modifier.fillMaxWidth()) {
+            items(stops.size) { i ->
+                Box(Modifier.size(44.dp).clip(CircleShape)
+                    .semantics { contentDescription = "色点${i + 1} " + (ReaderHighlight.names.getOrNull(stops[i]) ?: "#${stops[i].hexRgb()}") }
+                    .selectable(i == selected, role = Role.RadioButton) { selected = i },
+                    contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(37.dp)
+                        .border(2.dp, if (i == selected) ink else Color.Transparent, CircleShape)
+                        .padding(4.dp).background(Color(palette.resolveInk(stops[i])), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", color = if (Color(palette.resolveInk(stops[i])).luminance() > .4f) Color.Black else Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        colors("换色", stops[selected]) { color ->
+            save(style.copy(custom = stops.toMutableList().apply { set(selected, color) }))
+        }
     }
 }
