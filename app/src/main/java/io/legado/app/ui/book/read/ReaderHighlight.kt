@@ -52,19 +52,38 @@ internal object ReaderHighlight {
         return HighlightStyle.decode(appCtx.getPrefString("inkHighlightStops$rule"), legacy, light.indices)
     }
 
-    @Volatile var styles = listOf(read(0), read(1))
+    @Volatile var styles = listOf(read(0), read(1), read(2))
         private set
     fun update(rule: Int, style: HighlightStyle) {
         if (styles[rule] == style) return
         appCtx.putPrefString("inkHighlightStops$rule", style.encode())
+        val reparse = rule == 2 && (styles[rule].mode == 0) != (style.mode == 0)
         styles = styles.toMutableList().apply { set(rule, style) }
+        if (reparse) {
+            postEvent(EventBus.UP_CONFIG, arrayListOf(5))
+            return
+        }
         postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
+    }
+
+    @Volatile var input = appCtx.getPrefString("inkCustomMatches").orEmpty()
+        private set
+    @Volatile private var rules = HighlightRanges.parse(input)
+    fun matches(text: String) = HighlightRanges.find(text, if (styles[2].mode == 0) emptyList() else rules)
+
+    fun saveMatches(value: String) {
+        if (value == input) return
+        input = value
+        rules = HighlightRanges.parse(value)
+        appCtx.putPrefString("inkCustomMatches", value)
+        if (styles[2].mode != 0) postEvent(EventBus.UP_CONFIG, arrayListOf(5))
     }
 
     fun enabled(mask: Int): Boolean {
         val config = styles
-        return (mask and 1 != 0 && config[0].mode != 0) ||
-            (mask and 2 != 0 && config[1].mode != 0)
+        return config.indices.any { i ->
+            mask and (1 shl i) != 0 && config[i].mode != 0 && (i != 2 || rules.isNotEmpty())
+        }
     }
 
     fun color(rule: Int, fraction: Float, normal: Int): Int {

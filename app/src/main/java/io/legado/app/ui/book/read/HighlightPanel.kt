@@ -46,15 +46,46 @@ internal fun HighlightPanel() {
     val normal = if (androidx.compose.foundation.isSystemInDarkTheme()) 0xffe4f2ef.toInt() else 0xff172828.toInt()
     val palette = ReaderHighlight.palette(normal)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("匹配内容", Modifier.weight(1f))
-            ReaderTabs(listOf("“对话”", "【提示】"), rule, Modifier.fillMaxWidth(.70f)) { rule = it }
+        ReaderTabs(listOf("“对话”", "【提示】", "自定义"), rule, Modifier.fillMaxWidth()) { rule = it }
+        var input by remember { mutableStateOf(ReaderHighlight.input) }
+        if (rule == 2) {
+            var editing by remember { mutableStateOf(false) }
+            if (editing) {
+                var draft by remember { mutableStateOf(input) }
+                AlertDialog(onDismissRequest = { editing = false },
+                    title = { Text("自定义匹配") },
+                    text = {
+                        Column {
+                            Text("每行一条关键词，或用 … 连接起止标记。清空后保存可移除全部规则。", fontSize = 14.sp)
+                            OutlinedTextField(draft, { draft = it }, minLines = 3, maxLines = 6,
+                                placeholder = { Text("墨舟\n《…》\n（…）") },
+                                shape = RoundedCornerShape(16.dp))
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            val firstEntry = input.isBlank()
+                            input = draft.trim()
+                            ReaderHighlight.saveMatches(input)
+                            if (firstEntry && input.isNotBlank() && style.mode == 0) save(style.copy(mode = 1))
+                            editing = false
+                        }) { Text("保存") }
+                    },
+                    dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } })
+            }
+            OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (input.isBlank()) "添加匹配规则" else "编辑匹配规则 · " + HighlightRanges.parse(input).size + " 条")
+            }
         }
-        val sample = if (rule == 0) "“风停了，我们去看海吧。”" else "【获得一封来自远方的信】"
+        val sample = when (rule) {
+            0 -> "“风停了，我们去看海吧。”"
+            1 -> "【获得一封来自远方的信】"
+            else -> HighlightRanges.parse(input).firstOrNull()?.example() ?: "《墨舟》"
+        }
         Text(buildAnnotatedString {
-            append(if (rule == 0) "她轻声说：" else "眼前浮现一行字：")
+            append(when (rule) { 0 -> "她轻声说：" ; 1 -> "眼前浮现一行字：" ; else -> "示例：" })
             sample.forEachIndexed { index, ch ->
-                val color = ReaderHighlight.color(rule, index.toFloat() / sample.lastIndex, normal)
+                val color = ReaderHighlight.color(rule, index.toFloat() / sample.lastIndex.coerceAtLeast(1), normal)
                 withStyle(SpanStyle(color = Color(color))) { append(ch) }
             }
         }, Modifier.fillMaxWidth().background(Color(normal).copy(.05f), RoundedCornerShape(16.dp))
@@ -173,7 +204,7 @@ internal fun HighlightPanel() {
                 save(style.copy(custom = stops.toMutableList().apply { set(selected, color) }))
             }
         }
-        Text(if (custom) "点选色点换色或删除，添加会插在选中点之后" else if (rule == 0) "匹配同段的 “ ”、‘ ’、「 」、 『 』 和英文双引号" else "识别同段成对的【】及其中的文字",
+        Text(if (custom) "点选色点换色或删除，添加会插在选中点之后" else if (rule == 0) "匹配同段的 “ ”、‘ ’、「 」、 『 』 和英文双引号" else if (rule == 1) "识别同段成对的【】及其中的文字" else "同段内优先高亮自定义内容，所有自定义规则共用此配色",
             color = ink.copy(.72f), fontSize = 12.sp)
     }
 }

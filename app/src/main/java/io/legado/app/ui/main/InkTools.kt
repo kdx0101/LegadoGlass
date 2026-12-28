@@ -97,30 +97,6 @@ internal fun View.inkBookCover() {
 }
 
 
-internal fun View.inkLayoutControls(title: String, close: () -> Unit) {
-    val content = (this as? ViewGroup)?.getChildAt(0) as? LinearLayout ?: return
-    val gap = context.dp(12)
-    content.setPadding(gap, 0, gap, gap)
-    content.addView(context.inkHeader(title, close), 0)
-    if (AppConfig.isEInkMode) return
-    content.descendants.forEach { child ->
-        when (child) {
-            is io.legado.app.ui.widget.DetailSeekBar -> {
-                child.minimumHeight = context.dp(46)
-                child.inkInset(16)
-                (child.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin = context.dp(5)
-            }
-            is SeekBar -> child.inkProgress()
-            is RadioGroup -> child.inkChoices()
-            is io.legado.app.ui.widget.text.AccentTextView -> {
-                child.setTextColor(InkPalette.accent)
-                child.textSize = 16f
-                child.setTypeface(child.typeface, android.graphics.Typeface.BOLD)
-            }
-        }
-    }
-}
-
 internal fun RecyclerView.inkListInsets() {
     if (AppConfig.isEInkMode) return
     clipToPadding = false

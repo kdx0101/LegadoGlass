@@ -149,12 +149,12 @@ internal fun ReaderTools(state: Position, open: (Int) -> Unit, typography: (Int)
             if (state.autoPage) "停止翻页" else "自动翻页", state.autoPage) { open(5) },
         Tool(R.drawable.ic_read_aloud, "朗读设置", state.playing) { open(13) },
         Tool(R.drawable.ic_find_replace, "替换规则") { open(7) },
-        Tool(R.drawable.ic_reader_marker, "高亮规则", ReaderHighlight.enabled(3)) { typography(3) }
+        Tool(if (ReaderHighlight.enabled(7)) R.drawable.ic_reader_marker_filled else R.drawable.ic_reader_marker, "高亮") { typography(3) }
     )
     val settings = listOf(
         Tool(R.drawable.ic_image, "阅读背景") { typography(1) },
         Tool(R.drawable.ic_shelf_depth, "页面边距") { open(15) },
-        Tool(R.drawable.ic_reader_margins, "页眉页脚") { open(14) },
+        Tool(R.drawable.ic_reader_margins, "页眉与页脚") { open(14) },
         Tool(R.drawable.ic_settings, "阅读偏好") { open(3) }
     )
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) {

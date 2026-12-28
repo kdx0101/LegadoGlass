@@ -67,12 +67,12 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                     SettingsLine()
                     SettingsLink("背景与配色", R.drawable.ic_image) { panel = 1 }
                     SettingsLine()
-                    SettingsLink("高亮规则", R.drawable.ic_translate, "对话与提示") { panel = 3 }
+                    SettingsLink("高亮", R.drawable.ic_translate, "对话、提示与自定义") { panel = 3 }
                 }
                 SettingsGroup("页面布局") {
                     SettingsLink("页面边距", R.drawable.ic_shelf_depth) { host.showDialogFragment<PaddingConfigDialog>() }
                     SettingsLine()
-                    SettingsLink("页眉与页脚", R.drawable.ic_history) { host.showDialogFragment<TipConfigDialog>() }
+                    SettingsLink("页眉与页脚", R.drawable.ic_reader_margins) { host.showDialogFragment<TipConfigDialog>() }
                 }
                 SettingsGroup("翻页与显示") {
                     SettingsLink("翻页动画", R.drawable.ic_lake_open_book) { panel = 2 }

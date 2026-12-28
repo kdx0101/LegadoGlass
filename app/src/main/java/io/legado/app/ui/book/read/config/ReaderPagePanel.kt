@@ -1,0 +1,106 @@
+package io.legado.app.ui.book.read.config
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
+import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.ui.book.read.*
+import io.legado.app.ui.main.*
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import io.legado.app.R
+import io.legado.app.base.BaseDialogFragment
+import io.legado.app.constant.EventBus
+import io.legado.app.utils.postEvent
+import io.legado.app.utils.setLayout
+import kotlin.math.roundToInt
+
+abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_panel) {
+    protected abstract val panelTitle: String
+    protected abstract val sections: List<String>
+    private var revision by mutableIntStateOf(0)
+
+    protected fun update(vararg flags: Int) {
+        revision++
+        postEvent(EventBus.UP_CONFIG, ArrayList(flags.toList()))
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.run {
+            inkBottom()
+            setDimAmount(.06f)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+    }
+
+    override fun onDismiss(dialog: android.content.DialogInterface) {
+        super.onDismiss(dialog)
+        ReadBookConfig.save()
+    }
+
+    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        view.background = null
+        view.clipToOutline = false
+        (view as ComposeView).setContent {
+            var tab by rememberSaveable { mutableIntStateOf(0) }
+            val night = isSystemInDarkTheme()
+            val colors = if (night) darkColorScheme(primary = Jade, onSurface = Ink)
+                else lightColorScheme(primary = Jade, onSurface = Ink)
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(LocalContentColor provides Ink) {
+                    InkPanel(night, Modifier.fillMaxWidth()) {
+                        Column(Modifier.fillMaxWidth()
+                            .heightIn(max = LocalConfiguration.current.screenHeightDp.dp * .74f)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Box(Modifier.align(Alignment.CenterHorizontally).size(34.dp, 4.dp)
+                                .background(Ink.copy(.16f), CircleShape))
+                            Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(panelTitle, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                                Text("完成", Modifier.clip(CircleShape).background(Jade.copy(.12f))
+                                    .inkClick { dismiss() }.padding(horizontal = 18.dp, vertical = 8.dp),
+                                    color = Jade, fontWeight = FontWeight.Medium)
+                            }
+                            ReaderTabs(sections, tab, Modifier.fillMaxWidth()) { tab = it }
+                            key(tab) {
+                                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                                    .padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Controls(tab, revision)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    protected abstract fun Controls(tab: Int, revision: Int)
+}
+
+@Composable
+internal fun PageMeasure(label: String, value: Int, max: Int, write: (Int) -> Unit) {
+    var draft by remember(value) { mutableIntStateOf(value) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 14.sp)
+        IconButton({ write(draft - 1) }, enabled = draft > 0) { AdjustGlyph("−") }
+        InkSlider(draft.toFloat(), max, Modifier.weight(1f),
+            change = { draft = it.roundToInt() }) { write(draft) }
+        IconButton({ write(draft + 1) }, enabled = draft < max) { AdjustGlyph("+") }
+        Text("$draft", Modifier.width(34.dp), color = Jade, textAlign = TextAlign.End, fontSize = 14.sp)
+    }
+}

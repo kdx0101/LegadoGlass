@@ -9,6 +9,25 @@ import io.legado.app.ui.book.read.parseInkHex
 import io.legado.app.ui.book.read.hexRgb
 
 class HighlightRangesTest {
+    @Test fun customMatchesRespectBuiltInsAndSingleCharacters() {
+        val text = "“去墨舟吧”【信】《海》山山"
+        val rules = HighlightRanges.parse("墨舟\n《…》\n山\n山")
+        assertEquals(3, rules.size)
+        val spans = HighlightRanges.find(text, rules)
+        assertEquals(listOf("“去", "墨舟", "吧”", "【信】", "《海》", "山", "山"),
+            spans.map { text.substring(it.first, it.last + 1) })
+        assertEquals(listOf(0, 2, 0, 1, 2, 2, 2), spans.map { it.rule })
+        assertTrue(spans.last().fraction(spans.last().first).isFinite())
+        assertTrue(HighlightRanges.find("《未闭合", rules).isEmpty())
+    }
+
+    @Test fun customPriorityAndEmptyRules() {
+        val text = "【墨舟】"
+        val matches = HighlightRanges.find(text, HighlightRanges.parse("【…】\n墨舟"))
+        assertEquals(2, matches.single().rule)
+        assertEquals(1, HighlightRanges.find(text, HighlightRanges.parse("  ")).single().rule)
+    }
+
     @Test fun gradientStopsAndCustomEndpoints() {
         val palette = IntArray(6) { 0xff000000.toInt() or (it * 0x202020) }
         for (preset in HighlightGradient.entries) {

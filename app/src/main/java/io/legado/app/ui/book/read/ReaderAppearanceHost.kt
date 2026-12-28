@@ -1,11 +1,8 @@
 package io.legado.app.ui.book.read
 
 import com.jaredrummler.android.colorpicker.ColorPickerDialogListener
-import io.legado.app.help.config.ReadTipConfig
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.BG_COLOR
 import io.legado.app.ui.book.read.config.BgTextConfigDialog.Companion.TEXT_COLOR
-import io.legado.app.ui.book.read.config.TipConfigDialog.Companion.TIP_COLOR
-import io.legado.app.ui.book.read.config.TipConfigDialog.Companion.TIP_DIVIDER_COLOR
 import io.legado.app.utils.hexString
 import io.legado.app.constant.EventBus
 import io.legado.app.help.config.AppConfig
@@ -43,17 +40,7 @@ interface ReaderAppearanceHost : FontSelectDialog.CallBack, ColorPickerDialogLis
                 }
             }
 
-            TIP_COLOR -> {
-                ReadTipConfig.tipColor = color
-                postEvent(EventBus.TIP_COLOR, "")
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-            }
 
-            TIP_DIVIDER_COLOR -> {
-                ReadTipConfig.tipDividerColor = color
-                postEvent(EventBus.TIP_COLOR, "")
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-            }
         }
     }
 

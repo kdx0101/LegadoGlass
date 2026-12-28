@@ -1,273 +1,139 @@
 package io.legado.app.ui.book.read.config
 
-import io.legado.app.ui.main.inkLayoutControls
-
-import io.legado.app.ui.main.inkBottom
-import io.legado.app.ui.main.inkSurface
-
-import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
-import androidx.core.view.indices
-import com.jaredrummler.android.colorpicker.ColorPickerDialog
-import io.legado.app.R
-import io.legado.app.base.BaseDialogFragment
-import io.legado.app.constant.EventBus
-import io.legado.app.databinding.DialogTipConfigBinding
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.*
 import io.legado.app.help.config.ReadBookConfig
-import io.legado.app.help.config.ReadTipConfig
-import io.legado.app.lib.dialogs.selector
-import io.legado.app.utils.checkByIndex
-import io.legado.app.utils.getIndexById
-import io.legado.app.utils.hexString
-import io.legado.app.utils.observeEvent
-import io.legado.app.utils.postEvent
-import io.legado.app.utils.setLayout
-import io.legado.app.utils.viewbindingdelegate.viewBinding
+import io.legado.app.ui.book.read.*
+import io.legado.app.ui.main.*
+import io.legado.app.help.config.ReadTipConfig as Tips
 
+class TipConfigDialog : ReaderPagePanel() {
+    override val panelTitle = "页眉与页脚"
+    override val sections = listOf("页眉", "页脚", "标题", "配色")
+    private val slots = listOf(
+        Tips::tipHeaderLeft, Tips::tipHeaderMiddle, Tips::tipHeaderRight,
+        Tips::tipFooterLeft, Tips::tipFooterMiddle, Tips::tipFooterRight
+    )
 
-class TipConfigDialog : BaseDialogFragment(R.layout.dialog_tip_config) {
-
-    companion object {
-        const val TIP_COLOR = 7897
-        const val TIP_DIVIDER_COLOR = 7898
-    }
-
-    private val binding by viewBinding(DialogTipConfigBinding::bind)
-
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.run {
-            inkBottom()
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-    }
-
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        view.inkSurface(26)
-        view.inkLayoutControls("页眉与页脚") { dismiss() }
-        initView()
-        initEvent()
-        observeEvent<String>(EventBus.TIP_COLOR) {
-            upTvTipColor()
-            upTvTipDividerColor()
-        }
-    }
-
-    override fun onDismiss(dialog: android.content.DialogInterface) {
-        super.onDismiss(dialog)
-        ReadBookConfig.save()
-    }
-
-    private fun initView() {
-        val colors = android.content.res.ColorStateList(
-            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(io.legado.app.ui.main.InkPalette.accent, io.legado.app.ui.main.InkPalette.text))
-        for (i in binding.rgTitleMode.indices) {
-            (binding.rgTitleMode.getChildAt(i) as? android.widget.RadioButton)?.buttonTintList = colors
-        }
-        if (ReadBookConfig.titleMode !in binding.rgTitleMode.indices) {
-            ReadBookConfig.titleMode = 0
-        }
-        binding.rgTitleMode.checkByIndex(ReadBookConfig.titleMode)
-        binding.dsbTitleSize.progress = ReadBookConfig.titleSize
-        binding.dsbTitleTop.progress = ReadBookConfig.titleTopSpacing
-        binding.dsbTitleBottom.progress = ReadBookConfig.titleBottomSpacing
-
-        binding.tvHeaderShow.text =
-            ReadTipConfig.getHeaderModes(requireContext())[ReadTipConfig.headerMode]
-        binding.tvFooterShow.text =
-            ReadTipConfig.getFooterModes(requireContext())[ReadTipConfig.footerMode]
-
-        ReadTipConfig.run {
-            tipNames.let { tipNames ->
-                binding.tvHeaderLeft.text =
-                    tipNames.getOrElse(tipValues.indexOf(tipHeaderLeft)) { tipNames[none] }
-                binding.tvHeaderMiddle.text =
-                    tipNames.getOrElse(tipValues.indexOf(tipHeaderMiddle)) { tipNames[none] }
-                binding.tvHeaderRight.text =
-                    tipNames.getOrElse(tipValues.indexOf(tipHeaderRight)) { tipNames[none] }
-                binding.tvFooterLeft.text =
-                    tipNames.getOrElse(tipValues.indexOf(tipFooterLeft)) { tipNames[none] }
-                binding.tvFooterMiddle.text =
-                    tipNames.getOrElse(tipValues.indexOf(tipFooterMiddle)) { tipNames[none] }
-                binding.tvFooterRight.text =
-                    tipNames.getOrElse(tipValues.indexOf(tipFooterRight)) { tipNames[none] }
-            }
-        }
-        upTvTipColor()
-        upTvTipDividerColor()
-    }
-
-    private fun upTvTipColor() {
-        val tipColorNames = ReadTipConfig.tipColorNames
-        val tipColor = ReadTipConfig.tipColor
-        binding.tvTipColor.text = if (tipColor == 0) {
-            tipColorNames.first()
-        } else {
-            "#${tipColor.hexString}"
-        }
-    }
-
-    private fun upTvTipDividerColor() {
-        val tipDividerColorNames = ReadTipConfig.tipDividerColorNames
-        val tipDividerColor = ReadTipConfig.tipDividerColor
-        binding.tvTipDividerColor.text = when (tipDividerColor) {
-            -1, 0 -> tipDividerColorNames[tipDividerColor + 1]
-            else -> "#${tipDividerColor.hexString}"
-        }
-    }
-
-    private fun initEvent() = binding.run {
-        rgTitleMode.setOnCheckedChangeListener { _, checkedId ->
-            ReadBookConfig.titleMode = rgTitleMode.getIndexById(checkedId)
-            postEvent(EventBus.UP_CONFIG, arrayListOf(5))
-        }
-        dsbTitleSize.onChanged = {
-            ReadBookConfig.titleSize = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(8, 5))
-        }
-        dsbTitleTop.onChanged = {
-            ReadBookConfig.titleTopSpacing = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(8, 5))
-        }
-        dsbTitleBottom.onChanged = {
-            ReadBookConfig.titleBottomSpacing = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(8, 5))
-        }
-        llHeaderShow.setOnClickListener {
-            val headerModes = ReadTipConfig.getHeaderModes(requireContext())
-            context?.selector(items = headerModes.values.toList()) { _, i ->
-                ReadTipConfig.headerMode = headerModes.keys.toList()[i]
-                tvHeaderShow.text = headerModes[ReadTipConfig.headerMode]
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-            }
-        }
-        llFooterShow.setOnClickListener {
-            val footerModes = ReadTipConfig.getFooterModes(requireContext())
-            context?.selector(items = footerModes.values.toList()) { _, i ->
-                ReadTipConfig.footerMode = footerModes.keys.toList()[i]
-                tvFooterShow.text = footerModes[ReadTipConfig.footerMode]
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-            }
-        }
-        llHeaderLeft.setOnClickListener {
-            context?.selector(items = ReadTipConfig.tipNames) { _, i ->
-                val tipValue = ReadTipConfig.tipValues[i]
-                clearRepeat(tipValue)
-                ReadTipConfig.tipHeaderLeft = tipValue
-                tvHeaderLeft.text = ReadTipConfig.tipNames[i]
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6))
-            }
-        }
-        llHeaderMiddle.setOnClickListener {
-            context?.selector(items = ReadTipConfig.tipNames) { _, i ->
-                val tipValue = ReadTipConfig.tipValues[i]
-                clearRepeat(tipValue)
-                ReadTipConfig.tipHeaderMiddle = tipValue
-                tvHeaderMiddle.text = ReadTipConfig.tipNames[i]
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6))
-            }
-        }
-        llHeaderRight.setOnClickListener {
-            context?.selector(items = ReadTipConfig.tipNames) { _, i ->
-                val tipValue = ReadTipConfig.tipValues[i]
-                clearRepeat(tipValue)
-                ReadTipConfig.tipHeaderRight = tipValue
-                tvHeaderRight.text = ReadTipConfig.tipNames[i]
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6))
-            }
-        }
-        llFooterLeft.setOnClickListener {
-            context?.selector(items = ReadTipConfig.tipNames) { _, i ->
-                val tipValue = ReadTipConfig.tipValues[i]
-                clearRepeat(tipValue)
-                ReadTipConfig.tipFooterLeft = tipValue
-                tvFooterLeft.text = ReadTipConfig.tipNames[i]
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6))
-            }
-        }
-        llFooterMiddle.setOnClickListener {
-            context?.selector(items = ReadTipConfig.tipNames) { _, i ->
-                val tipValue = ReadTipConfig.tipValues[i]
-                clearRepeat(tipValue)
-                ReadTipConfig.tipFooterMiddle = tipValue
-                tvFooterMiddle.text = ReadTipConfig.tipNames[i]
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6))
-            }
-        }
-        llFooterRight.setOnClickListener {
-            context?.selector(items = ReadTipConfig.tipNames) { _, i ->
-                val tipValue = ReadTipConfig.tipValues[i]
-                clearRepeat(tipValue)
-                ReadTipConfig.tipFooterRight = tipValue
-                tvFooterRight.text = ReadTipConfig.tipNames[i]
-                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 6))
-            }
-        }
-        llTipColor.setOnClickListener {
-            context?.selector(items = ReadTipConfig.tipColorNames) { _, i ->
-                when (i) {
-                    0 -> {
-                        ReadTipConfig.tipColor = 0
-                        upTvTipColor()
-                        postEvent(EventBus.UP_CONFIG, arrayListOf(2))
+    @Composable
+    override fun Controls(tab: Int, revision: Int) {
+        when (tab) {
+            0, 1 -> Positions(tab, revision)
+            2 -> {
+                Text("章节标题", fontWeight = FontWeight.Medium)
+                ReaderTabs(listOf("靠左", "居中", "隐藏"), ReadBookConfig.titleMode, Modifier.fillMaxWidth()) {
+                    ReadBookConfig.titleMode = it
+                    update(5)
+                }
+                if (ReadBookConfig.titleMode != 2) {
+                    PageMeasure("字号增量", ReadBookConfig.titleSize, 10) {
+                        ReadBookConfig.titleSize = it
+                        update(8, 5)
                     }
+                    PageMeasure("标题上距", ReadBookConfig.titleTopSpacing, 100) {
+                        ReadBookConfig.titleTopSpacing = it
+                        update(8, 5)
+                    }
+                    PageMeasure("标题下距", ReadBookConfig.titleBottomSpacing, 100) {
+                        ReadBookConfig.titleBottomSpacing = it
+                        update(8, 5)
+                    }
+                }
+            }
+            3 -> {
+                ColorSetting("页眉与页脚文字", Tips.tipColor, listOf(0)) { Tips.tipColor = it }
+                ColorSetting("分隔线", Tips.tipDividerColor, listOf(-1, 0)) { Tips.tipDividerColor = it }
+            }
+        }
+    }
 
-                    1 -> ColorPickerDialog.newBuilder()
-                        .setShowAlphaSlider(false)
-                        .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-                        .setDialogId(TIP_COLOR)
-                        .show(requireActivity())
+    @Composable
+    private fun Positions(tab: Int, revision: Int) {
+        val header = tab == 0
+        val mode = if (header) Tips::headerMode else Tips::footerMode
+        val modes = if (header) listOf("自动", "显示", "隐藏") else listOf("显示", "隐藏")
+        ReaderTabs(modes, mode.get(), Modifier.fillMaxWidth()) {
+            mode.set(it)
+            update(2)
+        }
+        if (mode.get() == modes.lastIndex) return
+        if (header && mode.get() == 0) {
+            Text("系统状态栏显示时，自动隐藏页眉", color = Ink.copy(.65f), fontSize = 12.sp)
+        }
+        var position by rememberSaveable { mutableIntStateOf(0) }
+        val names = Tips.tipNames
+        val fields = slots.drop(tab * 3).take(3)
+        Row(Modifier.padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("左侧", "居中", "右侧").forEachIndexed { i, label ->
+                val selected = position == i
+                val shape = RoundedCornerShape(14.dp)
+                Column(Modifier.weight(1f).clip(shape).background(Jade.copy(if (selected) .15f else .05f))
+                    .border(1.dp, if (selected) Jade.copy(.5f) else Color.Transparent, shape)
+                    .inkClick { position = i }.padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, fontSize = 12.sp, color = if (selected) Jade else Ink.copy(.65f))
+                    Text(names.getOrNull(Tips.tipValues.indexOf(fields[i].get())) ?: "空白",
+                        fontSize = 13.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Medium)
                 }
             }
         }
-        llTipDividerColor.setOnClickListener {
-            context?.selector(items = ReadTipConfig.tipDividerColorNames) { _, i ->
-                when (i) {
-                    0, 1 -> {
-                        ReadTipConfig.tipDividerColor = i - 1
-                        upTvTipDividerColor()
-                        postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-                    }
-
-                    2 -> ColorPickerDialog.newBuilder()
-                        .setShowAlphaSlider(false)
-                        .setDialogType(ColorPickerDialog.TYPE_CUSTOM)
-                        .setDialogId(TIP_DIVIDER_COLOR)
-                        .show(requireActivity())
+        val target = fields[position]
+        names.indices.chunked(3).forEach { indices ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                indices.forEach { i ->
+                    val value = Tips.tipValues[i]
+                    val active = target.get() == value
+                    Text(names[i], Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(Jade.copy(if (active) .2f else .065f)).inkClick(tick = true) {
+                            if (value != Tips.none) {
+                                slots.filter { it.get() == value }.forEach { it.set(Tips.none) }
+                            }
+                            target.set(value)
+                            update(2, 6)
+                        }.padding(vertical = 10.dp), fontSize = 13.sp,
+                        color = if (active) Jade else Ink, textAlign = TextAlign.Center)
                 }
             }
         }
+        Text("选择已用内容会将它移到当前位置", color = Ink.copy(.65f), fontSize = 12.sp)
     }
 
-    private fun clearRepeat(repeat: Int) = ReadTipConfig.apply {
-        if (repeat != none) {
-            if (tipHeaderLeft == repeat) {
-                tipHeaderLeft = none
-                binding.tvHeaderLeft.text = tipNames[none]
+    @Composable
+    private fun ColorSetting(label: String, value: Int, defaults: List<Int>, write: (Int) -> Unit) {
+        var picking by rememberSaveable { mutableStateOf(false) }
+        val selected = defaults.indexOf(value).let { if (it < 0) defaults.size else it }
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f))
+            if (selected == defaults.size) {
+                Box(Modifier.size(22.dp).background(Color(value), CircleShape)
+                    .border(1.dp, Ink.copy(.2f), CircleShape).inkClick { picking = true })
             }
-            if (tipHeaderMiddle == repeat) {
-                tipHeaderMiddle = none
-                binding.tvHeaderMiddle.text = tipNames[none]
+        }
+        val options = if (defaults.size == 1) listOf("跟随正文", "自定义")
+            else listOf("默认", "跟随正文", "自定义")
+        ReaderTabs(options, selected, Modifier.fillMaxWidth()) {
+            if (it == defaults.size) picking = true else {
+                write(defaults[it])
+                update(2)
             }
-            if (tipHeaderRight == repeat) {
-                tipHeaderRight = none
-                binding.tvHeaderRight.text = tipNames[none]
-            }
-            if (tipFooterLeft == repeat) {
-                tipFooterLeft = none
-                binding.tvFooterLeft.text = tipNames[none]
-            }
-            if (tipFooterMiddle == repeat) {
-                tipFooterMiddle = none
-                binding.tvFooterMiddle.text = tipNames[none]
-            }
-            if (tipFooterRight == repeat) {
-                tipFooterRight = none
-                binding.tvFooterRight.text = tipNames[none]
+        }
+        if (picking) {
+            HighlightPicker(if (value in defaults) 0xff508988.toInt() else value, { picking = false }) {
+                write(it)
+                picking = false
+                update(2)
             }
         }
     }
-
 }

@@ -1,128 +1,41 @@
 package io.legado.app.ui.book.read.config
 
-import io.legado.app.ui.main.inkLayoutControls
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.legado.app.help.config.ReadBookConfig as Config
+import io.legado.app.ui.main.InkToggle
 
-import io.legado.app.ui.main.inkBottom
-import io.legado.app.ui.main.inkSurface
+class PaddingConfigDialog : ReaderPagePanel() {
+    override val panelTitle = "页面边距"
+    override val sections = listOf("正文", "页眉", "页脚")
+    private val margins = listOf(
+        listOf(Config::paddingTop, Config::paddingBottom, Config::paddingLeft, Config::paddingRight),
+        listOf(Config::headerPaddingTop, Config::headerPaddingBottom, Config::headerPaddingLeft, Config::headerPaddingRight),
+        listOf(Config::footerPaddingTop, Config::footerPaddingBottom, Config::footerPaddingLeft, Config::footerPaddingRight)
+    )
 
-import android.content.DialogInterface
-import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
-import io.legado.app.R
-import io.legado.app.base.BaseDialogFragment
-import io.legado.app.constant.EventBus
-import io.legado.app.databinding.DialogReadPaddingBinding
-import io.legado.app.help.config.ReadBookConfig
-import io.legado.app.utils.postEvent
-import io.legado.app.utils.setLayout
-import io.legado.app.utils.viewbindingdelegate.viewBinding
-
-class PaddingConfigDialog : BaseDialogFragment(R.layout.dialog_read_padding) {
-
-    private val binding by viewBinding(DialogReadPaddingBinding::bind)
-
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.run {
-            inkBottom()
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    @Composable
+    override fun Controls(tab: Int, revision: Int) {
+        val labels = listOf("上边距", "下边距", "左边距", "右边距")
+        margins[tab].forEachIndexed { i, field ->
+            PageMeasure(labels[i], field.get(), if (tab == 0 && i == 0) 200 else 100) {
+                field.set(it)
+                if (tab == 0) update(10, 5) else update(2)
+            }
+        }
+        if (tab != 0) {
+            val line = if (tab == 1) Config::showHeaderLine else Config::showFooterLine
+            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("显示分隔线", Modifier.weight(1f))
+                InkToggle(line.get()) {
+                    line.set(it)
+                    update(2)
+                }
+            }
         }
     }
-
-    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        view.inkSurface(26)
-        view.inkLayoutControls("页面边距") { dismiss() }
-        initData()
-        initView()
-    }
-
-    override fun onDismiss(dialog: DialogInterface) {
-        super.onDismiss(dialog)
-        ReadBookConfig.save()
-    }
-
-    private fun initData() = binding.run {
-        //正文
-        dsbPaddingTop.progress = ReadBookConfig.paddingTop
-        dsbPaddingBottom.progress = ReadBookConfig.paddingBottom
-        dsbPaddingLeft.progress = ReadBookConfig.paddingLeft
-        dsbPaddingRight.progress = ReadBookConfig.paddingRight
-        //页眉
-        dsbHeaderPaddingTop.progress = ReadBookConfig.headerPaddingTop
-        dsbHeaderPaddingBottom.progress = ReadBookConfig.headerPaddingBottom
-        dsbHeaderPaddingLeft.progress = ReadBookConfig.headerPaddingLeft
-        dsbHeaderPaddingRight.progress = ReadBookConfig.headerPaddingRight
-        //页脚
-        dsbFooterPaddingTop.progress = ReadBookConfig.footerPaddingTop
-        dsbFooterPaddingBottom.progress = ReadBookConfig.footerPaddingBottom
-        dsbFooterPaddingLeft.progress = ReadBookConfig.footerPaddingLeft
-        dsbFooterPaddingRight.progress = ReadBookConfig.footerPaddingRight
-        cbShowTopLine.isChecked = ReadBookConfig.showHeaderLine
-        cbShowBottomLine.isChecked = ReadBookConfig.showFooterLine
-    }
-
-    private fun initView() = binding.run {
-        //正文
-        dsbPaddingTop.onChanged = {
-            ReadBookConfig.paddingTop = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(10, 5))
-        }
-        dsbPaddingBottom.onChanged = {
-            ReadBookConfig.paddingBottom = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(10, 5))
-        }
-        dsbPaddingLeft.onChanged = {
-            ReadBookConfig.paddingLeft = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(10, 5))
-        }
-        dsbPaddingRight.onChanged = {
-            ReadBookConfig.paddingRight = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(10, 5))
-        }
-        //页眉
-        dsbHeaderPaddingTop.onChanged = {
-            ReadBookConfig.headerPaddingTop = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        dsbHeaderPaddingBottom.onChanged = {
-            ReadBookConfig.headerPaddingBottom = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        dsbHeaderPaddingLeft.onChanged = {
-            ReadBookConfig.headerPaddingLeft = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        dsbHeaderPaddingRight.onChanged = {
-            ReadBookConfig.headerPaddingRight = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        //页脚
-        dsbFooterPaddingTop.onChanged = {
-            ReadBookConfig.footerPaddingTop = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        dsbFooterPaddingBottom.onChanged = {
-            ReadBookConfig.footerPaddingBottom = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        dsbFooterPaddingLeft.onChanged = {
-            ReadBookConfig.footerPaddingLeft = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        dsbFooterPaddingRight.onChanged = {
-            ReadBookConfig.footerPaddingRight = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        cbShowTopLine.onCheckedChangeListener = { _, isChecked ->
-            ReadBookConfig.showHeaderLine = isChecked
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-        cbShowBottomLine.onCheckedChangeListener = { _, isChecked ->
-            ReadBookConfig.showFooterLine = isChecked
-            postEvent(EventBus.UP_CONFIG, arrayListOf(2))
-        }
-    }
-
 }

@@ -220,14 +220,14 @@ private fun refreshStyle() {
     ReadBookConfig.save()
 }
 
-internal val typographyTitles = listOf("字体与排版", "背景与配色", "翻页动画", "高亮规则")
+internal val typographyTitles = listOf("字体与排版", "背景与配色", "翻页动画", "高亮")
 
 @Composable
 internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Unit, global: Boolean = false) {
     val jade = MaterialTheme.colorScheme.primary
     var revision by remember { mutableIntStateOf(0) }
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        ReaderTabs(listOf("字体", "背景", "翻页", "高亮规则"), tab, Modifier.fillMaxWidth(), select)
+        ReaderTabs(listOf("字体", "背景", "翻页", "高亮"), tab, Modifier.fillMaxWidth(), select)
         Spacer(Modifier.height(8.dp))
         when (tab) {
             0 -> key(revision) {
