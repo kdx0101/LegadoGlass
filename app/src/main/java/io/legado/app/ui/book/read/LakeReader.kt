@@ -250,10 +250,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                 }
                                 2 -> TypographyPanel(::open, tab, { tab = it }, compact = adjustable && !expanded,
                                     expand = { expanded = !expanded })
-                                3 -> ReaderTools(state, ::open) { target ->
-                                    tab = target
-                                    panel = 2
-                                }
+                                3 -> ReaderTools(state, ::open)
                             }
                         }
                     }

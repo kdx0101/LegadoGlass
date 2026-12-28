@@ -1,6 +1,12 @@
 package io.legado.app.ui.book.read
 
 import android.view.MenuItem
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadTipConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -160,34 +166,86 @@ private fun ToolGrid(tools: List<Tool>, jade: Color, ink: Color) {
 }
 
 @Composable
-internal fun ReaderTools(state: Position, open: (Int) -> Unit, typography: (Int) -> Unit) {
+internal fun ReaderTools(state: Position, open: (Int) -> Unit) {
     val jade = MaterialTheme.colorScheme.primary
     val ink = LocalContentColor.current
-    val tools = listOf(
-        Tool(if (state.autoPage) R.drawable.ic_auto_page_stop else R.drawable.ic_reader_turn,
-            if (state.autoPage) "停止翻页" else "自动翻页", state.autoPage) { open(5) },
-        Tool(if (ReaderHighlight.enabled(7)) R.drawable.ic_reader_marker_filled else R.drawable.ic_reader_marker, "高亮") { typography(3) }
-    )
-    val settings = listOf(
-        Tool(R.drawable.ic_shelf_depth, "页面边距") { open(15) },
-        Tool(R.drawable.ic_reader_margins, "页眉与页脚") { open(14) },
-        Tool(R.drawable.ic_settings, "阅读偏好") { open(3) }
-    )
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
-        Text("阅读辅助", Modifier.padding(vertical = 8.dp), fontSize = 13.sp, color = jade)
-        ToolGrid(tools, jade, ink)
-        Text("个性化设置", Modifier.padding(top = 18.dp, bottom = 10.dp), fontSize = 13.sp, color = jade)
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(if (state.night) Color.White.copy(.055f) else Color.White.copy(.65f))) {
-            settings.forEachIndexed { i, tool ->
-                if (i > 0) HorizontalDivider(Modifier.padding(start = 50.dp, end = 16.dp), color = jade.copy(.11f))
-                Row(Modifier.fillMaxWidth().then(tool.click()).heightIn(min = 54.dp).padding(horizontal = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(tool.icon), null, Modifier.size(22.dp), tint = jade)
-                    Text(tool.name, Modifier.weight(1f).padding(start = 13.dp), color = ink, fontSize = 15.sp)
-                    Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(19.dp), tint = ink.copy(.5f))
-                }
+    val muted = ink.copy(.69f)
+    val paper = if (state.night) Color.White.copy(.065f) else Color.White.copy(.72f)
+    val shape = RoundedCornerShape(20.dp)
+    val speed = ReadBookConfig.autoReadSpeed.coerceAtLeast(1)
+    val config = ReadBookConfig.config
+    val action = if (state.autoPage) "停止" else "开启"
+    val wideText = LocalDensity.current.fontScale > 1.35f
+    val gap = Arrangement.spacedBy(10.dp)
+
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+        verticalArrangement = gap) {
+        Row(Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.horizontalGradient(listOf(jade.copy(.17f), jade.copy(.065f))))
+            .semantics(mergeDescendants = true) { stateDescription = if (state.autoPage) "已开启" else "已关闭" }
+            .inkClick(tick = true) { open(5) }.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(if (state.autoPage) R.drawable.ic_auto_page_stop else R.drawable.ic_reader_turn),
+                null, Modifier.size(27.dp), tint = jade)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text("自动翻页", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("每页 $speed 秒", fontSize = 13.sp, color = muted)
             }
+            Text(action, Modifier.background(jade, RoundedCornerShape(50))
+                .padding(horizontal = 17.dp, vertical = 7.dp), color = MaterialTheme.colorScheme.surface,
+                fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+
+        @Composable fun layoutCard(margins: Boolean, modifier: Modifier) {
+            Column(modifier.clip(shape).background(paper)
+                .inkClick(tick = true) { open(if (margins) 15 else 14) }.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    PageSketch(margins, jade)
+                    Spacer(Modifier.weight(1f))
+                    Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(16.dp), tint = muted)
+                }
+                Text(if (margins) "页面边距" else "页眉与页脚", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                val detail = if (margins) "左 " + config.paddingLeft + " · 右 " + config.paddingRight
+                    else when {
+                        ReadTipConfig.headerMode == 0 -> if (ReadTipConfig.footerMode == 0) "自动 · 页脚开" else "自动 · 页脚关"
+                        ReadTipConfig.headerMode == 1 -> if (ReadTipConfig.footerMode == 0) "均已显示" else "仅显示页眉"
+                        else -> if (ReadTipConfig.footerMode == 0) "仅显示页脚" else "均已隐藏"
+                    }
+                Text(detail, fontSize = 12.sp, lineHeight = 17.sp, color = muted)
+            }
+        }
+        if (wideText) {
+            layoutCard(true, Modifier.fillMaxWidth())
+            layoutCard(false, Modifier.fillMaxWidth())
+        } else {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = gap) {
+                layoutCard(true, Modifier.weight(1f).fillMaxHeight())
+                layoutCard(false, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+        Row(Modifier.fillMaxWidth().clip(shape).background(paper).inkClick { open(3) }
+            .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(22.dp), tint = jade)
+            Text("阅读偏好", Modifier.weight(1f).padding(start = 12.dp), fontSize = 15.sp)
+            Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(18.dp), tint = muted)
+        }
+    }
+}
+
+@Composable
+private fun PageSketch(margins: Boolean, jade: Color) {
+    Canvas(Modifier.size(30.dp, 35.dp)) {
+        val w = size.width
+        val h = size.height
+        drawRoundRect(jade.copy(.10f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
+        for (i in 0..3) {
+            val y = h * (.32f + i * .12f)
+            drawLine(jade.copy(.65f), Offset(.25f * w, y), Offset(w * if (i == 3) .56f else .75f, y), 1.dp.toPx())
+        }
+        for (edge in listOf(.1f, .84f)) {
+            if (margins) drawRect(jade, Offset(edge * w, .15f * h), Size(.06f * w, .7f * h))
+            else drawRect(jade, Offset(.18f * w, edge * h), Size(.64f * w, .06f * h))
         }
     }
 }
