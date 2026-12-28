@@ -79,9 +79,7 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                     SettingsLine()
                     SettingsLink("自动翻页速度", R.drawable.ic_timer_black_24dp, "每页 ${speed} 秒") { panel = 5 }
                     SettingsLine()
-                    SettingsLink("点击区域",R.drawable.ic_shelf_grid) { host.showDialogFragment<ClickActionConfigDialog>() }
-                    SettingsLine()
-                    SettingsLink("屏幕与交互", R.drawable.ic_settings, "状态栏保护、常亮与手势") { host.showDialogFragment<MoreConfigDialog>() }
+                    SettingsLink("阅读偏好", R.drawable.ic_settings, "屏幕、翻页、正文与进阶") { host.showDialogFragment<MoreConfigDialog>() }
                 }
                 SettingsGroup("内容显示") {
                     ToggleRow(PreferKey.showChapterComments,true,R.drawable.ic_toc,"本章说","显示书源提供的章节评论入口")

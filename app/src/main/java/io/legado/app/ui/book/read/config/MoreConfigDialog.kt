@@ -1,277 +1,222 @@
 package io.legado.app.ui.book.read.config
 
-import android.annotation.SuppressLint
 import android.content.DialogInterface
-import android.content.SharedPreferences
 import android.os.Bundle
-import android.widget.TextView
-import io.legado.app.ui.main.dp
-import io.legado.app.ui.main.inkAction
-import android.view.Gravity
-import io.legado.app.ui.main.inkSurface
-import io.legado.app.ui.main.inkHeader
-import io.legado.app.ui.main.inkBottom
-import io.legado.app.ui.main.inkRows
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewConfiguration
-import android.view.ViewGroup
-import android.view.WindowManager
-import android.widget.LinearLayout
-import androidx.preference.Preference
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.legado.app.R
-import io.legado.app.base.BasePrefDialogFragment
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
-import io.legado.app.lib.prefs.fragment.PreferenceFragment
-import io.legado.app.lib.theme.bottomBackground
-import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ReadBookActivity
-import io.legado.app.ui.book.read.page.provider.ChapterProvider
+import io.legado.app.ui.main.Ink
+import io.legado.app.ui.main.InkToggle
+import io.legado.app.ui.main.Jade
+import io.legado.app.ui.main.inkClick
 import io.legado.app.ui.widget.number.NumberPickerDialog
 import io.legado.app.utils.canvasrecorder.CanvasRecorderFactory
-import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.getPrefString
 import io.legado.app.utils.postEvent
-import io.legado.app.utils.removePref
-import io.legado.app.utils.setEdgeEffectColor
+import io.legado.app.utils.putPrefBoolean
+import io.legado.app.utils.putPrefString
 
-class MoreConfigDialog : BasePrefDialogFragment() {
-    private val readPreferTag = "readPreferenceFragment"
+class MoreConfigDialog : ReaderPagePanel() {
+    override val panelTitle = "阅读偏好"
+    override val sections = listOf("屏幕", "翻页", "正文", "进阶")
+    private val reader get() = activity as? ReadBookActivity
 
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.run {
-            inkBottom()
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, minOf(590.dpToPx(), (resources.displayMetrics.heightPixels * .74f).toInt()))
-        }
-    }
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        (activity as? ReadBookActivity)?.let { it.bottomDialog++ }
-        val view = LinearLayout(context)
-        view.orientation = LinearLayout.VERTICAL
-        view.inkSurface(26)
-        view.addView(requireContext().inkHeader("阅读偏好") { dismiss() })
-        view.id = R.id.tag1
-        container?.addView(view)
-        return view
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        var preferenceFragment = childFragmentManager.findFragmentByTag(readPreferTag)
-        if (preferenceFragment == null) preferenceFragment = ReadPreferenceFragment()
-        childFragmentManager.beginTransaction()
-            .replace(view.id, preferenceFragment, readPreferTag)
-            .commit()
+    override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        reader?.let { it.bottomDialog++ }
+        super.onFragmentCreated(view, savedInstanceState)
     }
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
-        (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
+        reader?.let { it.bottomDialog-- }
     }
 
-    class ReadPreferenceFragment : PreferenceFragment(),
-        SharedPreferences.OnSharedPreferenceChangeListener {
-
-        private var section = 0
-        private val slopSquare by lazy { ViewConfiguration.get(requireContext()).scaledTouchSlop }
-
-        @SuppressLint("RestrictedApi")
-        override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
-            addPreferencesFromResource(R.xml.pref_config_read)
-            upPreferenceSummary(PreferKey.pageTouchSlop, slopSquare.toString())
-            if (!CanvasRecorderFactory.isSupport) {
-                removePref(PreferKey.optimizeRender)
-                preferenceScreen.removePreferenceRecursively(PreferKey.optimizeRender)
-            }
-            section = savedInstanceState?.getInt("section") ?: 0
-            filterOptions(section)
-        }
-
-        private fun filterOptions(index: Int) {
-            for (i in 0 until preferenceScreen.preferenceCount) {
-                val pref = preferenceScreen.getPreference(i)
-                val group = when (pref.key) {
-                    "screenOrientation", "keep_light", PreferKey.statusBarProtection, "hideStatusBar", "hideNavigationBar",
-                    "paddingDisplayCutouts", "doubleHorizontalPage", "showBrightnessView" -> 0
-                    "readBodyToLh", "useZhLayout", "textFullJustify", "textBottomJustify",
-                    "showReadTitleAddition", "readBarStyleFollowPage", "optimizeRender" -> 1
-                    "progressBarBehavior", "mouseWheelPage", "volumeKeyPage", "volumeKeyPageOnPlay",
-                    "keyPageOnLongPress", "pageTouchSlop", "customPageKey", "noAnimScrollPage" -> 2
-                    else -> 3
+    @Composable
+    override fun Controls(tab: Int, revision: Int) {
+        when (tab) {
+            0 -> {
+                Group("方向与常亮") {
+                    Choice("屏幕方向", PreferKey.screenOrientation, R.array.screen_direction_title,
+                        R.array.screen_direction_value) { reader?.setOrientation() }
+                    Choice("屏幕常亮", PreferKey.keepLight, R.array.screen_time_out,
+                        R.array.screen_time_out_value) { postEvent(PreferKey.keepLight, true) }
                 }
-                pref.isVisible = group == index
-            }
-        }
-
-        override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-            super.onViewCreated(view, savedInstanceState)
-            listView.itemAnimator = null
-            listView.setEdgeEffectColor(primaryColor)
-            setDivider(null)
-            listView.inkRows()
-            val host = requireParentFragment().requireView() as LinearLayout
-            val bar = LinearLayout(requireContext()).apply {
-                setPadding(context.dp(12), context.dp(3), context.dp(12), context.dp(8))
-            }
-            host.addView(bar, 1)
-            val labels = listOf("显示与屏幕", "正文与排版", "翻页与动画", "手势与按键")
-            val buttons = labels.map { label ->
-                TextView(requireContext()).apply {
-                    text = label
-                    textSize = 13f
-                    maxLines = 1
-                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                        this, 10, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP
-                    )
-                    bar.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply {
-                        marginStart = context.dp(2)
-                        marginEnd = context.dp(2)
-                    })
+                Group("系统栏") {
+                    val hidden = Toggle("隐藏状态栏", PreferKey.hideStatusBar) {
+                        ReadBookConfig.hideStatusBar = it
+                        update(0, 2)
+                    }
+                    if (!hidden) Choice("状态栏背景保护", PreferKey.statusBarProtection,
+                        R.array.reader_status_protection_names, R.array.reader_status_protection_values) { update(0) }
+                    Toggle("隐藏导航栏", PreferKey.hideNavigationBar) {
+                        ReadBookConfig.hideNavigationBar = it
+                        update(0, 2)
+                    }
+                }
+                Group("横屏与平板") {
+                    Choice("双页显示", PreferKey.doublePageHorizontal, R.array.double_page_title,
+                        R.array.double_page_value) { update(10, 5) }
                 }
             }
-            fun select(index: Int) {
-                buttons.forEachIndexed { i, b ->
-                    b.isSelected = i == index
-                    b.inkAction(b.isSelected)
-                    b.setPadding(0, 0, 0, 0)
+            1 -> {
+                Group("触屏操作") {
+                    Link("点击区域", "自定义") {
+                        ClickActionConfigDialog().show(childFragmentManager, "readerClickRegions")
+                    }
+                    val system = ViewConfiguration.get(requireContext()).scaledTouchSlop
+                    var distance by remember { mutableIntStateOf(AppConfig.pageTouchSlop) }
+                    Link("滑动翻页距离", if (distance == 0) "系统默认 · $system px" else "$distance px") {
+                        NumberPickerDialog(requireContext())
+                            .setTitle(getString(R.string.page_touch_slop_dialog_title))
+                            .setMaxValue(9999).setMinValue(0).setValue(distance).show {
+                                distance = it
+                                AppConfig.pageTouchSlop = it
+                                update(4)
+                            }
+                    }
+                    Toggle("关闭滚动模式点击动画", PreferKey.noAnimScrollPage) {
+                        reader?.let { ReadBook.callBack?.upPageAnim() }
+                    }
                 }
-                if (index != section) {
-                    section = index
-                    filterOptions(index)
-                    (listView.layoutManager as? androidx.recyclerview.widget.LinearLayoutManager)
-                        ?.scrollToPositionWithOffset(0, 0)
-                }
-            }
-            buttons.forEachIndexed { i, b -> b.setOnClickListener { select(i) } }
-            select(section)
-        }
-
-        override fun onSaveInstanceState(outState: Bundle) {
-            outState.putInt("section", section)
-            super.onSaveInstanceState(outState)
-        }
-
-        override fun onResume() {
-            super.onResume()
-            preferenceManager
-                .sharedPreferences
-                ?.registerOnSharedPreferenceChangeListener(this)
-        }
-
-        override fun onPause() {
-            preferenceManager
-                .sharedPreferences
-                ?.unregisterOnSharedPreferenceChangeListener(this)
-            super.onPause()
-        }
-
-        override fun onSharedPreferenceChanged(
-            sharedPreferences: SharedPreferences?,
-            key: String?
-        ) {
-            when (key) {
-                PreferKey.readBodyToLh -> activity?.recreate()
-                PreferKey.statusBarProtection -> postEvent(EventBus.UP_CONFIG, arrayListOf(0))
-                PreferKey.hideStatusBar -> {
-                    ReadBookConfig.hideStatusBar = getPrefBoolean(PreferKey.hideStatusBar)
-                    postEvent(EventBus.UP_CONFIG, arrayListOf(0, 2))
-                }
-
-                PreferKey.hideNavigationBar -> {
-                    ReadBookConfig.hideNavigationBar = getPrefBoolean(PreferKey.hideNavigationBar)
-                    postEvent(EventBus.UP_CONFIG, arrayListOf(0, 2))
-                }
-
-                PreferKey.keepLight -> postEvent(key, true)
-                PreferKey.textSelectAble -> postEvent(key, getPrefBoolean(key))
-                PreferKey.screenOrientation -> {
-                    (activity as? ReadBookActivity)?.setOrientation()
-                }
-
-                PreferKey.textFullJustify,
-                PreferKey.textBottomJustify,
-                PreferKey.useZhLayout -> {
-                    postEvent(EventBus.UP_CONFIG, arrayListOf(5))
-                }
-
-                PreferKey.showBrightnessView -> {
-                    postEvent(PreferKey.showBrightnessView, "")
-                }
-
-                PreferKey.expandTextMenu -> {
-                    (activity as? ReadBookActivity)?.textActionMenu?.upMenu()
-                }
-
-                PreferKey.doublePageHorizontal -> {
-                    ChapterProvider.upLayout()
-                    if (activity is ReadBookActivity) ReadBook.loadContent(false)
-                }
-
-                PreferKey.showReadTitleAddition,
-                PreferKey.readBarStyleFollowPage -> {
-                    postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
-                }
-
-                PreferKey.progressBarBehavior -> {
-                    postEvent(EventBus.UP_SEEK_BAR, true)
-                }
-
-                PreferKey.noAnimScrollPage -> {
-                    ReadBook.callBack?.upPageAnim()
-                }
-
-                PreferKey.optimizeRender -> {
-                    ChapterProvider.upStyle()
-                    ReadBook.callBack?.upPageAnim(true)
-                    ReadBook.loadContent(false)
-                }
-
-                PreferKey.paddingDisplayCutouts -> {
-                    postEvent(EventBus.UP_CONFIG, arrayListOf(2))
+                Group("按键与鼠标") {
+                    if (Toggle("音量键翻页", PreferKey.volumeKeyPage, true)) {
+                        Toggle("朗读时也允许音量键翻页", PreferKey.volumeKeyPageOnPlay, true)
+                    }
+                    Toggle("长按按键连续翻页", PreferKey.keyPageOnLongPress)
+                    Toggle("鼠标滚轮翻页", PreferKey.mouseWheelPage, true)
+                    Link("自定义翻页键") { PageKeyDialog(requireContext()).show() }
                 }
             }
-        }
-
-        override fun onPreferenceTreeClick(preference: Preference): Boolean {
-            when (preference.key) {
-                "customPageKey" -> PageKeyDialog(requireContext()).show()
-                "clickRegionalConfig" -> {
-                    ClickActionConfigDialog().show(parentFragmentManager, "readerClickRegions")
+            2 -> {
+                Group("文字对齐") {
+                    Toggle("中文排版优化", PreferKey.useZhLayout) { update(5) }
+                    Toggle("两端对齐", PreferKey.textFullJustify, true) { update(5) }
+                    Toggle("底部对齐", PreferKey.textBottomJustify, true) { update(5) }
                 }
-
-                PreferKey.pageTouchSlop -> {
-                    NumberPickerDialog(requireContext())
-                        .setTitle(getString(R.string.page_touch_slop_dialog_title))
-                        .setMaxValue(9999)
-                        .setMinValue(0)
-                        .setValue(AppConfig.pageTouchSlop)
-                        .show {
-                            AppConfig.pageTouchSlop = it
-                            postEvent(EventBus.UP_CONFIG, arrayListOf(4))
+                Group("选文与插图") {
+                    if (Toggle("允许选择文字", PreferKey.textSelectAble, true) {
+                            postEvent(PreferKey.textSelectAble, it)
+                        }) {
+                        Toggle("展开选文菜单", PreferKey.expandTextMenu) { reader?.textActionMenu?.upMenu() }
+                    }
+                    Toggle("点击插图预览", PreferKey.previewImageByClick)
+                }
+            }
+            3 -> {
+                Group("阅读行为") {
+                    Toggle("自动换源", PreferKey.autoChangeSource, true)
+                    Toggle("阅读时禁用返回键", "disableReturnKey")
+                    Toggle("菜单跟随纯色背景", PreferKey.readBarStyleFollowPage) {
+                        postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+                    }
+                }
+                Group("屏幕适配") {
+                    Toggle("延伸到刘海区域", PreferKey.readBodyToLh, true) {
+                        ReadBookConfig.readBodyToLh = it
+                        reader?.recreate()
+                    }
+                    Toggle("避开屏幕开孔", PreferKey.paddingDisplayCutouts) { update(2) }
+                }
+                if (CanvasRecorderFactory.isSupport) Group("性能") {
+                    Toggle("优化正文绘制", PreferKey.optimizeRender) {
+                        if (reader != null) {
+                            ReadBook.callBack?.upPageAnim(true)
+                            update(8, 5)
                         }
+                    }
                 }
             }
-            return super.onPreferenceTreeClick(preference)
         }
+    }
 
-        @Suppress("SameParameterValue")
-        private fun upPreferenceSummary(preferenceKey: String, value: String?) {
-            val preference = findPreference<Preference>(preferenceKey) ?: return
-            when (preferenceKey) {
-                PreferKey.pageTouchSlop -> preference.summary =
-                    getString(R.string.page_touch_slop_summary, value)
+    @Composable
+    private fun Group(title: String, body: @Composable ColumnScope.() -> Unit) {
+        Text(title, Modifier.padding(start = 6.dp, top = 6.dp), color = Jade,
+            fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
+            .background(MaterialTheme.colorScheme.surface.copy(.64f))
+            .padding(horizontal = 14.dp, vertical = 3.dp), content = body)
+    }
+
+    @Composable
+    private fun Toggle(label: String, key: String, default: Boolean = false,
+                       changed: (Boolean) -> Unit = {}): Boolean {
+        var checked by remember(key) { mutableStateOf(requireContext().getPrefBoolean(key, default)) }
+        fun save(value: Boolean) {
+            checked = value
+            requireContext().putPrefBoolean(key, value)
+            changed(value)
+        }
+        Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = ::save)
+            .heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f).padding(vertical = 12.dp),
+                color = Ink, fontSize = 15.sp)
+            InkToggle(checked)
+        }
+        return checked
+    }
+
+    @Composable
+    private fun Link(label: String, summary: String = "", onClick: () -> Unit) {
+        Row(Modifier.fillMaxWidth().inkClick(action = onClick).heightIn(min = 50.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp)
+            if (summary.isNotBlank()) Text(summary, Modifier.widthIn(max = 142.dp),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, color = Jade, fontSize = 13.sp)
+            Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(18.dp), tint = Jade)
+        }
+    }
+
+    @Composable
+    private fun Choice(label: String, key: String, labelsId: Int, valuesId: Int, changed: () -> Unit) {
+        val names = resources.getStringArray(labelsId)
+        val values = resources.getStringArray(valuesId)
+        var selected by remember(key) {
+            mutableIntStateOf(values.indexOf(requireContext().getPrefString(key, values.first()).orEmpty()).coerceAtLeast(0))
+        }
+        var expanded by rememberSaveable(key) { mutableStateOf(false) }
+        Link(label, names[selected]) { expanded = !expanded }
+        if (expanded) {
+            Column(Modifier.fillMaxWidth().background(Jade.copy(.07f), RoundedCornerShape(14.dp))) {
+                names.forEachIndexed { i, name ->
+                    Row(Modifier.fillMaxWidth().inkClick(tick = true) {
+                        expanded = false
+                        if (i != selected) {
+                            selected = i
+                            requireContext().putPrefString(key, values[i])
+                            changed()
+                        }
+                    }.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(name, Modifier.weight(1f), color = if (i == selected) Jade else Ink, fontSize = 14.sp)
+                        if (i == selected) Icon(painterResource(R.drawable.ic_check), "已选",
+                            Modifier.size(18.dp), tint = Jade)
+                    }
+                }
             }
         }
-
     }
 }

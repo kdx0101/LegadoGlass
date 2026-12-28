@@ -506,7 +506,9 @@ class ReadMenu @JvmOverloads constructor(
         }
         //亮度跟随
         ivBrightnessAuto.setOnClickListener {
-            context.putPrefBoolean("brightnessAuto", !brightnessAuto())
+            val follow = !brightnessAuto()
+            if (!showBrightnessView) context.putPrefBoolean(PreferKey.showBrightnessView, true)
+            context.putPrefBoolean("brightnessAuto", follow)
             upBrightnessState()
         }
         //亮度调节
