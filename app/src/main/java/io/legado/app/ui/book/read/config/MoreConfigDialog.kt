@@ -59,7 +59,7 @@ class MoreConfigDialog : BasePrefDialogFragment() {
         val view = LinearLayout(context)
         view.orientation = LinearLayout.VERTICAL
         view.inkSurface(26)
-        view.addView(requireContext().inkHeader("阅读设置") { dismiss() })
+        view.addView(requireContext().inkHeader("阅读偏好") { dismiss() })
         view.id = R.id.tag1
         container?.addView(view)
         return view

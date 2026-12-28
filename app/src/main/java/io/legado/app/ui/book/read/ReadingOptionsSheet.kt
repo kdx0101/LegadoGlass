@@ -4,7 +4,6 @@ import android.view.MenuItem
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadTipConfig
 import androidx.compose.foundation.background
@@ -166,36 +165,17 @@ private fun ToolGrid(tools: List<Tool>, jade: Color, ink: Color) {
 }
 
 @Composable
-internal fun ReaderTools(state: Position, open: (Int) -> Unit) {
+internal fun ReaderLayoutCards(open: (Int) -> Unit) {
     val jade = MaterialTheme.colorScheme.primary
     val ink = LocalContentColor.current
     val muted = ink.copy(.69f)
-    val paper = if (state.night) Color.White.copy(.065f) else Color.White.copy(.72f)
+    val paper = MaterialTheme.colorScheme.surface.copy(.72f)
     val shape = RoundedCornerShape(20.dp)
-    val speed = ReadBookConfig.autoReadSpeed.coerceAtLeast(1)
     val config = ReadBookConfig.config
-    val action = if (state.autoPage) "停止" else "开启"
     val wideText = LocalDensity.current.fontScale > 1.35f
     val gap = Arrangement.spacedBy(10.dp)
 
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
-        verticalArrangement = gap) {
-        Row(Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.horizontalGradient(listOf(jade.copy(.17f), jade.copy(.065f))))
-            .semantics(mergeDescendants = true) { stateDescription = if (state.autoPage) "已开启" else "已关闭" }
-            .inkClick(tick = true) { open(5) }.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(if (state.autoPage) R.drawable.ic_auto_page_stop else R.drawable.ic_reader_turn),
-                null, Modifier.size(27.dp), tint = jade)
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text("自动翻页", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text("每页 $speed 秒", fontSize = 13.sp, color = muted)
-            }
-            Text(action, Modifier.background(jade, RoundedCornerShape(50))
-                .padding(horizontal = 17.dp, vertical = 7.dp), color = MaterialTheme.colorScheme.surface,
-                fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        }
-
+    Column(Modifier.fillMaxWidth(), verticalArrangement = gap) {
         @Composable fun layoutCard(margins: Boolean, modifier: Modifier) {
             Column(modifier.clip(shape).background(paper)
                 .inkClick(tick = true) { open(if (margins) 15 else 14) }.padding(14.dp),
@@ -223,12 +203,6 @@ internal fun ReaderTools(state: Position, open: (Int) -> Unit) {
                 layoutCard(true, Modifier.weight(1f).fillMaxHeight())
                 layoutCard(false, Modifier.weight(1f).fillMaxHeight())
             }
-        }
-        Row(Modifier.fillMaxWidth().clip(shape).background(paper).inkClick { open(3) }
-            .padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_settings), null, Modifier.size(22.dp), tint = jade)
-            Text("阅读偏好", Modifier.weight(1f).padding(start = 12.dp), fontSize = 15.sp)
-            Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(18.dp), tint = muted)
         }
     }
 }

@@ -67,7 +67,7 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                     SettingsLine()
                     SettingsLink("背景与配色", R.drawable.ic_image) { panel = 1 }
                     SettingsLine()
-                    SettingsLink("高亮", R.drawable.ic_translate, "对话、提示与自定义") { panel = 3 }
+                    SettingsLink("高亮", R.drawable.ic_translate, "对话、提示与自定义") { panel = 4 }
                 }
                 SettingsGroup("页面布局") {
                     SettingsLink("页面边距", R.drawable.ic_shelf_depth) { host.showDialogFragment<PaddingConfigDialog>() }
@@ -75,9 +75,9 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                     SettingsLink("页眉与页脚", R.drawable.ic_reader_margins) { host.showDialogFragment<TipConfigDialog>() }
                 }
                 SettingsGroup("翻页与显示") {
-                    SettingsLink("翻页动画", R.drawable.ic_lake_open_book) { panel = 2 }
+                    SettingsLink("翻页动画", R.drawable.ic_lake_open_book) { panel = 3 }
                     SettingsLine()
-                    SettingsLink("自动翻页速度", R.drawable.ic_timer_black_24dp, "每页 ${speed} 秒") { panel = 4 }
+                    SettingsLink("自动翻页速度", R.drawable.ic_timer_black_24dp, "每页 ${speed} 秒") { panel = 5 }
                     SettingsLine()
                     SettingsLink("点击区域",R.drawable.ic_shelf_grid) { host.showDialogFragment<ClickActionConfigDialog>() }
                     SettingsLine()
@@ -92,7 +92,7 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                 }
                 SettingsGroup("阅读辅助") {
                     SettingsLink("预下载章节", R.drawable.ic_download_line,
-                        if (preload == 0) "关闭" else "${preload} 章") { panel = 5 }
+                        if (preload == 0) "关闭" else "${preload} 章") { panel = 6 }
                     SettingsLine()
                     SettingsLink("朗读设置", R.drawable.ic_read_aloud) { host.showDialogFragment<ReadAloudConfigDialog>() }
                 }
@@ -106,7 +106,7 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
         CompositionLocalProvider(LocalContentColor provides Ink) {
             InkSheet({ panel = -1 }) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 560.dp)) {
-                    if (panel in 0..3) {
+                    if (panel in typographyTitles.indices) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(typographyTitles[panel], Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 19.sp)
                             TextButton({ panel = -1 }) { Text("完成") }
@@ -119,7 +119,7 @@ internal fun ReadingOptions(host: MainActivity, rules: Boolean, back: () -> Unit
                             }
                         })
                     } else {
-                        val auto = panel == 4
+                        val auto = panel == 5
                         val range = if (auto) 1..120 else 0..9999
                         var value by rememberSaveable(panel) {
                             mutableIntStateOf((if (auto) speed else preload).coerceIn(range))

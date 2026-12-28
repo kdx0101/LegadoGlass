@@ -107,7 +107,7 @@ internal fun ReaderHeader(state: Position, back: () -> Unit, details: () -> Unit
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Unit,
     brightness: (Int) -> Unit, closeOptions: () -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
@@ -142,7 +142,17 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                         Text(if (state.chapterMode) "全书  " + (state.index + 1) + " / " + state.count + " 章"
                             else "本章  " + (state.page + 1) + " / " + (state.max + 1) + " 页",
                             Modifier.inkClick(tick = true) { actions(16) }.padding(start = 8.dp, top = 7.dp, bottom = 7.dp),
-                            color = jade, fontSize = 13.sp)
+                            color = jade, fontSize = 13.sp, maxLines = 1)
+                        val autoLabel = if (state.autoPage) "停止自动翻页" else "开启自动翻页"
+                        Box(Modifier.size(44.dp).clip(CircleShape)
+                            .combinedClickable(onClickLabel = autoLabel, onClick = { actions(5) },
+                                onLongClickLabel = "调整自动翻页速度", onLongClick = { panel = 3 }),
+                            contentAlignment = Alignment.Center) {
+                            Icon(painterResource(if (state.autoPage) R.drawable.ic_pause_24dp else R.drawable.ic_reader_turn),
+                                autoLabel, Modifier.size(32.dp)
+                                    .background(if (state.autoPage) jade else jade.copy(.09f), CircleShape)
+                                    .padding(6.dp), tint = if (state.autoPage) MaterialTheme.colorScheme.surface else jade)
+                        }
                     }
                     if (sliding != null || undo != null) androidx.compose.ui.window.Popup(
                         alignment = Alignment.TopCenter,
@@ -196,7 +206,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             if (state.nightTheme) R.drawable.ic_daytime else R.drawable.ic_brightness) { actions(6) }
                         tool(if (state.playing) "听书" else "朗读",
                             if (state.playing) R.drawable.ic_pause_24dp else R.drawable.ic_read_aloud) { actions(11) }
-                        tool("更多", R.drawable.ic_more) { panel = 3 }
+                        tool("偏好", R.drawable.ic_settings) { actions(3) }
                     }
                 }
             }
@@ -226,7 +236,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                 Spacer(Modifier.width(36.dp).height(4.dp).background(ink.copy(.24f),CircleShape))
                             }
                             Row(Modifier.then(handle), verticalAlignment = Alignment.CenterVertically) {
-                                Text(listOf("章节目录","阅读亮度",typographyTitles[tab],"阅读工具")[panel],
+                                Text(when (panel) { 1 -> "阅读亮度"; 2 -> typographyTitles[tab]; else -> "自动翻页速度" },
                                     Modifier.weight(1f),fontSize = 21.sp,fontWeight = FontWeight.Bold)
                                 if (panel == 2) Text("完成", Modifier.clip(CircleShape).background(jade.copy(.12f))
                                     .inkClick { close() }.padding(horizontal = 17.dp, vertical = 9.dp), color = jade)
@@ -250,7 +260,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                 }
                                 2 -> TypographyPanel(::open, tab, { tab = it }, compact = adjustable && !expanded,
                                     expand = { expanded = !expanded })
-                                3 -> ReaderTools(state, ::open)
+                                3 -> AutoPageSpeed()
                             }
                         }
                     }
@@ -311,7 +321,20 @@ private fun BoxScope.BackgroundThumbnail(config: ReadBookConfig.Config, index: I
     }
 }
 
-internal val typographyTitles = listOf("字体与排版", "背景与配色", "翻页动画", "高亮")
+internal val typographyTitles = listOf("字体与排版", "背景与配色", "页面布局", "翻页动画", "高亮")
+
+@Composable
+private fun AutoPageSpeed() {
+    var seconds by remember { mutableIntStateOf(ReadBookConfig.autoReadSpeed.coerceIn(1, 120)) }
+    StyleGroup {
+        io.legado.app.ui.book.read.config.PageMeasure("每页秒数", seconds, 120, 1) {
+            seconds = it
+            ReadBookConfig.autoReadSpeed = it
+        }
+        Text("长按进度条右侧的自动翻页按钮可调节速度",
+            Modifier.padding(bottom = 8.dp), fontSize = 12.sp, color = LocalContentColor.current.copy(.68f))
+    }
+}
 
 @Composable
 internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Unit, global: Boolean = false,
@@ -320,7 +343,7 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
     var revision by remember { mutableIntStateOf(0) }
     Column {
         if (!global) {
-            ReaderTabs(listOf("字体", "配色", "翻页", "高亮"), tab, Modifier.fillMaxWidth(), select)
+            ReaderTabs(listOf("字体", "配色", "布局", "翻页", "高亮"), tab, Modifier.fillMaxWidth(), select)
         }
         val scroll = key(tab) { rememberScrollState() }
         Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)
@@ -393,8 +416,10 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                     }
                 }
                 1 -> ColorSchemes { open(2) }
-                3 -> HighlightPanel()
-                2 -> {
+                2 -> ReaderLayoutCards(open)
+                4 -> HighlightPanel()
+                3 -> {
+                    if (!global) AutoPageSpeed()
                     var anim by remember { mutableIntStateOf(if (global) ReadBookConfig.pageAnim else ReadBook.book?.getPageAnim() ?: ReadBookConfig.pageAnim) }
                     listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { i, label ->
                         Row(Modifier.fillMaxWidth().inkClick {
