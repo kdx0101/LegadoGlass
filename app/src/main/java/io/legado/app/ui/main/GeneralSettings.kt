@@ -84,6 +84,7 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
                 ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,
                     "试读结束时询问加入书架", "关闭后退出试读不会自动收藏")
             }
+            ReadingDefaults()
             SettingsGroup("语言") {
                 GeneralRow(R.drawable.ic_translate, "应用语言", languages[language] ?: "跟随系统",
                     Modifier.clickable(role = Role.Button) { showLanguages = true })

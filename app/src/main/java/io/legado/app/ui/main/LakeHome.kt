@@ -129,17 +129,7 @@ internal fun LakeHome(host: MainActivity) {
                     }
                     composable("discover") { LakeDiscover(host,books) { seed = it; searching = true } }
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
-                    composable("readingOptions") {
-                        ReadingOptions(host, ReadingSettingsSection.COMMON,
-                            back = { nav.popBackStack() },
-                            openAdvanced = { nav.navigate("advancedReading") })
-                    }
-                    composable("advancedReading") {
-                        ReadingOptions(host, ReadingSettingsSection.ADVANCED, back = { nav.popBackStack() })
-                    }
-                    composable("rules") {
-                        ReadingOptions(host, ReadingSettingsSection.RULES, back = { nav.popBackStack() })
-                    }
+                    composable("rules") { RuleSettings(host) { nav.popBackStack() } }
                     composable("advancedSettings") {
                         AdvancedSettings(open = { nav.navigate(it) }, back = { nav.popBackStack() })
                     }

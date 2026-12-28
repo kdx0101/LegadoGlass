@@ -287,8 +287,6 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                 ReadingShortcuts(host,listOf("${marks.size} 枚",stats?.let { "${it.books.size} 本" } ?: "—",
                     usage?.let { size(it.books) } ?: "—","${marks.count { it.content.isNotBlank() }} 条"),{ open("readingHistory") }) { open("excerpts") }
                 SettingsGroup("常用设置") {
-                    SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingOptions") }
-                    SettingsLine()
                     SettingsLink("外观设置", R.drawable.ic_image,
                         if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
                     ) { open("appearance") }
