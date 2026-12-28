@@ -608,7 +608,7 @@ class ReadMenu @JvmOverloads constructor(
         //界面
         llFont.setOnClickListener {
             runMenuOut {
-                callBack.showReadStyle()
+                callBack.showBgTextConfig()
             }
         }
 
@@ -702,7 +702,7 @@ class ReadMenu @JvmOverloads constructor(
         fun openSearchActivity(searchWord: String?)
         fun openSourceEditActivity()
         fun openBookInfoActivity()
-        fun showReadStyle()
+        fun showBgTextConfig()
         fun showMoreSetting()
         fun showReadAloudDialog()
         fun showReadAloudSettings()

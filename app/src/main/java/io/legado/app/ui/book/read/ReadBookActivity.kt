@@ -73,7 +73,6 @@ import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.read.config.AutoReadDialog
 import io.legado.app.ui.book.read.config.MoreConfigDialog
 import io.legado.app.ui.book.read.config.ReadAloudDialog
-import io.legado.app.ui.book.read.config.ReadStyleDialog
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.ReadView
 import io.legado.app.ui.book.read.page.entities.PageDirection
@@ -1233,13 +1232,6 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
      */
     override fun disableSource() {
         viewModel.disableSource()
-    }
-
-    /**
-     * 显示阅读样式配置
-     */
-    override fun showReadStyle() {
-        showDialogFragment<ReadStyleDialog>()
     }
 
     /**
