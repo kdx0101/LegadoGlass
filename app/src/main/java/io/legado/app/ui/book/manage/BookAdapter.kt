@@ -2,17 +2,14 @@ package io.legado.app.ui.book.manage
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.view.View
 import android.view.ViewGroup
 import androidx.core.os.bundleOf
 import androidx.recyclerview.widget.RecyclerView
-import io.legado.app.R
 import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.base.adapter.RecyclerAdapter
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.databinding.ItemArrangeBookBinding
-import io.legado.app.help.book.isLocal
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
@@ -47,63 +44,30 @@ class BookAdapter(context: Context, val callBack: CallBack) :
         item: Book,
         payloads: MutableList<Any>
     ) {
-        binding.apply {
-            tvName.text = item.name
-            tvAuthor.text = item.author
-            tvAuthor.visibility = if (item.author.isEmpty()) View.GONE else View.VISIBLE
-            tvGroupS.text = getGroupName(item.group)
-            checkbox.isChecked = selectedBooks.contains(item)
-            if (item.isLocal) {
-                tvOrigin.setText(R.string.local_book)
-            } else {
-                tvOrigin.text = item.originName
-            }
+        val selected = selectedBooks.contains(item)
+        val groups = getGroupName(item.group)
+        val openTitle = AppConfig.openBookInfoByClickTitle
+        binding.root.setContent {
+            ManageBookRow(item, groups, selected, openTitle,
+                toggle = {
+                    val position = holder.bindingAdapterPosition
+                    if (position != RecyclerView.NO_POSITION && getItem(position) == item) {
+                        if (!selectedBooks.add(item)) selectedBooks.remove(item)
+                        notifyItemChanged(position, "selection")
+                        callBack.upSelectCount()
+                    }
+                },
+                open = { callBack.openBook(item) },
+                group = {
+                    actionItem = item
+                    callBack.selectGroup(groupRequestCode, item.group)
+                },
+                delete = { callBack.deleteBook(item) }
+            )
         }
     }
 
-    override fun registerListener(holder: ItemViewHolder, binding: ItemArrangeBookBinding) {
-        binding.apply {
-            checkbox.setOnUserCheckedChangeListener { isChecked ->
-                getItem(holder.layoutPosition)?.let {
-                    if (isChecked) {
-                        selectedBooks.add(it)
-                    } else {
-                        selectedBooks.remove(it)
-                    }
-                    callBack.upSelectCount()
-                }
-            }
-            root.setOnClickListener {
-                getItem(holder.layoutPosition)?.let {
-                    checkbox.isChecked = !checkbox.isChecked
-                    if (checkbox.isChecked) {
-                        selectedBooks.add(it)
-                    } else {
-                        selectedBooks.remove(it)
-                    }
-                    callBack.upSelectCount()
-                }
-            }
-            if (AppConfig.openBookInfoByClickTitle) {
-                tvName.setOnClickListener {
-                    getItem(holder.layoutPosition)?.let {
-                        callBack.openBook(it)
-                    }
-                }
-            }
-            tvDelete.setOnClickListener {
-                getItem(holder.layoutPosition)?.let {
-                    callBack.deleteBook(it)
-                }
-            }
-            tvGroup.setOnClickListener {
-                getItem(holder.layoutPosition)?.let {
-                    actionItem = it
-                    callBack.selectGroup(groupRequestCode, it.group)
-                }
-            }
-        }
-    }
+    override fun registerListener(holder: ItemViewHolder, binding: ItemArrangeBookBinding) = Unit
 
     @SuppressLint("NotifyDataSetChanged")
     fun selectAll(selectAll: Boolean) {
@@ -138,6 +102,7 @@ class BookAdapter(context: Context, val callBack: CallBack) :
                 selectedPosition.add(index)
             }
         }
+        if (selectedPosition.isEmpty()) return
         val minPosition = Collections.min(selectedPosition)
         val maxPosition = Collections.max(selectedPosition)
         val itemCount = maxPosition - minPosition + 1

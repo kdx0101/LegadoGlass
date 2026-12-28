@@ -2,13 +2,14 @@ package io.legado.app.ui.book.manage
 
 import android.annotation.SuppressLint
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
-import android.widget.CheckBox
-import android.widget.LinearLayout
+import androidx.compose.runtime.*
+import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import io.legado.app.ui.main.InkConfirm
 import androidx.activity.viewModels
 import androidx.appcompat.widget.PopupMenu
-import androidx.appcompat.widget.SearchView
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -42,17 +43,12 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.LocalConfig
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.theme.primaryColor
-import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.BookInfoActivity
-import io.legado.app.ui.widget.SelectActionBar
 import io.legado.app.ui.widget.dialog.WaitDialog
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
 import io.legado.app.ui.widget.recycler.ItemTouchCallback
-import io.legado.app.ui.main.inkRows
-import io.legado.app.utils.applyTint
 import io.legado.app.utils.cnCompare
-import io.legado.app.utils.dpToPx
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.showDialogFragment
 import io.legado.app.utils.startActivity
@@ -74,7 +70,6 @@ import kotlin.math.max
 class BookshelfManageActivity :
     VMBaseActivity<ActivityArrangeBookBinding, BookshelfManageViewModel>(),
     PopupMenu.OnMenuItemClickListener,
-    SelectActionBar.CallBack,
     BookAdapter.CallBack,
     SourcePickerDialog.Callback,
     GroupSelectDialog.CallBack {
@@ -87,10 +82,13 @@ class BookshelfManageActivity :
     private val adapter by lazy { BookAdapter(this, this) }
     private val itemTouchCallback by lazy { ItemTouchCallback(adapter) }
     private var booksFlowJob: Job? = null
-    private var menu: Menu? = null
-    private val searchView: SearchView by lazy {
-        binding.titleBar.findViewById(R.id.search_view)
-    }
+    private var pendingDelete by mutableStateOf<List<Book>>(emptyList())
+    private var confirmation by mutableStateOf<ManageConfirmation?>(null)
+    private var query by mutableStateOf("")
+    private var selected by mutableIntStateOf(0)
+    private var total by mutableIntStateOf(-1)
+    private var currentGroup by mutableLongStateOf(BookGroup.IdAll)
+    private var filters by mutableStateOf<List<Pair<Long, String>>>(emptyList())
     private var books: List<Book>? = null
     private val waitDialog by lazy { WaitDialog(this) }
     private val cacheMode by lazy { intent.getBooleanExtra("cacheMode", false) }
@@ -118,46 +116,49 @@ class BookshelfManageActivity :
             return
         }
         val skipped = selected.size - targets.size
-        alert("批量缓存","从当前章节缓存至最新章，共 ${targets.size} 本。" +
-            if (skipped > 0) "跳过 ${skipped} 本不支持的书籍。" else "") {
-            noButton()
-            okButton {
-                targets.forEach { book ->
-                    CacheBook.start(this@BookshelfManageActivity,book,book.durChapterIndex.coerceIn(0,book.lastChapterIndex),book.lastChapterIndex)
-                }
+        confirmation = ManageConfirmation("批量缓存", "从当前章节缓存至最新章，共 ${targets.size} 本。" +
+            if (skipped > 0) "跳过 ${skipped} 本不支持的书籍。" else "", "开始缓存") {
+            targets.forEach { book ->
+                CacheBook.start(this, book, book.durChapterIndex.coerceIn(0, book.lastChapterIndex), book.lastChapterIndex)
             }
         }
     }
 
     private fun markAllRead() {
-        alert("全部标为已读？","将清除整个书架当前的未读数和更新提示，包括未选中和其他分组的书。保留阅读位置，新章节仍会提示。") {
-            noButton()
-            okButton {
-                lifecycleScope.launch {
-                    withContext(IO) {
-                        val edit = getSharedPreferences("shelf_read_marks",0).edit().clear()
-                        appDb.bookDao.all.filterNot { it.isNotShelf }.forEach {
-                            edit.putInt(it.bookUrl,it.simulatedTotalChapterNum())
-                        }
-                        edit.putLong("revision",System.currentTimeMillis()).apply()
+        confirmation = ManageConfirmation("全部标为已读？",
+            "将清除整个书架的未读数和更新提示，包括未选中和其他分组的书。保留阅读位置，新章节仍会提示。", "全部标为已读") {
+            lifecycleScope.launch {
+                withContext(IO) {
+                    val edit = getSharedPreferences("shelf_read_marks", 0).edit().clear()
+                    appDb.bookDao.all.filterNot { it.isNotShelf }.forEach {
+                        edit.putInt(it.bookUrl, it.simulatedTotalChapterNum())
                     }
-                    finish()
+                    edit.putLong("revision", System.currentTimeMillis()).apply()
                 }
+                finish()
             }
         }
     }
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         io.legado.app.ui.main.inkPage(this, binding.root)
-        viewModel.groupId = intent.getLongExtra("groupId", -1)
-        lifecycleScope.launch {
-            viewModel.groupName = withContext(IO) {
-                if (viewModel.groupId == 0L) "未分组" else smartNames[viewModel.groupId] ?: appDb.bookGroupDao.getByID(viewModel.groupId)?.groupName
-                    ?: getString(R.string.no_group)
-            }
-            upTitle()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !AppConfig.isNightTheme
+            isAppearanceLightNavigationBars = !AppConfig.isNightTheme
         }
-        initSearchView()
+        // Apply safe areas once for the header, RecyclerView and footer on all Android versions.
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { root, insets ->
+            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or
+                WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+            root.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
+        currentGroup = intent.getLongExtra("groupId", BookGroup.IdAll)
+        viewModel.groupId = currentGroup
+        initPanels()
         initRecyclerView()
         initOtherView()
         initGroupData()
@@ -178,55 +179,66 @@ class BookshelfManageActivity :
         }
     }
 
-    override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.bookshelf_manage, menu)
-        return super.onCompatCreateOptionsMenu(menu)
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        this.menu = menu
-        menu.findItem(R.id.menu_open_book_info_by_click_title)?.isChecked =
-            AppConfig.openBookInfoByClickTitle
-        upMenu()
-        return super.onPrepareOptionsMenu(menu)
-    }
-
-    override fun selectAll(selectAll: Boolean) {
-        adapter.selectAll(selectAll)
-    }
-
-    override fun revertSelection() {
-        adapter.revertSelection()
-    }
-
-    override fun onClickSelectBarMainAction() {
-        if (cacheMode) downloadSelection() else selectGroup(groupRequestCode, 0)
-    }
-
-    private fun upTitle() {
-        searchView.queryHint = (if (cacheMode) "批量缓存" else "书籍管理") + " • " + viewModel.groupName
-    }
-
-    private fun initSearchView() {
-        searchView.applyTint(primaryTextColor)
-        searchView.isSubmitButtonEnabled = true
-        searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean {
-                return false
+    private fun initPanels() {
+        binding.manageHeader.setContent {
+            ManageHeader(cacheMode, total, currentGroup, filters, query,
+                back = { finish() },
+                search = { query = it; upBookData() },
+                choose = { id ->
+                    if (id != currentGroup) {
+                        currentGroup = id
+                        viewModel.groupId = id
+                        adapter.selectAll(false)
+                        adapter.setItems(emptyList())
+                        books = null
+                        total = -1
+                        upBookDataByGroupId()
+                    }
+                },
+                changeTitleAction = {
+                    AppConfig.openBookInfoByClickTitle = it
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                },
+                markAll = ::markAllRead
+            )
+        }
+        binding.manageEmpty.setContent {
+            confirmation?.let { request ->
+                InkConfirm(request.title, request.message, request.label, { confirmation = null }, false) {
+                    confirmation = null
+                    request.accept()
+                }
             }
-
-            override fun onQueryTextChange(newText: String?): Boolean {
-                upBookData()
-                return false
+            if (pendingDelete.isNotEmpty()) {
+                val targets = pendingDelete
+                ManageDelete(targets, { pendingDelete = emptyList() }) { original ->
+                    pendingDelete = emptyList()
+                    if (targets.any { it.isLocal }) LocalConfig.deleteBookOriginal = original
+                    viewModel.deleteBook(targets, original)
+                }
             }
-
-        })
+            if (total <= 0) ManageEmpty(total < 0, query.isNotBlank())
+        }
+        // Reuse the localized action labels and IDs without displaying a platform popup.
+        val actions = PopupMenu(this, binding.manageFooter).apply {
+            inflate(R.menu.bookshelf_menage_sel)
+        }.menu
+        val items = List(actions.size()) { actions.getItem(it) }
+            .filterNot { cacheMode && it.itemId == R.id.shelf_cache_selection }
+        binding.manageFooter.setContent {
+            ManageFooter(cacheMode, selected, total, items,
+                all = adapter::selectAll, invert = adapter::revertSelection,
+                primary = {
+                    if (cacheMode) downloadSelection() else selectGroup(groupRequestCode, 0)
+                },
+                action = { if (selected > 0) onMenuItemClick(it) }
+            )
+        }
     }
 
     private fun initRecyclerView() {
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
-        binding.recyclerView.inkRows()
         binding.recyclerView.adapter = adapter
         itemTouchCallback.isCanDrag = AppConfig.bookshelfSort == 3
         val dragSelectTouchHelper: DragSelectTouchHelper =
@@ -239,10 +251,6 @@ class BookshelfManageActivity :
     }
 
     private fun initOtherView() {
-        binding.selectActionBar.setMainActionText(if (cacheMode) "开始缓存" else getString(R.string.move_to_group))
-        binding.selectActionBar.inflateMenu(R.menu.bookshelf_menage_sel)?.findItem(R.id.shelf_cache_selection)?.isVisible = !cacheMode
-        binding.selectActionBar.setOnMenuItemClickListener(this)
-        binding.selectActionBar.setCallBack(this)
         waitDialog.setOnCancelListener {
             viewModel.batchChangeSourceCoroutine?.cancel()
         }
@@ -257,7 +265,9 @@ class BookshelfManageActivity :
                 groupList.clear()
                 groupList.addAll(it)
                 adapter.notifyDataSetChanged()
-                upMenu()
+                filters = (listOf(BookGroup.IdAll to "全部书籍") + smartNames.toList() +
+                    (0L to "未分组") + it.filter { group -> group.groupId != BookGroup.IdAudio }
+                        .map { group -> group.groupId to group.groupName }).distinctBy { row -> row.first }
             }
         }
     }
@@ -316,37 +326,10 @@ class BookshelfManageActivity :
     }
 
     private fun upBookData() {
-        books?.let { books ->
-            val searchKey = searchView.query
-            if (searchKey.isNullOrEmpty()) {
-                adapter.setItems(books)
-            } else {
-                books.filter {
-                    it.contains(searchKey.toString())
-                }.let {
-                    adapter.setItems(it)
-                }
-            }
+        books?.let { rows ->
+            val keyword = query.trim()
+            adapter.setItems(if (keyword.isEmpty()) rows else rows.filter { it.contains(keyword) })
         }
-    }
-
-    override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {
-        when (item.itemId) {
-            R.id.shelf_mark_read -> markAllRead()
-            R.id.menu_open_book_info_by_click_title -> {
-                AppConfig.openBookInfoByClickTitle = !item.isChecked
-                adapter.notifyItemRangeChanged(0, adapter.itemCount)
-            }
-
-            else -> if (item.groupId == R.id.menu_group) {
-                viewModel.groupName = item.title.toString()
-                upTitle()
-                viewModel.groupId =
-                    groupList.firstOrNull { it.groupName == item.title.toString() }?.groupId ?: BookGroup.IdAll
-                upBookDataByGroupId()
-            }
-        }
-        return super.onCompatOptionsItemSelected(item)
     }
 
     override fun onMenuItemClick(item: MenuItem?): Boolean {
@@ -354,9 +337,9 @@ class BookshelfManageActivity :
             R.id.shelf_pin -> ShelfPins.toggle(adapter.selection)
             R.id.shelf_read -> {
                 val selection = adapter.selection.toList()
-                alert("标为已读","清除所选 ${selection.size} 本的未读和更新提示，保留阅读位置。") {
-                    noButton()
-                    okButton { ShelfPins.mark(selection) }
+                confirmation = ManageConfirmation("标为已读",
+                    "清除所选 ${selection.size} 本的未读和更新提示，保留阅读位置。", "标为已读") {
+                    ShelfPins.mark(selection)
                 }
             }
             R.id.shelf_check -> {
@@ -372,7 +355,7 @@ class BookshelfManageActivity :
                 else exportSelected.launch { title = "选择书籍导出目录" }
             }
             R.id.shelf_cache_selection -> downloadSelection()
-            R.id.menu_del_selection -> alertDelSelection()
+            R.id.menu_del_selection -> pendingDelete = adapter.selection
             R.id.menu_update_enable ->
                 viewModel.upCanUpdate(adapter.selection, true)
 
@@ -385,34 +368,6 @@ class BookshelfManageActivity :
             R.id.menu_check_selected_interval -> adapter.checkSelectedInterval()
         }
         return false
-    }
-
-    private fun upMenu() {
-        menu?.findItem(R.id.menu_book_group)?.subMenu?.let { subMenu ->
-            subMenu.removeGroup(R.id.menu_group)
-            groupList.forEach { bookGroup ->
-                subMenu.add(R.id.menu_group, bookGroup.order, Menu.NONE, bookGroup.groupName)
-            }
-        }
-    }
-
-    private fun alertDelSelection() {
-        alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            val checkBox = CheckBox(this@BookshelfManageActivity).apply {
-                setText(R.string.delete_book_file)
-                isChecked = LocalConfig.deleteBookOriginal
-            }
-            val view = LinearLayout(this@BookshelfManageActivity).apply {
-                setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
-                addView(checkBox)
-            }
-            customView { view }
-            okButton {
-                LocalConfig.deleteBookOriginal = checkBox.isChecked
-                viewModel.deleteBook(adapter.selection, checkBox.isChecked)
-            }
-            noButton()
-        }
     }
 
     override fun selectGroup(requestCode: Int, groupId: Long) {
@@ -447,7 +402,8 @@ class BookshelfManageActivity :
     }
 
     override fun upSelectCount() {
-        binding.selectActionBar.upCountView(adapter.selection.size, adapter.getItems().size)
+        selected = adapter.selection.size
+        total = adapter.itemCount
     }
 
     override fun updateBook(vararg book: Book) {
@@ -459,26 +415,7 @@ class BookshelfManageActivity :
     }
 
     override fun deleteBook(book: Book) {
-        alert(titleResource = R.string.draw, messageResource = R.string.sure_del) {
-            var checkBox: CheckBox? = null
-            if (book.isLocal) {
-                checkBox = CheckBox(this@BookshelfManageActivity).apply {
-                    setText(R.string.delete_book_file)
-                    isChecked = LocalConfig.deleteBookOriginal
-                }
-                val view = LinearLayout(this@BookshelfManageActivity).apply {
-                    setPadding(16.dpToPx(), 0, 16.dpToPx(), 0)
-                    addView(checkBox)
-                }
-                customView { view }
-            }
-            okButton {
-                if (checkBox != null) {
-                    LocalConfig.deleteBookOriginal = checkBox.isChecked
-                }
-                viewModel.deleteBook(listOf(book), LocalConfig.deleteBookOriginal)
-            }
-        }
+        pendingDelete = listOf(book)
     }
 
     override fun openBook(book: Book) {
