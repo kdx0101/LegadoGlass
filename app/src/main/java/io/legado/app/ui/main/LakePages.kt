@@ -258,7 +258,6 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
     var themeMode by remember { mutableStateOf(AppConfig.themeMode) }
     val stats = readingStats()
     val marks by remember { appDb.bookmarkDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
-    val rules by remember { appDb.replaceRuleDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
     var revision by remember { mutableIntStateOf(0) }
     var usage by remember { mutableStateOf<Usage?>(null) }
     var backup by remember { mutableLongStateOf(0L) }
@@ -287,27 +286,23 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                 ReadingCard(stats) { open("readingStats") }
                 ReadingShortcuts(host,listOf("${marks.size} 枚",stats?.let { "${it.books.size} 本" } ?: "—",
                     usage?.let { size(it.books) } ?: "—","${marks.count { it.content.isNotBlank() }} 条"),{ open("readingHistory") }) { open("excerpts") }
-                SettingsGroup("阅读与管理") {
+                SettingsGroup("常用设置") {
                     SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingOptions") }
                     SettingsLine()
                     SettingsLink("外观设置", R.drawable.ic_image,
                         if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
                     ) { open("appearance") }
                     SettingsLine()
-                    SettingsLink("规则管理", R.drawable.ic_toc,"替换规则 ${rules.count { it.isEnabled }} 条启用") { open("rules") }
+                    SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
                 }
-                SettingsGroup("数据与服务") {
+                SettingsGroup("数据与同步") {
                     SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
                         if (backup > 0) "本地 · ${android.text.format.DateUtils.getRelativeTimeSpanString(backup)}" else if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
                     SettingsLine()
-                    SettingsLink("数据管理", R.drawable.ic_folder_outline, usage?.let { size(it.total) } ?: "存储与缓存") { open("storage") }
+                    SettingsLink("存储与缓存", R.drawable.ic_folder_outline, usage?.let { size(it.total) }) { open("storage") }
                 }
-                SettingsGroup("应用与设置") {
-                    SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
-                    SettingsLine()
-                    SettingsLink("应用管理", R.drawable.ic_update, "日志与更新") { open("application") }
-                    SettingsLine()
-                    SettingsLink("关于墨舟", R.drawable.ic_lake_open_book, io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-','.')) { open("about") }
+                SettingsGroup("其他") {
+                    SettingsLink("高级设置", R.drawable.ic_more, "规则、日志与关于") { open("advancedSettings") }
                 }
                 Text(host.getString(R.string.ink_launch_tagline), Modifier.align(Alignment.CenterHorizontally)
                     .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,

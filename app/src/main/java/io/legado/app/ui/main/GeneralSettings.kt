@@ -19,8 +19,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
+import io.legado.app.data.appDb
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.utils.getPrefString
@@ -103,6 +105,30 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
                 }.padding(horizontal = 22.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f), color = if (selected) Jade else Ink, fontSize = 16.sp)
                     InkCheck(selected)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AdvancedSettings(open: (String) -> Unit, back: () -> Unit) {
+    val rules by remember { appDb.replaceRuleDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    PageFrame("高级设置", back) {
+        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+            SettingsGroup("规则") {
+                SettingsLink("规则管理", R.drawable.ic_toc, "替换规则 ${rules.count { it.isEnabled }} 条启用") {
+                    open("rules")
+                }
+            }
+            SettingsGroup("应用") {
+                SettingsLink("应用管理", R.drawable.ic_update, "日志与更新") { open("application") }
+                SettingsLine()
+                SettingsLink("关于墨舟", R.drawable.ic_lake_open_book,
+                    io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-', '.')) {
+                    open("about")
                 }
             }
         }
