@@ -255,14 +255,14 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                         val url = comment.url
                         if (url != null && source != null) {
                             dialog.setNeutralButton("查看原评论") { _, _ ->
-                                SourceVerificationHelp.startBrowser(source, url, comment.title, readerComment = true)
+                                SourceVerificationHelp.startBrowser(source, url, comment.title, readerComment = true, readerHost = activity)
                             }
                         }
                         dialog.show().applyTint()
                         handled = true
                     } else if (comment != null && source != null) {
                         if (comment.url != null) {
-                            SourceVerificationHelp.startBrowser(source, comment.url, comment.title, readerComment = true)
+                            SourceVerificationHelp.startBrowser(source, comment.url, comment.title, readerComment = true, readerHost = activity)
                         } else {
                             context.toastOnUi("评论链接无效")
                         }

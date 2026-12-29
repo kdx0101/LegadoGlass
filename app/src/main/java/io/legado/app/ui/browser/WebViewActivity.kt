@@ -50,7 +50,7 @@ import io.legado.app.utils.visible
 import java.net.URLDecoder
 import io.legado.app.help.http.CookieManager as AppCookieManager
 
-class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
+open class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
 
     override val binding by viewBinding(ActivityWebViewBinding::inflate)
     override val viewModel by viewModels<WebViewModel>()
@@ -65,7 +65,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
     }
 
-    private val readerComment get() = intent.getBooleanExtra("readerComment", false)
+    protected open val readerComment get() = intent.getBooleanExtra("readerComment", false)
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         io.legado.app.ui.main.inkPage(this, binding.root)
@@ -73,7 +73,9 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         binding.titleBar.subtitle = intent.getStringExtra("sourceName")
         if (readerComment) {
             binding.webView.inkCard(horizontal = 10, vertical = 8)
-            binding.titleBar.toolbar.setNavigationContentDescription("返回阅读")
+            binding.titleBar.toolbar.setNavigationIcon(R.drawable.ic_baseline_close)
+            binding.titleBar.toolbar.setNavigationContentDescription("关闭评论")
+            binding.titleBar.setNavigationOnClickListener { finish() }
             binding.titleBar.subtitle = io.legado.app.model.ReadBook.book?.durChapterTitle
                 ?: intent.getStringExtra("sourceName")
         }
@@ -112,6 +114,10 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        if (readerComment) {
+            menu.findItem(R.id.menu_full_screen)?.isVisible = false
+            menu.findItem(R.id.menu_ok)?.isVisible = false
+        }
         if (!readerComment && viewModel.sourceOrigin.isNotEmpty()) {
             menu.findItem(R.id.menu_disable_source)?.isVisible = true
             menu.findItem(R.id.menu_delete_source)?.isVisible = true
@@ -133,7 +139,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
                 }
             }
 
-            R.id.menu_full_screen -> toggleFullScreen()
+            R.id.menu_full_screen -> if (!readerComment) toggleFullScreen()
             R.id.menu_disable_source -> {
                 viewModel.disableSource {
                     finish()
@@ -241,7 +247,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
     }
 
     override fun finish() {
-        SourceVerificationHelp.checkResult(viewModel.sourceOrigin)
+        if (!readerComment) SourceVerificationHelp.checkResult(viewModel.sourceOrigin)
         super.finish()
     }
 
@@ -259,6 +265,11 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
 
         override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+            // A comment web page may not promote itself to an immersive video activity.
+            if (readerComment) {
+                callback?.onCustomViewHidden()
+                return
+            }
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
             binding.llView.invisible()
             binding.customWebView.addView(view)
@@ -268,6 +279,7 @@ class WebViewActivity : VMBaseActivity<ActivityWebViewBinding, WebViewModel>() {
         }
 
         override fun onHideCustomView() {
+            if (readerComment) return
             binding.customWebView.removeAllViews()
             binding.llView.visible()
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

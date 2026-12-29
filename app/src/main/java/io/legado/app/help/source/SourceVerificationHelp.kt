@@ -1,11 +1,14 @@
 package io.legado.app.help.source
 
+import android.app.Activity
+import android.content.Intent
 import io.legado.app.constant.AppLog
 import io.legado.app.data.entities.BaseSource
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.CacheManager
 import io.legado.app.help.IntentData
 import io.legado.app.ui.association.VerificationCodeActivity
+import io.legado.app.ui.browser.ReaderCommentActivity
 import io.legado.app.ui.browser.WebViewActivity
 import io.legado.app.utils.isMainThread
 import io.legado.app.utils.startActivity
@@ -84,12 +87,18 @@ object SourceVerificationHelp {
         title: String,
         saveResult: Boolean? = false,
         refetchAfterSuccess: Boolean? = true,
-        readerComment: Boolean = false
+        readerComment: Boolean = false,
+        readerHost: Activity? = null
     ) {
         source ?: throw NoStackTraceException("startBrowser parameter source cannot be null")
         require(url.length < 64 * 1024) { "startBrowser parameter url too long" }
-        appCtx.startActivity<WebViewActivity> {
-            putExtra("readerComment", readerComment)
+        // Verification and general browser requests must keep their full-page flow.
+        val floating = readerComment && saveResult != true
+        val host = if (floating) readerHost ?: appCtx else appCtx
+        val target = if (floating) ReaderCommentActivity::class.java else WebViewActivity::class.java
+        host.startActivity(Intent(host, target).apply {
+            if (host !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra("readerComment", floating)
             putExtra("title", title)
             putExtra("url", url)
             putExtra("sourceOrigin", source.getKey())
@@ -97,8 +106,8 @@ object SourceVerificationHelp {
             putExtra("sourceType", source.getSourceType())
             putExtra("sourceVerificationEnable", saveResult)
             putExtra("refetchAfterSuccess", refetchAfterSuccess)
-            IntentData.put(getVerificationResultKey(source), Thread.currentThread())
-        }
+            if (!floating) IntentData.put(getVerificationResultKey(source), Thread.currentThread())
+        })
     }
 
 

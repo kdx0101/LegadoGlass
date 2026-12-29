@@ -249,6 +249,13 @@
             android:name=".ui.browser.WebViewActivity"
             android:configChanges="locale|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
             android:launchMode="standard" />
+        <!-- 阅读评论专用浮层，普通浏览器和书源验证仍使用原 Activity。 -->
+        <activity
+            android:name=".ui.browser.ReaderCommentActivity"
+            android:configChanges="locale|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="false"
+            android:theme="@style/AppTheme.ReaderCommentSheet"
+            android:windowSoftInputMode="adjustResize" />
         <!-- 书源登录 -->
         <activity
             android:name="io.legado.app.ui.login.SourceLoginActivity"

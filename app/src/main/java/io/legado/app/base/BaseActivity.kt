@@ -51,6 +51,7 @@ abstract class BaseActivity<VB : ViewBinding>(
 
     protected abstract val binding: VB
     protected open val useSharedInkChrome: Boolean = true
+    protected open val useSharedInkActivityMotion: Boolean = true
 
     val isInMultiWindow: Boolean
         @SuppressLint("ObsoleteSdkInt")
@@ -84,7 +85,7 @@ abstract class BaseActivity<VB : ViewBinding>(
         initTheme()
         super.onCreate(savedInstanceState)
         setupSystemBar()
-        if (!AppConfig.isEInkMode && !isTaskRoot && io.legado.app.ui.main.InkAppearance.motionEnabled) {
+        if (useSharedInkActivityMotion && !AppConfig.isEInkMode && !isTaskRoot && io.legado.app.ui.main.InkAppearance.motionEnabled) {
             if (Build.VERSION.SDK_INT >= 34) {
                 overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.ink_enter, R.anim.ink_exit)
                 overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.ink_enter, R.anim.ink_exit)
@@ -224,7 +225,7 @@ abstract class BaseActivity<VB : ViewBinding>(
     override fun finish() {
         currentFocus?.hideSoftInput()
         super.finish()
-        if (Build.VERSION.SDK_INT < 34 && !AppConfig.isEInkMode && !isTaskRoot && io.legado.app.ui.main.InkAppearance.motionEnabled) {
+        if (useSharedInkActivityMotion && Build.VERSION.SDK_INT < 34 && !AppConfig.isEInkMode && !isTaskRoot && io.legado.app.ui.main.InkAppearance.motionEnabled) {
             @Suppress("DEPRECATION")
             overridePendingTransition(R.anim.ink_enter, R.anim.ink_exit)
         }
