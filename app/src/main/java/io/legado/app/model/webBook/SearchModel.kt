@@ -50,7 +50,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
             .newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
     }
 
-    fun search(searchId: Long, key: String) {
+    fun search(searchId: Long, key: String, sourceUrls: Set<String>? = null) {
         if (searchId != mSearchId) {
             if (key.isEmpty()) {
                 return
@@ -60,7 +60,13 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
                 close()
             }
             searchBooks.clear()
-            bookSourceParts = callBack.getSearchScope().getBookSourceParts()
+            // The Compose global search supplies an explicit enabled-source snapshot.
+            // An empty or stale selection must never silently expand to all sources.
+            bookSourceParts = if (sourceUrls == null) {
+                callBack.getSearchScope().getBookSourceParts()
+            } else {
+                appDb.bookSourceDao.allEnabledPart.filter { it.bookSourceUrl in sourceUrls }
+            }
             if (bookSourceParts.isEmpty()) {
                 callBack.onSearchCancel(NoStackTraceException("启用书源为空"))
                 return

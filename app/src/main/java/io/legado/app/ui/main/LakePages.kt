@@ -42,6 +42,7 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
+import io.legado.app.ui.book.search.SearchSourceRange
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 
@@ -91,27 +92,42 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val remote by remember(vm) { vm.searchBookLiveData.asFlow() }.collectAsStateWithLifecycle(emptyList())
     val busy by remember(vm) { vm.isSearchLiveData.asFlow() }.collectAsStateWithLifecycle(false)
     var managingSources by rememberSaveable { mutableStateOf(false) }
+    var pickerExpanded by remember { mutableStateOf(false) }
+    var selectedRange by rememberSaveable { mutableStateOf(SearchSourceRange.ALL) }
     if (managingSources) SourceManagerSheet(host) { managingSources = false }
     val sources by remember { appDb.bookSourceDao.flowNovelSources() }.collectAsStateWithLifecycle(emptyList())
+    val selectedSources = SearchSourceRange.resolve(selectedRange, sources)
     val local = remember(books,query) {
         books.filter { it.name.contains(query.trim(),true) || it.author.contains(query.trim(),true) }
     }
     val history by remember { appDb.searchKeywordDao.flowByTime() }
         .collectAsStateWithLifecycle(emptyList())
     val focus = LocalFocusManager.current
+    var seedPending by rememberSaveable(seed) { mutableStateOf(seed.isNotBlank()) }
     fun submit() {
+        seedPending = false
         focus.clearFocus()
         section = 0
         submitted = query.trim()
         if (submitted.isNotEmpty()) {
             vm.saveSearchKey(submitted)
-            if (sources.isNotEmpty()) vm.search(submitted)
+            if (selectedSources.isNotEmpty()) {
+                vm.search(submitted, selectedSources.map { it.bookSourceUrl }.toSet())
+            } else {
+                vm.stop()
+            }
         }
     }
     val requester = remember { FocusRequester() }
     BackHandler(onBack = close)
     DisposableEffect(vm) { onDispose { vm.stop() } }
-    LaunchedEffect(Unit) { if (seed.isNotBlank()) submit() else requester.requestFocus() }
+    LaunchedEffect(Unit) { if (seed.isBlank()) requester.requestFocus() }
+    LaunchedEffect(seedPending, sources) {
+        if (seedPending && sources.isNotEmpty()) {
+            seedPending = false
+            submit()
+        }
+    }
     Box(Modifier.fillMaxSize().background(Ink.copy(.15f))
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
             indication = null, onClick = close))
@@ -138,6 +154,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     })
                 if (query.isNotEmpty()) IconButton({
                     vm.stop()
+                    seedPending = false
                     query = ""
                     submitted = ""
                 }) { Icon(painterResource(R.drawable.ic_baseline_close),"清空",tint = Ink) }
@@ -146,19 +163,37 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         Spacer(Modifier.width(8.dp))
         Bubble(R.drawable.ic_baseline_close,"关闭搜索",close)
         }
+        Spacer(Modifier.height(5.dp))
+        SearchSourcePicker(
+            sources, selectedRange, pickerExpanded,
+            onExpand = { focus.clearFocus(); pickerExpanded = !pickerExpanded },
+            onDismiss = { pickerExpanded = false },
+            onSelect = { range ->
+                if (selectedRange != range) {
+                    vm.stop()
+                    submitted = ""
+                    selectedRange = range
+                    section = 0
+                }
+                pickerExpanded = false
+            },
+            onManage = { pickerExpanded = false; focus.clearFocus(); managingSources = true }
+        )
         if (query.isBlank()) return@Column
         Spacer(Modifier.height(10.dp))
         GlassPane(Modifier.fillMaxWidth().weight(1f,fill = false),24.dp,dark = isSystemInDarkTheme()) {
         Column(Modifier.background(Paper.copy(.94f)).padding(horizontal = 16.dp,vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ focus.clearFocus(); managingSources = true }) {
-                Text(if (sources.isEmpty()) "添加书源" else "可用书源 · ${sources.size}",color = Ink)
+            if (sources.isEmpty()) {
+                TextButton({ focus.clearFocus(); managingSources = true }) { Text("添加书源", color = Ink) }
+            } else {
+                Text("当前书源 · ${selectedSources.size}", Modifier.padding(start = 5.dp), color = Ink, fontSize = 13.sp)
             }
             Spacer(Modifier.weight(1f))
             TextButton({ if(busy) vm.stop() else submit() }) { Text(if (busy) "停止" else "搜索", Modifier.background(Jade, CircleShape).padding(horizontal = 18.dp, vertical = 7.dp), color = Paper) }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Jade)
-        val searched = sources.isNotEmpty() && submitted.isNotEmpty() && query.trim() == submitted
+        val searched = selectedSources.isNotEmpty() && submitted.isNotEmpty() && query.trim() == submitted
         if (searched) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).selectableGroup()
                 .background(Jade.copy(.09f), CircleShape).padding(3.dp)) {
@@ -193,7 +228,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     }
                 }
             }
-            if (sources.isNotEmpty() && local.isEmpty() && query.trim() != submitted) item {
+            if (selectedSources.isNotEmpty() && local.isEmpty() && query.trim() != submitted) item {
                 Text("书架暂无匹配，点击搜索查找在线书籍", Modifier.padding(vertical = 14.dp), color = Ink.copy(.7f), fontSize = 14.sp)
             }
             if (!searched || section != 2) {
@@ -209,6 +244,8 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             }
             if (sources.isEmpty()) item {
                 Text("当前仅搜索本地书架。添加书源后可在线搜索。",Modifier.padding(vertical = 16.dp),color = Ink.copy(.7f))
+            } else if (selectedSources.isEmpty()) item {
+                Text("当前选择没有可用书源，请切换搜索范围。", Modifier.padding(vertical = 16.dp), color = Ink.copy(.7f))
             } else if (searched && section != 1) {
                 item {
                     Text(when {

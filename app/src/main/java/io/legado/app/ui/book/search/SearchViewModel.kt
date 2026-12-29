@@ -32,6 +32,8 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
     var searchKey: String = ""
     var hasMore = true
     private var searchID = 0L
+    // Null preserves the original search-scope behavior; a non-null set is session-local.
+    private var activeSourceUrls: Set<String>? = null
     private val searchModel = SearchModel(viewModelScope, object : SearchModel.CallBack {
 
         override fun getSearchScope(): SearchScope {
@@ -95,19 +97,21 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
     /**
      * 开始搜索
      */
-    fun search(key: String) {
+    fun search(key: String, sourceUrls: Set<String>? = null) {
+        val requestedSourceUrls = sourceUrls?.toSet()
         execute {
             if ((searchKey == key) || key.isNotEmpty()) {
                 searchModel.cancelSearch()
                 searchID = System.currentTimeMillis()
                 searchBookLiveData.postValue(emptyList())
                 searchKey = key
+                activeSourceUrls = requestedSourceUrls
                 hasMore = true
             }
             if (searchKey.isEmpty()) {
                 return@execute
             }
-            searchModel.search(searchID, searchKey)
+            searchModel.search(searchID, searchKey, activeSourceUrls)
         }
     }
 
