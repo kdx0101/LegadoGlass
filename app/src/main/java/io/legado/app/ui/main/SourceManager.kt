@@ -151,9 +151,13 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                         TextButton({ draft = null }, enabled = !saving) { Text("取消", color = Ink) }
                         TextButton(::saveOrder, enabled = !saving) { Text(if (saving) "保存中" else "完成", color = Jade) }
                     } else {
-                        Text("导入", Modifier.clip(CircleShape).background(Jade).inkClick(true) {
-                            focus.clearFocus(); panel = SourcePanel.Import
-                        }.padding(horizontal = 16.dp, vertical = 9.dp), color = Paper, fontSize = 14.sp)
+                        IconButton({ focus.clearFocus(); panel = SourcePanel.Import }) {
+                            Box(Modifier.size(36.dp).clip(CircleShape).background(Jade),
+                                contentAlignment = Alignment.Center) {
+                                Icon(painterResource(R.drawable.ic_add), "导入书源",
+                                    Modifier.size(24.dp), tint = Paper)
+                            }
+                        }
                         IconButton({ focus.clearFocus(); panel = SourcePanel.Tools }) {
                             Icon(painterResource(R.drawable.ic_more), "书源工具", tint = Ink)
                         }
