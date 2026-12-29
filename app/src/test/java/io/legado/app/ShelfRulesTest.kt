@@ -52,4 +52,19 @@ class ShelfRulesTest {
         assertEquals(listOf(fresh),books.inGroup(UPDATED_GROUP,0))
         assertEquals(listOf(failed),books.shelfFilter(48))
     }
+
+    @Test fun shelfToolbarCollapsesOnlyAfterHeroScrolls() {
+        assertFalse(shelfToolbarCompact(88, 88, 24, false))
+        assertFalse(shelfToolbarCompact(64, 88, 24, true))
+        assertTrue(shelfToolbarCompact(63, 88, 24, true))
+        assertFalse(shelfToolbarCompact(null, 88, 24, false))
+        assertTrue(shelfToolbarCompact(null, 88, 24, true))
+    }
+
+    @Test fun primaryDockRoutesExcludeSecondarySettings() {
+        assertEquals(listOf("shelf", "discover", "settings"), primaryShelfRoutes(true))
+        assertEquals(listOf("shelf", "settings"), primaryShelfRoutes(false))
+        assertFalse("advancedSettings" in primaryShelfRoutes(true))
+        assertFalse("networkTools" in primaryShelfRoutes(true))
+    }
 }

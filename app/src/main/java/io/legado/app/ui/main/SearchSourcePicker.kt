@@ -46,10 +46,10 @@ internal fun SearchSourcePicker(
     onManage: () -> Unit
 ) {
     Box {
-        GlassPane(Modifier.height(32.dp).widthIn(max = 250.dp), 16.dp, dark = isSystemInDarkTheme()) {
+        GlassPane(Modifier.height(44.dp).widthIn(max = 250.dp), 16.dp, dark = isSystemInDarkTheme()) {
             Row(
                 Modifier.clickable(onClick = onExpand, role = Role.Button)
-                    .height(32.dp).padding(horizontal = 11.dp),
+                    .height(44.dp).padding(horizontal = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
@@ -66,7 +66,7 @@ internal fun SearchSourcePicker(
             }
         }
         if (expanded) {
-            val offset = with(LocalDensity.current) { IntOffset(0, 38.dp.roundToPx()) }
+            val offset = with(LocalDensity.current) { IntOffset(0, 50.dp.roundToPx()) }
             val maxWidth = (LocalConfiguration.current.screenWidthDp - 28).coerceAtLeast(1).dp
             Popup(
                 alignment = Alignment.TopStart,
@@ -112,7 +112,7 @@ internal fun SearchSourcePicker(
                         item {
                             SourceRangeHeading("指定书源")
                             Row(
-                                Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(12.dp))
+                                Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Jade.copy(.075f)).padding(horizontal = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -167,7 +167,7 @@ private fun SourceRangeHeading(title: String) {
 @Composable
 private fun SourceRangeRow(title: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(11.dp))
+        Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(11.dp))
             .background(if (selected) Jade.copy(.13f) else Color.Transparent)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 10.dp),

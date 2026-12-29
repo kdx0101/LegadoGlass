@@ -80,3 +80,14 @@ internal fun List<ShelfEntry>.sortedForShelf(order: Int): List<ShelfEntry> = whe
     }
     else -> sortedByDescending { it.book.latestChapterTime }
 }
+
+
+// The shelf grid has a pinned toolbar and one scrollable hero before its books.
+internal const val SHELF_HEADER_ITEM_COUNT = 2
+
+internal fun shelfToolbarCompact(heroTopPx: Int?, toolbarHeightPx: Int,
+                                 thresholdPx: Int, scrolledBeyondHero: Boolean): Boolean =
+    heroTopPx?.let { it < toolbarHeightPx - thresholdPx } ?: scrolledBeyondHero
+
+internal fun primaryShelfRoutes(showDiscovery: Boolean): List<String> =
+    if (showDiscovery) listOf("shelf", "discover", "settings") else listOf("shelf", "settings")

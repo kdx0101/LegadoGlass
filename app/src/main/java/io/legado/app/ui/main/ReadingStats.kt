@@ -256,8 +256,8 @@ private fun ReadingCalendar(stats: ReadingStats, today: LocalDate) {
 internal fun ReadingDetails(stats: ReadingStats?, today: LocalDate) {
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     if (stats == null) InkRipple() else LazyColumn(
-        modifier = Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper),
-        contentPadding = PaddingValues(bottom = bottom + 112.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = bottom + 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item { Trends(stats, today) }

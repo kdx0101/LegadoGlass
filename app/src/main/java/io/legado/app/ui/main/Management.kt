@@ -35,8 +35,8 @@ import java.io.File
 private fun ManagementFrame(title: String, back: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
     PageFrame(title, back) {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
-            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp), content = body)
+        Column(Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp), content = body)
     }
 }
 

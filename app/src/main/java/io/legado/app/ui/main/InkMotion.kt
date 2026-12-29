@@ -61,7 +61,7 @@ internal fun InkRipple(modifier: Modifier = Modifier.size(26.dp), pull: Float? =
         repeat(2) { i ->
             val t = if (pull == null) (phase + i * .5f) % 1f else phase * (1f - i * .4f)
             drawCircle(tint, radius * (.24f + .76f * t),
-                alpha = if (pull == null) 1f - t else .85f,
+                alpha = if (AppConfig.isEInkMode) 1f else if (pull == null) 1f - t else .85f,
                 style = Stroke(width = radius * .13f))
         }
     }
@@ -70,6 +70,7 @@ internal fun InkRipple(modifier: Modifier = Modifier.size(26.dp), pull: Float? =
 @Composable
 internal fun InkLandscape() {
     val ink = Jade
+    val eink = AppConfig.isEInkMode
     Canvas(Modifier.size(116.dp, 52.dp)) {
         scale(size.width / 116f, size.height / 52f, Offset.Zero) {
             fun ridge(alpha: Float, vararg points: Float) {
@@ -79,7 +80,8 @@ internal fun InkLandscape() {
                     lineTo(116f, 39f)
                     close()
                 }
-                drawPath(path, androidx.compose.ui.graphics.Brush.verticalGradient(
+                if (eink) drawPath(path, ink, style = Stroke(width = 1f))
+                else drawPath(path, androidx.compose.ui.graphics.Brush.verticalGradient(
                     listOf(ink.copy(alpha), ink.copy(0f)), 12f, 41f))
             }
             drawCircle(ink.copy(.32f), 7f, Offset(78f, 12f))

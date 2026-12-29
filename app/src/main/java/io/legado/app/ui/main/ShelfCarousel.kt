@@ -45,7 +45,7 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
         }
         val orderKey = remember(visible) { visible.map { it.book.bookUrl } }
         if (visible.isNotEmpty()) key(filter, order, orderKey) {
-            ShelfPages(host,visible,room,if (isSystemInDarkTheme()) Jade else Color(0xff388588),focusUrl,focus)
+            ShelfPages(host,visible,room,if (io.legado.app.help.config.AppConfig.isEInkMode || isSystemInDarkTheme()) Jade else Color(0xff388588),focusUrl,focus)
         }
     }
 }
@@ -56,9 +56,10 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
     // Start at a multiple of the real count. A singleton never scrolls.
     val tools = LocalShelfTools.current
     val style = LocalShelf.current
+    val eink = io.legado.app.help.config.AppConfig.isEInkMode
     val motion = InkAppearance.motionEnabled && style.show(ShelfOption.Motion)
-    val angle = listOf(25f,42f,55f)[style[ShelfOption.Angle]]
-    val depthEnabled = style.show(ShelfOption.Depth)
+    val angle = if (eink) 0f else listOf(25f,42f,55f)[style[ShelfOption.Angle]]
+    val depthEnabled = !eink && style.show(ShelfOption.Depth)
     val count = items.size
     val middle = if (count == 1) 0 else (100000 / count).coerceAtLeast(1) * count
     val initial = remember { items.indexOfFirst { it.book.bookUrl == focusUrl }.coerceAtLeast(0) }
@@ -91,9 +92,10 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
         val baseWidth = minOf(maxWidth * .51f, 272.dp, ((room - 528.dp) * (5f/7f)).coerceAtLeast(142.dp))
         val width = baseWidth * (.88f + .12f * style[ShelfOption.Size])
         val shift = (maxWidth - width * .86f) * (if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f)
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
+        if (!eink && android.os.Build.VERSION.SDK_INT >= 31) {
             // A blurred copy follows the actual cover palette, including offline artwork.
             androidx.compose.animation.Crossfade(selected.book, Modifier.align(Alignment.Center),
+                animationSpec = if (motion) androidx.compose.animation.core.tween(220) else androidx.compose.animation.core.snap(),
                 label = "cover wash") { cover ->
                 Jacket(cover.name,cover.author,cover.getDisplayCover(),cover.origin,
                     Modifier.width(width * 1.1f).blur(46.dp,BlurredEdgeTreatment.Unbounded).alpha(.095f))
@@ -123,9 +125,9 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                     alpha = 1f - .20f * depth
                     translationY = 4.dp.toPx() * depth
                 }.then(if (depth > .35f) Modifier.blur(((depth - .35f) * 1.8f).dp) else Modifier)
-                    .shadow((23f - 11f * depth).dp, shape, clip = false,
+                     .shadow(if (eink) 0.dp else (23f - 11f * depth).dp, shape, clip = false,
                         ambientColor = Color(0x70334846), spotColor = Color(0x9442352d))
-                    .shadow(5.dp,shape).background(Paper).combinedClickable(
+                    .shadow(if (eink) 0.dp else 5.dp,shape).background(Paper).combinedClickable(
                         onLongClick = { tools.open(entry) },
                         onClick = {
                             if (page == pager.currentPage) host.startActivityForBook(book)
@@ -150,11 +152,11 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
                     }
                     if (style.show(ShelfOption.Unread) && entry.unread > 0 && page == pager.currentPage) {
                         GlassPane(Modifier.align(Alignment.TopEnd).padding(9.dp),16.dp,layer,true) {
-                            Row(Modifier.background(Color.Black.copy(.24f)).padding(horizontal = 9.dp,vertical = 4.dp),
+                            Row(Modifier.background(if (eink) Color.White else Color.Black.copy(.24f)).padding(horizontal = 9.dp,vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Spacer(Modifier.size(6.dp).background(Color.White.copy(.58f),CircleShape))
+                                Spacer(Modifier.size(6.dp).background(if (eink) Color.Black else Color.White.copy(.58f),CircleShape))
                                 Text("未读 ${entry.unread}",Modifier.padding(start = 5.dp),fontSize = 12.sp,
-                                    lineHeight = 15.sp,color = Color.White)
+                                    lineHeight = 15.sp,color = if (eink) Color.Black else Color.White)
                             }
                         }
                     }
@@ -251,7 +253,8 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, details: () -> Unit, rea
                     val interaction = remember { MutableInteractionSource() }
                     val pressed by interaction.collectIsPressedAsState()
                     val scale by animateFloatAsState(if (pressed) .94f else 1f,
-                        androidx.compose.animation.core.spring(.62f,650f),label = "press")
+                        if (InkAppearance.motionEnabled) androidx.compose.animation.core.spring(.62f,650f)
+                         else androidx.compose.animation.core.snap(), label = "press")
                     Box(Modifier.scale(scale).weight(if (primary) 2.35f else 1f).heightIn(min = 45.dp).clip(shape)
                         .background(if (primary) accent else Color.Transparent)
                         .border(1.dp,if (primary) Color.Transparent else accent.copy(.34f),shape)

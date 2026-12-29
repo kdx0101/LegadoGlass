@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget.anima
 
 import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.InkAppearance
 import io.legado.app.help.config.AppConfig
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -8,7 +9,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import io.legado.app.R
@@ -27,17 +28,7 @@ class RotateLoading @JvmOverloads constructor(
 
     private var mPaint: Paint
 
-    private var loadingRectF: RectF? = null
-    private var shadowRectF: RectF? = null
-
-    private var topDegree = 10
-    private var bottomDegree = 190
-
-    private var arc: Float = 0.toFloat()
-
     private var thisWidth: Int = 0
-
-    private var changeBigger = true
 
     private var shadowPosition: Int = 0
 
@@ -53,8 +44,6 @@ class RotateLoading @JvmOverloads constructor(
         }
 
     private var speedOfDegree: Int = 0
-
-    private var speedOfArc: Float = 0.toFloat()
 
     private val shown = Runnable { this.startInternal() }
 
@@ -82,7 +71,6 @@ class RotateLoading @JvmOverloads constructor(
                 typedArray.getInt(R.styleable.RotateLoading_loading_speed, DEFAULT_SPEED_OF_DEGREE)
             typedArray.recycle()
         }
-        speedOfArc = (speedOfDegree / 4).toFloat()
         mPaint = Paint()
         mPaint.color = loadingColor
         mPaint.isAntiAlias = true
@@ -91,70 +79,34 @@ class RotateLoading @JvmOverloads constructor(
         mPaint.strokeCap = Paint.Cap.ROUND
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-
-        arc = 10f
-
-        loadingRectF =
-            RectF(
-                (2 * thisWidth).toFloat(),
-                (2 * thisWidth).toFloat(),
-                (w - 2 * thisWidth).toFloat(),
-                (h - 2 * thisWidth).toFloat()
-            )
-        shadowRectF = RectF(
-            (2 * thisWidth + shadowPosition).toFloat(),
-            (2 * thisWidth + shadowPosition).toFloat(),
-            (w - 2 * thisWidth + shadowPosition).toFloat(),
-            (h - 2 * thisWidth + shadowPosition).toFloat()
-        )
-    }
-
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (!isStarted) return
 
-        if (!isStarted) {
-            return
+        val radius = (minOf(width, height) * .46f - shadowPosition).coerceAtLeast(1f)
+        val x = width / 2f
+        val y = height / 2f
+        val animated = InkAppearance.motionEnabled && isShown
+        val duration = (1450L * DEFAULT_SPEED_OF_DEGREE / speedOfDegree.coerceAtLeast(1)).coerceAtLeast(300L)
+        val phase = if (animated) (SystemClock.uptimeMillis() % duration).toFloat() / duration else .65f
+        mPaint.color = if (AppConfig.isEInkMode) Color.BLACK else loadingColor
+        mPaint.alpha = 255
+        mPaint.style = Paint.Style.FILL
+        canvas.drawCircle(x, y, radius * .23f, mPaint)
+        mPaint.style = Paint.Style.STROKE
+        mPaint.strokeWidth = minOf(thisWidth.toFloat(), radius * .13f).coerceAtLeast(1f)
+        repeat(2) { i ->
+            val t = (phase + i * .5f) % 1f
+            mPaint.alpha = if (AppConfig.isEInkMode) 255 else ((1f - t) * 255f).toInt()
+            canvas.drawCircle(x, y, radius * (.24f + .76f * t), mPaint)
         }
+        mPaint.alpha = 255
+        if (animated) postInvalidateOnAnimation()
+    }
 
-        mPaint.color = Color.parseColor("#1a000000")
-        shadowRectF?.let {
-            canvas.drawArc(it, topDegree.toFloat(), arc, false, mPaint)
-            canvas.drawArc(it, bottomDegree.toFloat(), arc, false, mPaint)
-        }
-
-        mPaint.color = loadingColor
-        loadingRectF?.let {
-            canvas.drawArc(it, topDegree.toFloat(), arc, false, mPaint)
-            canvas.drawArc(it, bottomDegree.toFloat(), arc, false, mPaint)
-        }
-
-        topDegree += speedOfDegree
-        bottomDegree += speedOfDegree
-        if (topDegree > 360) {
-            topDegree -= 360
-        }
-        if (bottomDegree > 360) {
-            bottomDegree -= 360
-        }
-
-        if (changeBigger) {
-            if (arc < 160) {
-                arc += speedOfArc
-                invalidate()
-            }
-        } else {
-            if (arc > speedOfDegree) {
-                arc -= 2 * speedOfArc
-                invalidate()
-            }
-        }
-        if (arc >= 160 || arc <= 10) {
-            changeBigger = !changeBigger
-            invalidate()
-        }
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && isStarted) invalidate()
     }
 
     override fun onAttachedToWindow() {
@@ -205,6 +157,12 @@ class RotateLoading @JvmOverloads constructor(
 
     private fun startAnimator() {
         animate().cancel()
+        if (!InkAppearance.motionEnabled) {
+            scaleX = 1f
+            scaleY = 1f
+            visibility = VISIBLE
+            return
+        }
         animate().scaleX(1.0f)
             .scaleY(1.0f)
             .setListener(object : AnimatorListenerAdapter() {

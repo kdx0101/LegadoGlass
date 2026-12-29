@@ -109,7 +109,7 @@ internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier, showFinished: Bool
         else -> return
     }
     Text(label,
-        modifier.background(if (entry.failed) Color(0xff955541) else Color(0xff326968),RoundedCornerShape(7.dp))
+        modifier.background(if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (entry.failed) Color(0xff955541) else Color(0xff326968),RoundedCornerShape(7.dp))
             .padding(horizontal = 4.dp,vertical = 2.dp),color = Color.White,fontSize = 10.sp,lineHeight = 13.sp,maxLines = 1)
 }
 

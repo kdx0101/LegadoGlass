@@ -35,13 +35,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import androidx.lifecycle.asFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
+import io.legado.app.ui.book.search.SearchRunStatus
 import io.legado.app.ui.book.search.SearchSourceRange
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
@@ -89,31 +89,46 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     var submitted by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable(query.trim()) { mutableIntStateOf(0) }
     val shelfKeys = remember(books) { books.map { it.name to it.author }.toSet() }
-    val remote by remember(vm) { vm.searchBookLiveData.asFlow() }.collectAsStateWithLifecycle(emptyList())
-    val busy by remember(vm) { vm.isSearchLiveData.asFlow() }.collectAsStateWithLifecycle(false)
+    val progress by vm.searchProgress.collectAsStateWithLifecycle()
     var pickerExpanded by remember { mutableStateOf(false) }
     var selectedRange by rememberSaveable { mutableStateOf(SearchSourceRange.ALL) }
     val sources by remember { appDb.bookSourceDao.flowNovelSources() }.collectAsStateWithLifecycle(emptyList())
     val selectedSources = SearchSourceRange.resolve(selectedRange, sources)
+    val selectedSourceUrls = selectedSources.map { it.bookSourceUrl }.toSet()
     val local = remember(books,query) {
-        books.filter { it.name.contains(query.trim(),true) || it.author.contains(query.trim(),true) }
+        val keyword = query.trim()
+        if (keyword.isEmpty()) emptyList() else
+            books.filter { it.name.contains(keyword,true) || it.author.contains(keyword,true) }
     }
+    val searched = submitted.isNotEmpty() && query.trim() == submitted &&
+        selectedSourceUrls.isNotEmpty() && progress.matches(submitted, selectedSourceUrls)
+    val remote = if (searched) progress.results else emptyList()
+    val busy = searched && progress.isRunning
+    var confirmClear by remember { mutableStateOf(false) }
     val history by remember { appDb.searchKeywordDao.flowByTime() }
         .collectAsStateWithLifecycle(emptyList())
     val focus = LocalFocusManager.current
     var seedPending by rememberSaveable(seed) { mutableStateOf(seed.isNotBlank()) }
-    fun submit() {
+    fun submit(keyword: String = query) {
         seedPending = false
         focus.clearFocus()
         section = 0
-        submitted = query.trim()
-        if (submitted.isNotEmpty()) {
-            vm.saveSearchKey(submitted)
-            if (selectedSources.isNotEmpty()) {
-                vm.search(submitted, selectedSources.map { it.bookSourceUrl }.toSet())
+        val term = keyword.trim()
+        submitted = term
+        if (term.isNotEmpty()) {
+            vm.saveSearchKey(term)
+            if (selectedSourceUrls.isNotEmpty()) {
+                vm.search(term, selectedSourceUrls)
             } else {
                 vm.stop()
             }
+        }
+    }
+    fun changeQuery(value: String) {
+        query = value
+        if (submitted.isNotEmpty() && value.trim() != submitted) {
+            vm.stop()
+            submitted = ""
         }
     }
     val requester = remember { FocusRequester() }
@@ -121,10 +136,22 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     DisposableEffect(vm) { onDispose { vm.stop() } }
     LaunchedEffect(Unit) { if (seed.isBlank()) requester.requestFocus() }
     LaunchedEffect(seedPending, sources) {
-        if (seedPending && sources.isNotEmpty()) {
-            seedPending = false
-            submit()
+        if (seedPending && sources.isNotEmpty()) submit()
+    }
+    // A book source can be disabled while the search overlay is open. Do not show
+    // old results as if they belonged to the newly selected group.
+    LaunchedEffect(selectedSourceUrls, submitted, progress.sourceUrls) {
+        val active = vm.searchProgress.value
+        if (submitted.isNotEmpty() && active.query == submitted &&
+            active.sourceUrls != null && active.sourceUrls != selectedSourceUrls) {
+            vm.stop()
+            submitted = ""
         }
+    }
+    if (confirmClear) InkConfirm("清空搜索历史？", "将删除全部搜索记录。", "清空",
+        { confirmClear = false }) {
+        vm.clearHistory()
+        confirmClear = false
     }
     Box(Modifier.fillMaxSize().background(Ink.copy(.15f))
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
@@ -141,7 +168,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         GlassPane(Modifier.weight(1f).height(46.dp),23.dp,dark = isSystemInDarkTheme()) {
             Row(Modifier.fillMaxSize().padding(start = 15.dp,end = 6.dp),verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_search),null,Modifier.size(20.dp),tint = Ink)
-                BasicTextField(query, { query = it },Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(requester),
+                BasicTextField(query, ::changeQuery,Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(requester),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
                     singleLine = true, cursorBrush = SolidColor(Jade),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -175,10 +202,47 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 }
                 pickerExpanded = false
             },
-            onManage = { pickerExpanded = false; focus.clearFocus(); host.sourceManagerVisible = true }
+            onManage = {
+                vm.stop()
+                submitted = ""
+                pickerExpanded = false
+                focus.clearFocus()
+                host.sourceManagerVisible = true
+            }
         )
-        if (query.isBlank()) return@Column
         Spacer(Modifier.height(10.dp))
+        // The empty-query state used to return before its history row could ever render.
+        if (query.isBlank()) {
+            if (history.isNotEmpty()) GlassPane(Modifier.fillMaxWidth(),24.dp,dark = isSystemInDarkTheme()) {
+                Column(Modifier.background(Paper.copy(.94f)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("最近搜索", Modifier.weight(1f), color = Ink,
+                            fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        TextButton({ confirmClear = true }) {
+                            Text("清空", color = Jade, fontSize = 13.sp)
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp)) {
+                        items(history.take(12), key = { it.word }) { key ->
+                            Row(Modifier.clip(CircleShape).background(Jade.copy(.1f)),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text(key.word, Modifier.widthIn(max = 170.dp).inkClick {
+                                    query = key.word
+                                    submit(key.word)
+                                }.padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink, fontSize = 14.sp)
+                                IconButton({ vm.deleteHistory(key) }, Modifier.size(40.dp)) {
+                                    Icon(painterResource(R.drawable.ic_baseline_close), "删除搜索记录 ${key.word}",
+                                        Modifier.size(16.dp), tint = Jade)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
         GlassPane(Modifier.fillMaxWidth().weight(1f,fill = false),24.dp,dark = isSystemInDarkTheme()) {
         Column(Modifier.background(Paper.copy(.94f)).padding(horizontal = 16.dp,vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
@@ -190,8 +254,31 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             Spacer(Modifier.weight(1f))
             TextButton({ if(busy) vm.stop() else submit() }) { Text(if (busy) "停止" else "搜索", Modifier.background(Jade, CircleShape).padding(horizontal = 18.dp, vertical = 7.dp), color = Paper) }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Jade)
-        val searched = selectedSources.isNotEmpty() && submitted.isNotEmpty() && query.trim() == submitted
+        if (searched) {
+            val summary = when (progress.status) {
+                SearchRunStatus.SEARCHING -> if (progress.page == 1) "正在搜索" else "正在加载第 ${progress.page} 页"
+                SearchRunStatus.STOPPED -> "已停止"
+                SearchRunStatus.FAILED -> "搜索失败"
+                else -> if (progress.page > 1) "第 ${progress.page} 页完成" else "搜索完成"
+            }
+            Text("$summary · 已搜索 ${progress.completed}/${progress.total} 个书源 · ${remote.size} 本",
+                Modifier.padding(start = 5.dp, bottom = 5.dp), color = Jade, fontSize = 12.sp,
+                lineHeight = 19.sp)
+            if (progress.total > 0) LinearProgressIndicator(
+                progress = { progress.fraction },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(CircleShape),
+                color = Jade, trackColor = Jade.copy(.12f)
+            ) else if (busy) {
+                if (InkAppearance.motionEnabled) LinearProgressIndicator(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp), color = Jade
+                ) else LinearProgressIndicator(
+                    progress = { 0f }, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    color = Jade, trackColor = Jade.copy(.12f)
+                )
+            }
+            if (progress.failed > 0) Text("${progress.failed} 个书源搜索失败",
+                Modifier.padding(start = 5.dp, bottom = 4.dp), color = Ink.copy(.68f), fontSize = 12.sp)
+        }
         if (searched) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).selectableGroup()
                 .background(Jade.copy(.09f), CircleShape).padding(3.dp)) {
@@ -207,25 +294,6 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         }
         val resultScroll = remember(query.trim(), section, submitted) { LazyListState() }
         LazyColumn(state = resultScroll, contentPadding = PaddingValues(bottom = 12.dp)) {
-            if (query.isBlank() && history.isNotEmpty()) item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 8.dp)) {
-                    items(history.take(12), key = { it.word }) { key ->
-                        Row(Modifier.clip(CircleShape).background(Jade.copy(.1f)),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(key.word, Modifier.widthIn(max = 170.dp).inkClick {
-                                query = key.word
-                                submit()
-                            }.padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink, fontSize = 14.sp)
-                            IconButton({ vm.deleteHistory(key) }, Modifier.size(40.dp)) {
-                                Icon(painterResource(R.drawable.ic_baseline_close), "删除搜索记录 ${key.word}",
-                                    Modifier.size(16.dp), tint = Jade)
-                            }
-                        }
-                    }
-                }
-            }
             if (selectedSources.isNotEmpty() && local.isEmpty() && query.trim() != submitted) item {
                 Text("书架暂无匹配，点击搜索查找在线书籍", Modifier.padding(vertical = 14.dp), color = Ink.copy(.7f), fontSize = 14.sp)
             }
@@ -247,13 +315,18 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             } else if (searched && section != 1) {
                 item {
                     Text(when {
+                        progress.status == SearchRunStatus.FAILED -> progress.error ?: "搜索失败，请重试"
+                        progress.status == SearchRunStatus.STOPPED -> if (remote.isEmpty()) "搜索已停止，暂无结果" else "已保留 ${remote.size} 个在线结果"
                         busy -> "正在搜索 · 已找到 ${remote.size} 本"
                         remote.isEmpty() -> "暂无在线结果，试试其他书名或作者"
                         else -> "在线结果 · ${remote.size} 本"
                     }, Modifier.padding(vertical = 10.dp), color = Jade, fontSize = 14.sp)
                 }
-                if (remote.isEmpty()) item {
-                    if (busy) InkRipple() else TextButton({ submit() }) { Text("重新搜索", color = Jade) }
+                if (remote.isEmpty() || progress.status == SearchRunStatus.FAILED ||
+                    progress.status == SearchRunStatus.STOPPED) item {
+                    if (busy) InkRipple() else TextButton({ submit() }) {
+                        Text("重新搜索", color = Jade)
+                    }
                 }
                 itemsIndexed(remote) { index, result ->
                     DiscoveryBook(result, null, index == 0, index == remote.lastIndex,
@@ -265,7 +338,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                         }
                     }
                 }
-                if (remote.isNotEmpty() && vm.hasMore && !busy) item {
+                if (remote.isNotEmpty() && progress.hasMore && !busy) item {
                     TextButton({ vm.search("") }, Modifier.fillMaxWidth()) { Text("加载更多", color = Jade) }
                 }
             }

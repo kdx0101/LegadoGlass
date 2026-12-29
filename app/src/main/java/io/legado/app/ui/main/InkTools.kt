@@ -20,7 +20,7 @@ import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.R
 import io.legado.app.help.config.AppConfig
 
-internal fun View.inkInset(radius: Int = 16) {
+internal fun View.inkInset(radius: Int = InkGlass.controlRadius) {
     background = GradientDrawable().apply {
         cornerRadius = context.dp(radius).toFloat()
         setColor(if (AppConfig.isNightTheme) 0x208fbfb7 else 0x15639990)
@@ -43,7 +43,7 @@ internal fun View.inkEditor() {
             androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.text, 166))
         field.hintTextColor = ColorStateList.valueOf(accent)
         if (field.boxBackgroundMode != TextInputLayout.BOX_BACKGROUND_NONE) {
-            val corner = context.dp(16).toFloat()
+            val corner = context.dp(InkGlass.controlRadius).toFloat()
             field.setBoxCornerRadii(corner, corner, corner, corner)
             field.boxStrokeColor = accent
             field.boxStrokeWidth = context.dp(1)
@@ -54,11 +54,11 @@ internal fun View.inkEditor() {
     }
     fields.filterIsInstance<EditText>().forEach {
         it.setTextColor(InkPalette.text)
-        it.setHintTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.text, 155))
+        it.setHintTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.text, 180))
         if (it.parent?.parent !is TextInputLayout && it.parent !is TextInputLayout &&
             it !is SearchView.SearchAutoComplete && it.parent !is NumberPicker) {
             fun field(focused: Boolean, enabled: Boolean = true) = GradientDrawable().apply {
-                cornerRadius = context.dp(16).toFloat()
+                cornerRadius = context.dp(InkGlass.controlRadius).toFloat()
                 setColor(if (AppConfig.isNightTheme) 0x168fbfb7 else 0x12639990)
                 setStroke(context.dp(if (focused) 2 else 1),
                     if (focused && enabled) InkPalette.accent
@@ -78,14 +78,14 @@ internal fun View.inkEditor() {
                 maxOf(right, context.dp(12)), maxOf(bottom, context.dp(8)))
         }
         if (it !is SearchView.SearchAutoComplete && it.parent !is NumberPicker)
-            it.minimumHeight = maxOf(it.minimumHeight, context.dp(48))
+            it.minimumHeight = maxOf(it.minimumHeight, context.dp(InkGlass.actionHeight))
         it.highlightColor = 0x5071bcae
     }
 }
 
 internal fun View.inkForm() {
     if (AppConfig.isEInkMode) return
-    inkSurface(24)
+    inkSurface(InkGlass.panelRadius)
     findViewById<Toolbar>(R.id.tool_bar)?.inkBar(AppConfig.isNightTheme)
     inkEditor()
     findViewById<TextView>(R.id.tv_ok)?.inkAction(true)

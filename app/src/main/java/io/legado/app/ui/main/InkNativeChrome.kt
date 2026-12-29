@@ -59,7 +59,7 @@ internal fun View.inkNativeControls() {
         when (node) {
             is SearchView -> {
                 if (node.getTag(R.id.ink_search_styled) != true) {
-                    node.inkInset(24)
+                    node.inkInset(InkGlass.panelRadius)
                     node.setTag(R.id.ink_search_styled, true)
                     node.findViewById<View>(androidx.appcompat.R.id.search_plate)
                         ?.setBackgroundColor(Color.TRANSPARENT)
@@ -68,7 +68,7 @@ internal fun View.inkNativeControls() {
                 }
                 node.findViewById<TextView>(androidx.appcompat.R.id.search_src_text)?.apply {
                     setTextColor(InkPalette.text)
-                    setHintTextColor(ColorUtils.setAlphaComponent(InkPalette.text, 155))
+                    setHintTextColor(ColorUtils.setAlphaComponent(InkPalette.text, 180))
                 }
             }
             is SwitchCompat -> node.inkSwitch()
@@ -117,7 +117,7 @@ internal fun View.inkLegacyDialog(adaptsKeyboard: Boolean) {
     // Purpose-built Compose reader panels/preview canvases have no native
     // toolbar; their own appearance must not be overwritten.
     if (bar == null && card === this) return
-    if (card !== this && adaptsKeyboard) card.inkSurface(26)
+    if (card !== this && adaptsKeyboard) card.inkSurface(InkGlass.panelRadius)
     bar?.let {
         if (it.getTag(R.id.ink_bar_styled) != true) it.inkBar(AppConfig.isNightTheme)
         else it.inkToolbarMenus()
@@ -138,10 +138,16 @@ internal fun View.inkLegacyDialog(adaptsKeyboard: Boolean) {
 internal fun ListView.inkDialogList() {
     if (AppConfig.isEInkMode) return
     val color = ColorUtils.setAlphaComponent(InkPalette.accent, 35)
-    selector = RippleDrawable(ColorStateList.valueOf(color), null, GradientDrawable().apply {
-        cornerRadius = context.dp(16).toFloat()
-        setColor(Color.WHITE)
-    })
+    fun highlight(tint: Int) = GradientDrawable().apply {
+        cornerRadius = context.dp(InkGlass.controlRadius).toFloat()
+        setColor(tint)
+    }
+    selector = if (InkAppearance.motionEnabled)
+        RippleDrawable(ColorStateList.valueOf(color), null, highlight(Color.WHITE))
+    else android.graphics.drawable.StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), highlight(color))
+        addState(intArrayOf(), highlight(Color.TRANSPARENT))
+    }
     divider = android.graphics.drawable.ColorDrawable(ColorUtils.setAlphaComponent(InkPalette.accent, 23))
     dividerHeight = context.dp(1)
     clipToPadding = false
@@ -150,9 +156,10 @@ internal fun ListView.inkDialogList() {
 }
 
 internal fun Window.inkFloatingDialog() {
+    if (!InkAppearance.motionEnabled) setWindowAnimations(0)
     if (AppConfig.isEInkMode) return
     setBackgroundDrawableResource(R.drawable.bg_popup_menu)
-    setDimAmount(InkGlass.dim)
+    setDimAmount(InkGlass.modalDim)
     if (android.os.Build.VERSION.SDK_INT >= 31) {
         setBackgroundBlurRadius(context.dp(18) * InkAppearance.blur / 100)
     }

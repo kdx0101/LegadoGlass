@@ -1,5 +1,6 @@
 package io.legado.app.ui.browser
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.res.Configuration
 import android.graphics.Color
@@ -9,6 +10,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
@@ -19,6 +22,8 @@ import io.legado.app.ui.main.InkGlass
 import io.legado.app.ui.main.InkPalette
 import io.legado.app.ui.main.dp
 import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.inkTick
+import kotlin.math.abs
 
 /**
  * A separate floating window lets the same browser keep its cookies, headers,
@@ -28,6 +33,10 @@ class ReaderCommentActivity : WebViewActivity() {
     override val readerComment = true
     override val useSharedInkChrome = false
     override val useSharedInkActivityMotion = false
+
+    private var expanded = false
+    private var handle: View? = null
+    private var sheetAnimator: ValueAnimator? = null
 
     override fun initTheme() {
         setTheme(R.style.AppTheme_ReaderCommentSheet)
@@ -43,6 +52,7 @@ class ReaderCommentActivity : WebViewActivity() {
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         super.onActivityCreated(savedInstanceState)
+        expanded = savedInstanceState?.getBoolean(KEY_EXPANDED) ?: false
         setFinishOnTouchOutside(true)
         window.setBackgroundDrawableResource(android.R.color.transparent)
         window.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -83,27 +93,75 @@ class ReaderCommentActivity : WebViewActivity() {
         resizeSheet()
     }
 
-    private fun resizeSheet() {
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(KEY_EXPANDED, expanded)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun finish() {
+        sheetAnimator?.cancel()
+        sheetAnimator = null
+        super.finish()
+    }
+
+    override fun onDestroy() {
+        sheetAnimator?.cancel()
+        sheetAnimator = null
+        handle = null
+        super.onDestroy()
+    }
+
+    private fun resizeSheet(animate: Boolean = false) {
         val config = resources.configuration
-        val height = ReaderCommentSheetSize.heightDp(
-            config.screenHeightDp, config.orientation == Configuration.ORIENTATION_LANDSCAPE
-        )
+        val height = dp(ReaderCommentSheetSize.heightDp(
+            config.screenHeightDp, config.orientation == Configuration.ORIENTATION_LANDSCAPE, expanded
+        ))
         val width = config.screenWidthDp.takeIf { it > 0 }?.coerceAtMost(640)
-        window.setLayout(width?.let { dp(it) } ?: WindowManager.LayoutParams.MATCH_PARENT,
-            dp(height))
+            ?.let { dp(it) } ?: WindowManager.LayoutParams.MATCH_PARENT
+        sheetAnimator?.cancel()
+        sheetAnimator = null
+        val current = window.attributes.height
+        if (animate && InkAppearance.motionEnabled && !AppConfig.isEInkMode && current > 0 && current != height) {
+            // Keep one WebView instance and animate only its window's height.
+            sheetAnimator = ValueAnimator.ofInt(current, height).apply {
+                duration = 180L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { window.setLayout(width, it.animatedValue as Int) }
+                start()
+            }
+        } else {
+            window.setLayout(width, height)
+        }
+        handle?.contentDescription = if (expanded) "评论已展开，点击或下滑缩小"
+            else "评论已缩小，点击或上拉展开，下滑关闭"
+    }
+
+    private fun changeDetent(value: Boolean) {
+        if (expanded == value) return
+        expanded = value
+        handle?.inkTick()
+        resizeSheet(animate = true)
+    }
+
+    private fun applyDrag(deltaY: Float) {
+        when (ReaderCommentSheetSize.dragAction(expanded, deltaY / resources.displayMetrics.density)) {
+            ReaderCommentSheetSize.DragAction.EXPAND -> changeDetent(true)
+            ReaderCommentSheetSize.DragAction.COLLAPSE -> changeDetent(false)
+            ReaderCommentSheetSize.DragAction.CLOSE -> { handle?.inkTick(); finish() }
+            ReaderCommentSheetSize.DragAction.NONE -> Unit
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun installDragHandle() {
-        val handleHeight = dp(24)
+        val handleHeight = dp(30)
         binding.llView.layoutParams = (binding.llView.layoutParams as FrameLayout.LayoutParams).apply {
             topMargin = handleHeight
         }
         binding.customWebView.layoutParams = (binding.customWebView.layoutParams as FrameLayout.LayoutParams).apply {
             topMargin = handleHeight
         }
-        val handle = FrameLayout(this).apply {
-            contentDescription = "下滑或点击关闭评论"
+        val grip = FrameLayout(this).apply {
             isClickable = true
             isFocusable = true
             addView(View(context).apply {
@@ -113,16 +171,30 @@ class ReaderCommentActivity : WebViewActivity() {
                         ColorUtils.setAlphaComponent(InkPalette.accent, 100))
                 }
             }, FrameLayout.LayoutParams(dp(38), dp(4), Gravity.CENTER))
-            setOnClickListener { finish() }
+            // Accessibly toggle the same two detents by tapping the grip.
+            setOnClickListener { changeDetent(!expanded) }
+            var downX = 0f
             var downY = 0f
+            var dragged = false
+            val slop = ViewConfiguration.get(context).scaledTouchSlop
             setOnTouchListener { v, event ->
                 when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> { downY = event.rawY; true }
-                    MotionEvent.ACTION_MOVE -> true
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        dragged = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (abs(event.rawX - downX) > slop || abs(event.rawY - downY) > slop)
+                            dragged = true
+                        true
+                    }
                     MotionEvent.ACTION_UP -> {
-                        val delta = event.rawY - downY
-                        if (delta > dp(56)) finish()
-                        else if (kotlin.math.abs(delta) < dp(12)) v.performClick()
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (!dragged && abs(dx) < slop && abs(dy) < slop) v.performClick()
+                        else if (abs(dy) > abs(dx)) applyDrag(dy)
                         true
                     }
                     MotionEvent.ACTION_CANCEL -> true
@@ -130,8 +202,13 @@ class ReaderCommentActivity : WebViewActivity() {
                 }
             }
         }
-        binding.root.addView(handle, FrameLayout.LayoutParams(
+        handle = grip
+        binding.root.addView(grip, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, handleHeight, Gravity.TOP
         ))
+    }
+
+    private companion object {
+        const val KEY_EXPANDED = "readerCommentExpanded"
     }
 }

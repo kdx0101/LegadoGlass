@@ -157,7 +157,7 @@ internal fun ShelfImport(close: () -> Unit, local: () -> Unit, scan: () -> Unit,
 
 @Composable
 internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, groups: () -> Unit,
-    importFile: () -> Unit, cache: () -> Unit, appearance: () -> Unit) {
+    importFile: () -> Unit, cache: () -> Unit, appearance: () -> Unit, filter: (() -> Unit)? = null) {
     Popup(Alignment.TopEnd, IntOffset(0,with(LocalDensity.current) { 48.dp.roundToPx() }),
         onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         val reveal = remember { Animatable(if (InkAppearance.motionEnabled) 0f else 1f) }
@@ -170,6 +170,7 @@ internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, groups: () -> Uni
         }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (filter != null) ShelfCardRow("筛选当前书架",R.drawable.ic_sort) { close(); filter() }
                 ShelfCardRow("书籍管理",R.drawable.ic_lake_open_book) { close(); manage() }
                 ShelfCardRow("分组管理",R.drawable.ic_groups) { close(); groups() }
                 ShelfCardRow("书籍导入",R.drawable.ic_folder_outline) { close(); importFile() }

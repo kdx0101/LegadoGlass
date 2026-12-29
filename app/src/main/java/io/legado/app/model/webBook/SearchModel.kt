@@ -10,11 +10,12 @@ import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.utils.getPrefBoolean
-import io.legado.app.utils.mapParallelSafe
+import io.legado.app.utils.mapParallel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,9 +23,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import splitties.init.appCtx
@@ -50,16 +49,16 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
             .newFixedThreadPool(min(threadCount, AppConst.MAX_THREAD)).asCoroutineDispatcher()
     }
 
-    fun search(searchId: Long, key: String, sourceUrls: Set<String>? = null) {
+    /** The view model serializes commands, and each old worker is joined before state is reused. */
+    suspend fun search(searchId: Long, key: String, sourceUrls: Set<String>?, runId: Long) {
+        searchJob?.cancelAndJoin()
+        searchJob = null
         if (searchId != mSearchId) {
-            if (key.isEmpty()) {
-                return
-            }
+            if (key.isEmpty()) return
             searchKey = key
-            if (mSearchId != 0L) {
-                close()
-            }
-            searchBooks.clear()
+            searchPool?.close()
+            searchPool = null
+            searchBooks = arrayListOf()
             // The Compose global search supplies an explicit enabled-source snapshot.
             // An empty or stale selection must never silently expand to all sources.
             bookSourceParts = if (sourceUrls == null) {
@@ -68,7 +67,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
                 appDb.bookSourceDao.allEnabledPart.filter { it.bookSourceUrl in sourceUrls }
             }
             if (bookSourceParts.isEmpty()) {
-                callBack.onSearchCancel(NoStackTraceException("启用书源为空"))
+                callBack.onSearchCancel(runId, NoStackTraceException("启用书源为空"))
                 return
             }
             mSearchId = searchId
@@ -77,45 +76,68 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
         } else {
             searchPage++
         }
-        startSearch()
+        startSearch(runId)
     }
 
-    private fun startSearch() {
+    private fun startSearch(runId: Long) {
         val precision = appCtx.getPrefBoolean(PreferKey.precisionSearch)
+        val parts = bookSourceParts.toList()
+        val total = parts.size
+        var completed = 0
+        var failed = 0
         var hasMore = false
+        var aborted = false
         searchJob = scope.launch(searchPool!!) {
+            callBack.onSearchStart(runId, total)
             flow {
-                for (bs in bookSourceParts) {
-                    bs.getBookSource()?.takeIf { it.bookSourceType !in 1..2 }?.let {
-                        emit(it)
-                    }
+                for (bs in parts) {
                     workingState.first { it }
+                    emit(bs)
                 }
-            }.onStart {
-                callBack.onSearchStart()
-            }.mapParallelSafe(threadCount) {
-                withTimeout(30000L) {
-                    WebBook.searchBookAwait(
-                        it, searchKey, searchPage,
-                        filter = { name, author ->
-                            !precision || name.contains(searchKey) ||
-                                    author.contains(searchKey)
-                        })
+            }.mapParallel(threadCount) { part ->
+                // Each attempted source contributes exactly once, even when it fails or times out.
+                // A canceled job still throws, rather than counting canceled sources as failures.
+                try {
+                    val source = part.getBookSource()?.takeIf { it.bookSourceType !in 1..2 }
+                        ?: throw NoStackTraceException("书源不可用")
+                    withTimeout(30000L) {
+                        WebBook.searchBookAwait(
+                            source, searchKey, searchPage,
+                            filter = { name, author ->
+                                !precision || name.contains(searchKey) ||
+                                        author.contains(searchKey)
+                            })
+                    }
+                } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    null
                 }
             }.onEach { items ->
-                for (book in items) {
-                    book.releaseHtmlData()
+                if (items == null) {
+                    failed++
+                } else {
+                    for (book in items) book.releaseHtmlData()
+                    hasMore = hasMore || items.isNotEmpty()
+                    appDb.searchBookDao.insert(*items.toTypedArray())
+                    mergeItems(items, precision)
                 }
-                hasMore = hasMore || items.isNotEmpty()
-                appDb.searchBookDao.insert(*items.toTypedArray())
-                mergeItems(items, precision)
+                completed++
                 currentCoroutineContext().ensureActive()
-                callBack.onSearchSuccess(searchBooks)
-            }.onCompletion {
-                if (it == null) callBack.onSearchFinish(searchBooks.isEmpty(), hasMore)
-            }.catch {
-                AppLog.put("书源搜索出错\n${it.localizedMessage}", it)
+                // SearchBook equality uses bookUrl, so snapshot origins as well as the list.
+                val snapshot = searchBooks.map { book ->
+                    book.copy().also { it.origins.addAll(book.origins) }
+                }
+                callBack.onSearchUpdate(runId, completed, failed, snapshot)
+            }.catch { error ->
+                currentCoroutineContext().ensureActive()
+                AppLog.put("书源搜索出错\n${error.localizedMessage}", error)
+                aborted = true
+                callBack.onSearchCancel(runId, error)
             }.collect()
+            currentCoroutineContext().ensureActive()
+            if (!aborted && completed == total) {
+                callBack.onSearchFinish(runId, searchBooks.isEmpty(), hasMore)
+            }
         }
     }
 
@@ -194,13 +216,14 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
         workingState.value = true
     }
 
-    fun cancelSearch() {
+    suspend fun cancelSearch() {
+        searchJob?.cancelAndJoin()
         close()
-        callBack.onSearchCancel()
     }
 
     fun close() {
         searchJob?.cancel()
+        searchJob = null
         searchPool?.close()
         searchPool = null
         mSearchId = 0L
@@ -208,10 +231,10 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
 
     interface CallBack {
         fun getSearchScope(): SearchScope
-        fun onSearchStart()
-        fun onSearchSuccess(searchBooks: List<SearchBook>)
-        fun onSearchFinish(isEmpty: Boolean, hasMore: Boolean)
-        fun onSearchCancel(exception: Throwable? = null)
+        fun onSearchStart(runId: Long, total: Int)
+        fun onSearchUpdate(runId: Long, completed: Int, failed: Int, searchBooks: List<SearchBook>)
+        fun onSearchFinish(runId: Long, isEmpty: Boolean, hasMore: Boolean)
+        fun onSearchCancel(runId: Long, exception: Throwable? = null)
     }
 
 }

@@ -47,14 +47,14 @@ private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
 internal fun Toolbar.inkBar(dark: Boolean) {
     setTag(R.id.ink_bar_styled, true)
     val ink = if (dark) InkPalette.moonWhite else 0xff142629.toInt()
-    frost(24,dark)
+    frost(InkGlass.panelRadius,dark)
     (layoutParams as? ViewGroup.MarginLayoutParams)?.let {
         val gap = (resources.displayMetrics.density * 12).toInt()
         it.setMargins(gap,gap/2,gap,gap)
         layoutParams = it
     }
     setTitleTextColor(ink)
-    setSubtitleTextColor(ink)
+    setSubtitleTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(ink, 194))
     inkToolbarMenus()
     post {
         navigationIcon?.mutate()?.setTint(ink)
@@ -81,17 +81,18 @@ internal fun inkDialog(view: View, toolbar: Toolbar, footer: View? = null) {
     val dark = AppConfig.isNightTheme
     view.background = InkPaper(view,dark)
     toolbar.inkBar(dark)
-    footer?.frost(18,dark)
+    footer?.frost(InkGlass.cardRadius,dark)
 }
 
 /** Keep native dialog controls and their listeners, with a common inset sheet. */
 internal fun androidx.fragment.app.DialogFragment.inkSheet() {
+    if (!InkAppearance.motionEnabled) dialog?.window?.setWindowAnimations(0)
     if (AppConfig.isEInkMode) return
     dialog?.window?.inkBottom()
     requireView().apply {
         outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {
-                outline.setRoundRect(0, 0, v.width, v.height, v.context.dp(28).toFloat())
+                outline.setRoundRect(0, 0, v.width, v.height, v.context.dp(InkGlass.panelRadius).toFloat())
             }
         }
         clipToOutline = true
@@ -112,15 +113,22 @@ internal fun android.widget.TextView.inkAction(primary: Boolean = false) {
         addState(intArrayOf(android.R.attr.state_pressed), zoom(.955f))
         addState(intArrayOf(), zoom(1f))
     }
-    val fill = if (primary) InkPalette.jade else 0x2264978b
-    background = android.graphics.drawable.RippleDrawable(
-        android.content.res.ColorStateList.valueOf(0x3364978b),
-        android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = context.dp(24).toFloat()
-            setColor(fill)
-        }, null)
+    val fill = if (primary) InkPalette.accent else 0x2264978b
+    fun surface(color: Int) = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = context.dp(InkGlass.panelRadius).toFloat()
+        setColor(color)
+    }
+    background = if (InkAppearance.motionEnabled) android.graphics.drawable.RippleDrawable(
+        android.content.res.ColorStateList.valueOf(0x3364978b), surface(fill), null)
+    else android.graphics.drawable.StateListDrawable().apply {
+        val pressed = androidx.core.graphics.ColorUtils.blendARGB(fill, InkPalette.text, .12f)
+        addState(intArrayOf(android.R.attr.state_pressed), surface(pressed))
+        addState(intArrayOf(), surface(fill))
+    }
     gravity = android.view.Gravity.CENTER
-    setTextColor(if (primary) Color.WHITE else InkPalette.accent)
-    minimumHeight = context.dp(42)
+    setTextColor(if (primary) {
+        if (AppConfig.isNightTheme) InkPalette.deep else Color.WHITE
+    } else InkPalette.accent)
+    minimumHeight = context.dp(InkGlass.actionHeight)
     setPadding(context.dp(15), context.dp(6), context.dp(15), context.dp(6))
 }

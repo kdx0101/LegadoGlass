@@ -126,12 +126,13 @@ private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, 
 @Composable
 internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier, compact: Boolean = false) {
     val dark = isSystemInDarkTheme()
-    val fill = if (dark) Color(0xff194a4b) else Color(0xffdbf1ed)
-    val ink = if (dark) Color(0xffbaf9ee) else Color(0xff155957)
+    val eink = io.legado.app.help.config.AppConfig.isEInkMode
+    val fill = if (eink) Color.White else if (dark) Color(0xff194a4b) else Color(0xffdbf1ed)
+    val ink = if (eink) Color.Black else if (dark) Color(0xffbaf9ee) else Color(0xff155957)
     Text(if (compact) "+$count" else "更新 +$count", modifier
         .clearAndSetSemantics { contentDescription = "新增 $count 章" }
         .background(fill.copy(.97f),CircleShape)
-        .border(.7.dp,ink.copy(.10f),CircleShape)
+        .border(.7.dp,ink.copy(if (eink) 1f else .10f),CircleShape)
         .padding(horizontal = if (compact) 4.dp else 7.dp,vertical = if (compact) 1.dp else 3.dp),
         fontSize = if (compact) 10.sp else 11.sp,lineHeight = 15.sp,fontWeight = FontWeight.SemiBold,
         color = ink,maxLines = 1,style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"))
@@ -149,10 +150,15 @@ internal fun ShelfSummary(entries: List<ShelfEntry>) {
 }
 
 @Composable
-internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: ShelfEntry?, top: Dp,
+internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: ShelfEntry?,
                         filter: Int, choose: (Int) -> Unit) {
-    Box(Modifier.padding(top = top + 58.dp)) { ShelfSummary(entries) }
-    Column(Modifier.fillMaxWidth().padding(top = top + 150.dp)) {
+    // This area scrolls away under the fixed shelf toolbar. Lay out only the sections
+    // the user enabled rather than reserving blank space for hidden cards.
+    Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 6.dp)) {
+        if (LocalShelf.current.show(ShelfOption.Summary)) {
+            ShelfSummary(entries)
+            Spacer(Modifier.height(9.dp))
+        }
         if (recent != null && LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
             val recentBooks = remember(entries,recent) {
                 (listOf(recent) + entries.filter { it.read > 0 }.sortedByDescending { it.book.durChapterTime })

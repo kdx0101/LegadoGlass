@@ -80,8 +80,8 @@ internal fun ReadingHistory(host: MainActivity, books: List<Book>, libraryKey: A
         InkRipple()
         return
     }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding().shelfFade(0.dp, bottom, Paper),
-        contentPadding = PaddingValues(bottom = bottom + 112.dp),
+    LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding(),
+        contentPadding = PaddingValues(bottom = bottom + 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = night) {

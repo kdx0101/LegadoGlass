@@ -31,6 +31,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.R
 import io.legado.app.data.appDb
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.source.SourceHelp
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.ui.book.manage.BookshelfManageViewModel
@@ -72,6 +73,15 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
         result.uri?.let { uri ->
             host.alert("导出成功", uri.toString()) { okButton { host.sendToClip(uri.toString()) } }
         }
+    }
+    val displayPrefs = remember(host) { host.getSharedPreferences("lake_source_manager", 0) }
+    var compactList by remember(displayPrefs) { mutableStateOf(displayPrefs.getBoolean("compact_list", false)) }
+    DisposableEffect(displayPrefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "compact_list" || key == null) compactList = displayPrefs.getBoolean("compact_list", false)
+        }
+        displayPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { displayPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var filter by rememberSaveable { mutableStateOf("") }
     var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -286,7 +296,8 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                             fontFamily = FontFamily.Serif, fontSize = 24.sp)
                         Text(if (sorting) "拖动右侧手柄 · ${draft?.size} 个书源" else if (batch)
                             "已选 ${validSelected.size} 个 · 当前列表 ${shown.size} 个" else
-                            "共 ${rows.size} 个 · 已启用 $enabled 个", color = Ink.copy(.74f), fontSize = 13.sp)
+                            "共 ${rows.size} 个 · 已启用 $enabled 个" + (if (compactList) " · 紧凑" else ""),
+                            color = Ink.copy(.74f), fontSize = 13.sp)
                     }
                     if (sorting) {
                         TextButton({ draft = null }, enabled = !saving) { Text("取消", color = Ink) }
@@ -382,11 +393,11 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                 }
                 val order = draft
                 if (order != null) {
-                    SourceReorder(order, list, saving) { draft = it }
+                    SourceReorder(order, list, saving, compactList) { draft = it }
                 } else {
                     LazyColumn(Modifier.fillMaxWidth().weight(1f), state = list,
                         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 3.dp, bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        verticalArrangement = Arrangement.spacedBy(if (compactList) 2.dp else 10.dp)) {
                         if (shown.isEmpty()) item {
                             InkStatus(if (rows.isEmpty()) "还没有书源" else "没有匹配的书源",
                                 action = if (rows.isEmpty()) "导入书源" else "清除筛选") {
@@ -398,7 +409,7 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                                 val checked = source.url in validSelected
                                 SourceCard(source, Modifier.selectable(checked, enabled = !busy, role = Role.Checkbox) {
                                     selected = if (source.url in selected) selected - source.url else selected + source.url
-                                }, checkMessage = checkProgress.results[source.url]) { InkCheck(checked) }
+                                }, checkMessage = checkProgress.results[source.url], compact = compactList) { InkCheck(checked) }
                             } else SourceSwipeCard(source, revealed == source.url,
                                 reveal = { revealed = if (it) source.url else null },
                                 edit = { focus.clearFocus(); edit(source) },
@@ -409,7 +420,7 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                                     else { target = source; panel = SourcePanel.Actions }
                                 },
                                 delete = { revealed = null; target = source; panel = SourcePanel.Delete },
-                                checkMessage = checkProgress.results[source.url])
+                                checkMessage = checkProgress.results[source.url], compact = compactList)
                         }
                     }
                     if (batch) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
@@ -439,7 +450,14 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
     when (panel) {
         SourcePanel.Tools -> InkSheet({ panel = null }) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                SheetTitle("书源工具", "长按卡片编辑，左滑删除")
+                SheetTitle("书源工具", "长按书源编辑，左滑删除")
+                SettingRow(if (compactList) "切换为普通卡片" else "切换为紧凑列表",
+                    if (compactList) R.drawable.ic_view_quilt else R.drawable.ic_shelf_list) {
+                    revealed = null
+                    compactList = !compactList
+                    displayPrefs.edit().putBoolean("compact_list", compactList).apply()
+                    panel = null
+                }
                 SettingRow("新建书源", R.drawable.ic_add) { panel = null; host.startActivity<BookSourceEditActivity>() }
                 SettingRow("分组管理", R.drawable.ic_folder_outline) { panel = SourcePanel.Groups }
                 SettingRow("批量与校验", R.drawable.ic_check) { beginBatch() }
@@ -660,19 +678,24 @@ private fun SourceNetworkImportSheet(back: () -> Unit, preview: (String) -> Unit
 
 @Composable
 private fun SourceCard(source: SourceRow, modifier: Modifier, checkMessage: String? = null,
-    trailing: @Composable () -> Unit) {
-    GlassPane(modifier.fillMaxWidth(), 21.dp, dark = isSystemInDarkTheme()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    compact: Boolean = false, trailing: @Composable () -> Unit) {
+    val content: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 58.dp else 74.dp)
+            .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 4.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)) {
             val accent = if (source.enabled) Jade else Ink.copy(.52f)
-            Box(Modifier.size(42.dp).background(accent.copy(.1f), RoundedCornerShape(14.dp)),
+            if (compact) {
+                Spacer(Modifier.size(3.dp, 28.dp).background(accent, CircleShape))
+            } else Box(Modifier.size(42.dp).background(accent.copy(.1f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center) {
                 Text(source.title.firstOrNull { it.isLetterOrDigit() }?.toString() ?: "源",
                     color = accent, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 21.sp)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 5.dp)) {
                 Text(source.title.ifBlank { source.url }, color = Ink.copy(if (source.enabled) 1f else .62f),
-                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    fontSize = if (compact) 15.sp else 16.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
                 val detail = buildList {
                     if (!source.enabled) add("已停用")
                     if (source.hasRules && source.explore) add("发现")
@@ -683,19 +706,29 @@ private fun SourceCard(source: SourceRow, modifier: Modifier, checkMessage: Stri
                 Text(detail.joinToString(" · "), color = Ink.copy(.64f), fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 checkMessage?.let {
-                    Text(it, color = if (it.startsWith("校验失败")) MaterialTheme.colorScheme.error else Jade,
+                    Text(it, color = if (AppConfig.isEInkMode) Ink else if (it.startsWith("校验失败")) MaterialTheme.colorScheme.error else Jade,
                         fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             trailing()
         }
     }
+    if (compact) {
+        // Flat, opaque rows improve density and keep the swipe reveal behind the row.
+        Column(modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Paper)) {
+            content()
+            HorizontalDivider(Modifier.padding(horizontal = 12.dp),
+                color = Ink.copy(if (AppConfig.isEInkMode) .4f else .12f))
+        }
+    } else {
+        GlassPane(modifier.fillMaxWidth(), 21.dp, dark = isSystemInDarkTheme()) { content() }
+    }
 }
 
 @Composable
 private fun SourceSwipeCard(source: SourceRow, revealed: Boolean, reveal: (Boolean) -> Unit,
     edit: () -> Unit, toggle: (Boolean) -> Unit, actions: () -> Unit, delete: () -> Unit,
-    checkMessage: String? = null) {
+    checkMessage: String? = null, compact: Boolean = false) {
     val width = with(LocalDensity.current) { 82.dp.toPx() }
     var drag by remember { mutableStateOf<Float?>(null) }
     val settled by androidx.compose.animation.core.animateFloatAsState(
@@ -703,9 +736,10 @@ private fun SourceSwipeCard(source: SourceRow, revealed: Boolean, reveal: (Boole
         if (drag != null || !InkAppearance.motionEnabled) androidx.compose.animation.core.snap()
         else androidx.compose.animation.core.spring(.95f, 540f), label = "source swipe")
     val x = drag ?: settled
-    val shape = RoundedCornerShape(21.dp)
+    val shape = RoundedCornerShape(if (compact) 10.dp else 21.dp)
     Box(Modifier.fillMaxWidth().clip(shape)) {
-        if (x < 0f) Box(Modifier.matchParentSize().background(Color(0xFFAE514A)), contentAlignment = Alignment.CenterEnd) {
+        if (x < 0f) Box(Modifier.matchParentSize().background(if (AppConfig.isEInkMode) Color.Black else Color(0xFFAE514A)),
+            contentAlignment = Alignment.CenterEnd) {
             Column(Modifier.width(82.dp).fillMaxHeight().inkClick(true, delete),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(painterResource(R.drawable.ic_outline_delete), null, Modifier.size(21.dp), tint = Color.White)
@@ -721,14 +755,15 @@ private fun SourceSwipeCard(source: SourceRow, revealed: Boolean, reveal: (Boole
                     drag = null
                 })
             .combinedClickable(onLongClickLabel = "编辑书源", onLongClick = edit, onClick = actions),
-            checkMessage = checkMessage) {
+            checkMessage = checkMessage, compact = compact) {
             InkToggle(source.enabled, toggle)
         }
     }
 }
 
 @Composable
-private fun SourceReorder(order: List<SourceRow>, list: LazyListState, saving: Boolean, change: (List<SourceRow>) -> Unit) {
+private fun SourceReorder(order: List<SourceRow>, list: LazyListState, saving: Boolean,
+    compact: Boolean, change: (List<SourceRow>) -> Unit) {
     val latest by rememberUpdatedState(order)
     var moving by remember { mutableStateOf<String?>(null) }
     var top by remember { mutableFloatStateOf(0f) }
@@ -763,16 +798,16 @@ private fun SourceReorder(order: List<SourceRow>, list: LazyListState, saving: B
         }
     }
     LazyColumn(Modifier.fillMaxSize(), state = list, userScrollEnabled = moving == null,
-        contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 10.dp)) {
         itemsIndexed(order, key = { _, row -> row.url }) { index, row ->
             val active = moving == row.url
             SourceCard(row, Modifier.zIndex(if (active) 1f else 0f).graphicsLayer {
                 if (active) {
                     translationY = top - (list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == row.url }?.offset ?: 0)
-                    shadowElevation = 8.dp.toPx()
-                    shape = RoundedCornerShape(21.dp)
+                    shadowElevation = if (AppConfig.isEInkMode) 0f else 8.dp.toPx()
+                    shape = RoundedCornerShape(if (compact) 10.dp else 21.dp)
                 }
-            }) {
+            }, compact = compact) {
                 Box(Modifier.size(48.dp).semantics {
                     contentDescription = "拖动排序"
                     customActions = listOf(CustomAccessibilityAction("上移") { move(index, index - 1) },

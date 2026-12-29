@@ -241,8 +241,8 @@ internal fun LakeBackup(host: MainActivity) {
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     PageFrame("备份与同步", back = { host.onBackPressedDispatcher.onBackPressed() }) {
-        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
-            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+        Column(Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
             InkPanel(isSystemInDarkTheme(), Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

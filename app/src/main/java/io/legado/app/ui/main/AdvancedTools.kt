@@ -81,8 +81,8 @@ internal fun NetworkToolsPage(host: MainActivity, back: () -> Unit) {
         lines = value
     }
     PageFrame("网络与书源工具", back) {
-        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
-            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+        Column(Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
             SettingsGroup("网络") {
                 SettingsLink("并发任务数", R.drawable.ic_network_check, "$threads") {
                     number = NumberEdit("并发任务数", threads, 1, 999, 16, save = ::changeThreads)

@@ -119,8 +119,8 @@ internal fun RuleSettings(host: MainActivity, back: () -> Unit) {
     val toc by remember { appDb.txtTocRuleDao.observeAll() }.collectAsStateWithLifecycle(emptyList())
     val dictionary by remember { appDb.dictRuleDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
     PageFrame("规则管理", back) {
-        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
-            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+        Column(Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
             SettingsGroup("正文处理") {
                 SettingsLink("正文替换", R.drawable.ic_edit, "已启用 ${replacements.count { it.isEnabled }} 条") {
                     host.startActivity<ReplaceRuleActivity>()

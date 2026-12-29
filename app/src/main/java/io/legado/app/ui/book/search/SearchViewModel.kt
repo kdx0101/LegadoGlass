@@ -15,7 +15,14 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.model.webBook.SearchModel
 import io.legado.app.utils.ConflateLiveData
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.mapLatest
 import java.util.concurrent.ConcurrentHashMap
@@ -30,35 +37,61 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
     var searchFinishLiveData = MutableLiveData<Boolean>()
     var isSearchLiveData = MutableLiveData<Boolean>()
     var searchKey: String = ""
-    var hasMore = true
+    @Volatile var hasMore = true
     private var searchID = 0L
+    private val commandLock = Any()
+    private val commandMutex = Mutex()
+    private var runId = 0L
     // Null preserves the original search-scope behavior; a non-null set is session-local.
     private var activeSourceUrls: Set<String>? = null
+    private val mutableProgress = MutableStateFlow(SearchProgress())
+    internal val searchProgress = mutableProgress.asStateFlow()
+
+    // Hold the command lock while checking the token and publishing; queued callbacks
+    // from a canceled search or a previous scope must never replace the current screen.
+    private fun forActiveRun(id: Long, block: (SearchProgress) -> Unit) {
+        synchronized(commandLock) {
+            if (runId == id) block(mutableProgress.value)
+        }
+    }
+
     private val searchModel = SearchModel(viewModelScope, object : SearchModel.CallBack {
 
-        override fun getSearchScope(): SearchScope {
-            return searchScope
+        override fun getSearchScope(): SearchScope = searchScope
+
+        override fun onSearchStart(runId: Long, total: Int) = forActiveRun(runId) { state ->
+            mutableProgress.value = state.copy(total = total)
         }
 
-        override fun onSearchStart() {
-            isSearchLiveData.postValue(true)
-        }
-
-        override fun onSearchSuccess(searchBooks: List<SearchBook>) {
+        override fun onSearchUpdate(
+            runId: Long, completed: Int, failed: Int, searchBooks: List<SearchBook>
+        ) = forActiveRun(runId) { state ->
+            mutableProgress.value = state.copy(completed = completed, failed = failed, results = searchBooks)
             searchBookLiveData.postValue(searchBooks)
         }
 
-        override fun onSearchFinish(isEmpty: Boolean, hasMore: Boolean) {
-            this@SearchViewModel.hasMore = hasMore
-            isSearchLiveData.postValue(false)
-            searchFinishLiveData.postValue(isEmpty)
-        }
-
-        override fun onSearchCancel(exception: Throwable?) {
-            isSearchLiveData.postValue(false)
-            exception?.let {
-                context.toastOnUi(it.localizedMessage)
+        override fun onSearchFinish(runId: Long, isEmpty: Boolean, hasMore: Boolean) =
+            forActiveRun(runId) { state ->
+                val allFailed = state.total > 0 && state.failed == state.total
+                this@SearchViewModel.hasMore = hasMore && !allFailed
+                mutableProgress.value = state.copy(
+                    status = if (allFailed) SearchRunStatus.FAILED else SearchRunStatus.FINISHED,
+                    hasMore = this@SearchViewModel.hasMore,
+                    error = if (allFailed) "所有书源均搜索失败，请检查书源或网络" else null
+                )
+                isSearchLiveData.postValue(false)
+                if (!allFailed) searchFinishLiveData.postValue(isEmpty)
             }
+
+        override fun onSearchCancel(runId: Long, exception: Throwable?) = forActiveRun(runId) { state ->
+            hasMore = false
+            mutableProgress.value = state.copy(
+                status = if (exception == null) SearchRunStatus.STOPPED else SearchRunStatus.FAILED,
+                hasMore = false,
+                error = exception?.localizedMessage?.takeIf { it.isNotBlank() }
+            )
+            isSearchLiveData.postValue(false)
+            if (state.sourceUrls == null) exception?.let { context.toastOnUi(it.localizedMessage) }
         }
 
     })
@@ -99,27 +132,80 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
      */
     fun search(key: String, sourceUrls: Set<String>? = null) {
         val requestedSourceUrls = sourceUrls?.toSet()
-        execute {
-            if ((searchKey == key) || key.isNotEmpty()) {
-                searchModel.cancelSearch()
-                searchID = System.currentTimeMillis()
+        val command = synchronized(commandLock) {
+            val previous = mutableProgress.value
+            // An empty keyword is pagination only. Do not start a second worker while
+            // the current page runs, or load stale pages after stopping or a scope change.
+            val firstPage = key.isNotEmpty()
+            if (!firstPage && (searchKey.isEmpty() ||
+                    previous.status != SearchRunStatus.FINISHED || !previous.hasMore)) return
+            val id = ++runId
+            if (firstPage) {
+                searchID = id
                 searchBookLiveData.postValue(emptyList())
                 searchKey = key
                 activeSourceUrls = requestedSourceUrls
-                hasMore = true
             }
-            if (searchKey.isEmpty()) {
-                return@execute
+            hasMore = true
+            mutableProgress.value = if (firstPage) SearchProgress(
+                query = searchKey,
+                sourceUrls = activeSourceUrls,
+                status = SearchRunStatus.SEARCHING,
+                page = 1,
+                total = activeSourceUrls?.size ?: 0
+            ) else previous.copy(
+                status = SearchRunStatus.SEARCHING, page = previous.page + 1,
+                completed = 0, failed = 0, hasMore = false, error = null
+            )
+            isSearchLiveData.postValue(true)
+            SearchCommand(id, searchID, searchKey, activeSourceUrls)
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            commandMutex.withLock {
+                if (synchronized(commandLock) { command.runId != runId }) return@withLock
+                try {
+                    searchModel.search(command.searchId, command.query, command.sourceUrls, command.runId)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    forActiveRun(command.runId) { state ->
+                        hasMore = false
+                        mutableProgress.value = state.copy(
+                            status = SearchRunStatus.FAILED, hasMore = false,
+                            error = error.localizedMessage
+                        )
+                        isSearchLiveData.postValue(false)
+                        if (state.sourceUrls == null) context.toastOnUi(error.localizedMessage)
+                    }
+                }
             }
-            searchModel.search(searchID, searchKey, activeSourceUrls)
         }
     }
 
+    private data class SearchCommand(
+        val runId: Long, val searchId: Long, val query: String, val sourceUrls: Set<String>?
+    )
+
     /**
-     * 停止搜索
+     * 停止搜索。保留已找到的结果，同时立即忽略当前 worker 的后续回调。
      */
     fun stop() {
-        searchModel.cancelSearch()
+        val id = synchronized(commandLock) {
+            val nextRun = ++runId
+            hasMore = false
+            val current = mutableProgress.value
+            mutableProgress.value = current.copy(
+                status = if (current.status == SearchRunStatus.SEARCHING) SearchRunStatus.STOPPED else current.status,
+                hasMore = false
+            )
+            isSearchLiveData.postValue(false)
+            nextRun
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            commandMutex.withLock {
+                if (synchronized(commandLock) { id == runId }) searchModel.cancelSearch()
+            }
+        }
     }
 
     fun pause() {

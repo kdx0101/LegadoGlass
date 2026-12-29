@@ -1,6 +1,7 @@
 package io.legado.app.ui.widget.anima
 
 import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.InkAppearance
 import io.legado.app.help.config.AppConfig
 import android.content.Context
 import android.graphics.Canvas
@@ -71,6 +72,10 @@ class RefreshProgressBar @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
+        // Determinate progress remains accurate, but no pulse/tween in reduced-motion mode.
+        if (!InkAppearance.motionEnabled) {
+            secondDurProgress = if (isAutoLoading) secondMaxProgress / 2 else secondFinalProgress
+        }
         paint.color = bgColor
         bgRect.set(0, 0, measuredWidth, measuredHeight)
         canvas.drawRect(bgRect, paint)
@@ -102,6 +107,8 @@ class RefreshProgressBar @JvmOverloads constructor(
             )
             canvas.drawRect(fontRectF, paint)
         }
+
+        if (!InkAppearance.motionEnabled) return
 
         if (this.isAutoLoading) {
             if (secondDurProgress >= secondMaxProgress) {

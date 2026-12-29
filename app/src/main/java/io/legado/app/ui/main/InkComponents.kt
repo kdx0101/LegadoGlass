@@ -20,7 +20,16 @@ internal object InkGlass {
         (base + (10 - InkAppearance.transparency) / 100f).coerceIn(floor, 1f)
 
     const val dim = .26f
+    // One hierarchy for both native and Compose surfaces.
     const val shadow = 5
+    const val cardShadow = 1
+    const val panelRadius = 26
+    const val cardRadius = 18
+    const val controlRadius = 16
+    const val sheetGap = 12
+    const val actionHeight = 48
+    const val secondaryTextAlpha = .76f
+    val modalDim get() = if (AppConfig.isEInkMode) 0f else dim
     const val surfaceAlpha = .94f
     const val darkLakeAlpha = .52f
     const val motion = 210
@@ -34,13 +43,23 @@ internal object InkPalette {
     const val midnight = 0xff0c2026.toInt()
     const val moonWhite = 0xffe1ece9.toInt()
     const val moonGlow = 0x44b5e4dd
-    val text get() = if (AppConfig.isNightTheme) moonWhite else deep
-    val accent get() = if (AppConfig.isNightTheme) mint else jade
+    val text get() = if (AppConfig.isEInkMode) Color.BLACK else if (AppConfig.isNightTheme) moonWhite else deep
+    val accent get() = if (AppConfig.isEInkMode) Color.BLACK else if (AppConfig.isNightTheme) mint else jade
 }
 
 internal fun Context.dp(px: Int) = (px * resources.displayMetrics.density + .5f).toInt()
 
 internal fun View.frost(radius: Int, dark: Boolean = false) {
+    if (AppConfig.isEInkMode) {
+        background = GradientDrawable().apply {
+            cornerRadius = context.dp(radius).toFloat()
+            setColor(Color.WHITE)
+            setStroke(context.dp(1), Color.BLACK)
+        }
+        elevation = 0f
+        clipToOutline = true
+        return
+    }
     background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
         if (dark) intArrayOf(0xf52a454a.toInt(), 0xf5152c33.toInt())
         else intArrayOf(0xfaffffff.toInt(), 0xdee3f0f1.toInt(), 0xf4ffffff.toInt())
@@ -54,18 +73,20 @@ internal fun View.frost(radius: Int, dark: Boolean = false) {
 }
 
 
-internal fun View.inkSurface(radius: Int = 24, night: Boolean = AppConfig.isNightTheme) {
+internal fun View.inkSurface(radius: Int = InkGlass.panelRadius, night: Boolean = AppConfig.isNightTheme) {
     frost(radius, night)
+    if (AppConfig.isEInkMode) return
     (background as GradientDrawable).colors = if (night)
         intArrayOf(0xff233e45.toInt(), 0xff152d34.toInt(), 0xff1a343a.toInt())
     else intArrayOf(Color.WHITE, 0xffe9f4f2.toInt(), InkPalette.paper)
 }
 
 internal fun Window.inkBottom() {
-    val gap = context.dp(12)
+    val gap = context.dp(InkGlass.sheetGap)
     setBackgroundDrawableResource(android.R.color.transparent)
     addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-    setDimAmount(InkGlass.dim)
+    setDimAmount(InkGlass.modalDim)
+    if (!InkAppearance.motionEnabled) setWindowAnimations(0)
     if (android.os.Build.VERSION.SDK_INT >= 31 && !AppConfig.isEInkMode) {
         setBackgroundBlurRadius(context.dp(18) * InkAppearance.blur / 100)
     }
@@ -78,7 +99,9 @@ internal fun Context.inkHeader(label: String, close: () -> Unit) = LinearLayout(
     setPadding(dp(18), dp(6), dp(10), 0)
     addView(TextView(context).apply {
         text = label
-        textSize = 19f
+        textSize = 20f
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
         setTextColor(InkPalette.text)
         typeface = Typeface.DEFAULT_BOLD
     }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -93,8 +116,14 @@ internal fun Context.inkHeader(label: String, close: () -> Unit) = LinearLayout(
 
 internal fun View.inkCard(horizontal: Int = 14, vertical: Int = 4) {
     if (AppConfig.isEInkMode) return
-    frost(18, AppConfig.isNightTheme)
-    elevation = context.dp(2).toFloat()
+    // Lists use quiet, lightly outlined surfaces; save frosted gradients for the chrome.
+    background = GradientDrawable().apply {
+        cornerRadius = context.dp(InkGlass.cardRadius).toFloat()
+        setColor(if (AppConfig.isNightTheme) 0xff192e31.toInt() else 0xfff9fcfb.toInt())
+        setStroke(context.dp(1), if (AppConfig.isNightTheme) 0x334e7672 else 0x18639990)
+    }
+    elevation = context.dp(InkGlass.cardShadow).toFloat()
+    clipToOutline = true
     (layoutParams as? ViewGroup.MarginLayoutParams)?.let {
         it.setMargins(context.dp(horizontal),context.dp(vertical),context.dp(horizontal),context.dp(vertical))
         layoutParams = it
@@ -153,7 +182,7 @@ internal fun View.inkOptions(menu: Menu, title: String, fallback: () -> Unit) {
 
 internal fun View.inkPopup() {
     if (AppConfig.isEInkMode) return
-    inkSurface(22)
+    inkSurface(InkGlass.panelRadius)
     elevation = context.dp(4).toFloat()
 }
 
@@ -162,7 +191,7 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
     sheet.requestWindowFeature(Window.FEATURE_NO_TITLE)
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        inkSurface(28)
+        inkSurface(InkGlass.panelRadius)
         addView(inkHeader(title, sheet::dismiss))
     }
     val list = LinearLayout(this).apply {
@@ -179,8 +208,7 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
         })
         val block = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            frost(18, AppConfig.isNightTheme)
-            elevation = dp(1).toFloat()
+            inkCard(horizontal = 0, vertical = 0)
         }
         list.addView(block)
         items.forEach { item ->
@@ -236,6 +264,7 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
     val scroll = ScrollView(this).apply { addView(list) }
     body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     sheet.setContentView(body)
+    if (!InkAppearance.motionEnabled) sheet.window?.setWindowAnimations(0)
     sheet.show()
     if (InkAppearance.motionEnabled && !AppConfig.isEInkMode) {
         body.translationY = dp(22).toFloat()
@@ -253,14 +282,14 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
 internal fun com.google.android.material.tabs.TabLayout.inkSegments() {
     if (AppConfig.isEInkMode) return
     setSelectedTabIndicatorColor(Color.TRANSPARENT)
-    setTabTextColors(InkPalette.text, Color.WHITE)
+    setTabTextColors(InkPalette.text, if (AppConfig.isNightTheme) InkPalette.deep else Color.WHITE)
     tabRippleColor = null
     fun paint() {
         for (i in 0 until tabCount) {
             val tab = getTabAt(i)?.view ?: continue
             tab.background = GradientDrawable().apply {
                 cornerRadius = context.dp(22).toFloat()
-                setColor(if (i == selectedTabPosition) InkPalette.jade else Color.TRANSPARENT)
+                setColor(if (i == selectedTabPosition) InkPalette.accent else Color.TRANSPARENT)
             }.let { android.graphics.drawable.InsetDrawable(it, 0, context.dp(4), 0, context.dp(4)) }
         }
     }
@@ -285,14 +314,16 @@ internal fun ViewGroup.inkChoices() {
                 setColor(tint)
             }
             child.background = android.graphics.drawable.StateListDrawable().apply {
-                addState(checked,pill(InkPalette.jade))
-                addState(selected,pill(InkPalette.jade))
+                addState(checked,pill(InkPalette.accent))
+                addState(selected,pill(InkPalette.accent))
                 addState(intArrayOf(android.R.attr.state_pressed),pill(0x44469082))
                 addState(normal,pill(0x2264978b))
             }
             child.setTextColor(android.content.res.ColorStateList(
-                arrayOf(checked,selected,normal), intArrayOf(Color.WHITE, Color.WHITE, InkPalette.text)))
-            child.minimumHeight = context.dp(36)
+                arrayOf(checked,selected,normal), intArrayOf(
+                    if (AppConfig.isNightTheme) InkPalette.deep else Color.WHITE,
+                    if (AppConfig.isNightTheme) InkPalette.deep else Color.WHITE, InkPalette.text)))
+            child.minimumHeight = context.dp(InkGlass.actionHeight)
         }
     }
 }
@@ -304,20 +335,26 @@ internal fun androidx.appcompat.widget.SwitchCompat.inkSwitch() {
     thumbTintList = null
     trackTintList = null
     splitTrack = false
-    thumbDrawable = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
+    fun thumb(checked: Boolean) = android.graphics.drawable.InsetDrawable(GradientDrawable().apply {
         shape = GradientDrawable.OVAL
-        colors = intArrayOf(Color.WHITE, 0xffdeeeec.toInt())
+        colors = if (checked && AppConfig.isNightTheme) intArrayOf(InkPalette.deep, 0xff284244.toInt())
+            else intArrayOf(Color.WHITE, 0xffdeeeec.toInt())
         orientation = GradientDrawable.Orientation.TOP_BOTTOM
         setSize(context.dp(26), context.dp(26))
     },context.dp(3))
+    thumbDrawable = android.graphics.drawable.StateListDrawable().apply {
+        addState(intArrayOf(-android.R.attr.state_enabled), thumb(false))
+        addState(intArrayOf(android.R.attr.state_checked), thumb(true))
+        addState(intArrayOf(), thumb(false))
+    }
     fun track(tint: Int) = GradientDrawable().apply {
-        cornerRadius = context.dp(16).toFloat()
+        cornerRadius = context.dp(InkGlass.controlRadius).toFloat()
         setSize(context.dp(48), context.dp(32))
         setColor(tint)
     }
     trackDrawable = android.graphics.drawable.StateListDrawable().apply {
         addState(intArrayOf(-android.R.attr.state_enabled), track(if (AppConfig.isNightTheme) 0xff344746.toInt() else 0xffdbe4e1.toInt()))
-        addState(intArrayOf(android.R.attr.state_checked), track(InkPalette.jade))
-        addState(intArrayOf(), track(if (AppConfig.isNightTheme) 0xff576765.toInt() else 0xffbfcecc.toInt()))
+        addState(intArrayOf(android.R.attr.state_checked), track(InkPalette.accent))
+        addState(intArrayOf(), track(if (AppConfig.isNightTheme) 0xff607571.toInt() else 0xff7c9590.toInt()))
     }
 }

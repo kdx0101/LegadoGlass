@@ -402,7 +402,7 @@ class ReadMenu @JvmOverloads constructor(
         this.visible()
         binding.readerHeader.visible()
         binding.bottomMenu.visible()
-        if (anim) {
+        if (anim && io.legado.app.ui.main.InkAppearance.motionEnabled) {
             binding.readerHeader.startAnimation(menuTopIn)
             binding.bottomMenu.startAnimation(menuBottomIn)
         } else {
@@ -432,7 +432,7 @@ class ReadMenu @JvmOverloads constructor(
         callBack.onMenuHide()
         this.onMenuOutEnd = onMenuOutEnd
         if (this.isVisible) {
-            if (anim) {
+            if (anim && io.legado.app.ui.main.InkAppearance.motionEnabled) {
                 binding.readerHeader.startAnimation(menuTopOut)
                 binding.bottomMenu.startAnimation(menuBottomOut)
             } else {

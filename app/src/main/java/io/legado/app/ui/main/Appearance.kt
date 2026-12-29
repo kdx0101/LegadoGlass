@@ -92,7 +92,7 @@ private fun InkSlider(value: Float, range: ClosedFloatingPointRange<Float>, step
                 .padding(3.dp).background(Paper, CircleShape))
         },
         track = {
-            val fraction = (value - range.start) / (range.endInclusive - range.start)
+            val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
             Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Jade.copy(.14f))) {
                 Spacer(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(Jade))
             }
@@ -129,8 +129,8 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
     var fonts by remember { mutableStateOf(false) }
     PageFrame("外观设置", back) {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
-            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+        Column(Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
             LandscapePreview()
             SettingsGroup("主题与山水") {
                 ThemeSelector(host)
@@ -151,6 +151,10 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
                 }
             }
             SettingsGroup("液态玻璃") {
+                if (io.legado.app.help.config.AppConfig.isEInkMode) {
+                    Text("墨水屏模式使用纯色高对比界面，透明度和模糊设置将在退出墨水屏模式后生效。",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 13.sp)
+                }
                 GlassLevel("玻璃透明度", style.transparency, 40f) { style.transparency = it }
                 if (Build.VERSION.SDK_INT >= 31) {
                     GlassLevel("背景模糊", style.blur, 180f) { style.blur = it }
@@ -182,6 +186,10 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
                 }
             }
             SettingsGroup("交互反馈") {
+                if (io.legado.app.help.config.AppConfig.isEInkMode) {
+                    Text("墨水屏模式下关闭过渡和按压动效，退出后恢复你的设置。",
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 13.sp)
+                }
                 InteractionRow("过渡与按压动效", style.motion) { style.motion = it }
                 SettingsLine()
                 InteractionRow("轻触反馈", style.haptic) { style.haptic = it }

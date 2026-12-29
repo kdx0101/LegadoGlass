@@ -68,8 +68,8 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
     var showLanguages by remember { mutableStateOf(false) }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     PageFrame("通用设置", back) {
-        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
-            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+        Column(Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
             SettingsGroup("启动与更新") {
                 ToggleRow(PreferKey.defaultToRead, false, R.drawable.ic_lake_open_book,
                     "启动时继续阅读", "直接打开上次阅读的书籍")
@@ -118,8 +118,8 @@ internal fun AdvancedSettings(open: (String) -> Unit, back: () -> Unit) {
     val rules by remember { appDb.replaceRuleDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     PageFrame("高级设置", back) {
-        Column(Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper)
-            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 112.dp)) {
+        Column(Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
             SettingsGroup("规则") {
                 SettingsLink("规则管理", R.drawable.ic_toc, "替换规则 ${rules.count { it.isEnabled }} 条启用") {
                     open("rules")

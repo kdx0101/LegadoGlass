@@ -4,6 +4,9 @@ import android.graphics.drawable.BitmapDrawable
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import io.legado.app.ui.main.inkClick
+import io.legado.app.ui.main.inkPress
+import io.legado.app.ui.main.inkTick
+import io.legado.app.ui.main.InkAppearance
 import io.legado.app.ui.main.InkToggle
 import io.legado.app.help.config.AppConfig
 import io.legado.app.utils.ChineseUtils
@@ -15,6 +18,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -26,6 +30,8 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
@@ -50,8 +56,8 @@ internal fun InkSlider(value: Float, max: Int, modifier: Modifier, enabled: Bool
     val ink = LocalContentColor.current
     Slider(value,change,modifier,enabled = enabled && max > 0,valueRange = 0f..max.coerceAtLeast(1).toFloat(),
         thumb = {
-            Box(Modifier.size(20.dp).shadow(3.dp,CircleShape).background(Color.White,CircleShape)
-                .border(1.dp,jade.copy(.28f),CircleShape),contentAlignment = Alignment.Center) {
+            Box(Modifier.size(20.dp).shadow(if (AppConfig.isEInkMode) 0.dp else 3.dp,CircleShape).background(Color.White,CircleShape)
+                .border(1.dp,if (AppConfig.isEInkMode) Color.Black else jade.copy(.28f),CircleShape),contentAlignment = Alignment.Center) {
                 Spacer(Modifier.size(7.dp).background(jade,CircleShape))
             }
         },
@@ -73,37 +79,43 @@ internal fun ReaderHeader(state: Position, back: () -> Unit, details: () -> Unit
             )
         }.collectAsState(initial = false).value
     }
-    val ink = if (state.night) Color(0xffebf6f4) else Color(0xff16292a)
-    val jade = if (state.night) Color(0xff80daca) else Color(0xff007268)
-    InkPanel(state.night, Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 3.dp),
+    val night = state.night && !AppConfig.isEInkMode
+    val ink = if (AppConfig.isEInkMode) Color.Black else if (night) Color(0xffebf6f4) else Color(0xff16292a)
+    val jade = if (AppConfig.isEInkMode) Color.Black else if (night) Color(0xff80daca) else Color(0xff007268)
+    // Reserve the same two-line title area for every book; grow with system font size.
+    val headerHeight = maxOf(64.dp, with(LocalDensity.current) { 44.sp.toDp() } + 16.dp)
+    InkPanel(night, Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().height(headerHeight).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(back) {
-                Icon(painterResource(R.drawable.ic_arrow_right), "返回", Modifier.size(24.dp).rotate(180f), tint = ink)
+            ReaderIconAction(R.drawable.ic_arrow_right, "返回", ink, rotation = 180f, click = back)
+            Box(Modifier.weight(1f).fillMaxHeight().inkClick(tick = true, action = details)
+                .padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+                Text(state.bookName, color = ink, fontSize = 16.sp, lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = LocalTextStyle.current.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Text(state.bookName, Modifier.weight(1f).inkClick(action = details)
-                .heightIn(min = 44.dp).wrapContentHeight().padding(vertical = 9.dp),
-                color = ink, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
-                style = LocalTextStyle.current.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading),
-                maxLines = 3, overflow = TextOverflow.Ellipsis)
-            IconButton(search) {
-                Icon(painterResource(R.drawable.ic_search), "全文搜索", Modifier.size(24.dp), tint = ink)
-            }
-            val view = androidx.compose.ui.platform.LocalView.current
-            val scale by androidx.compose.animation.core.animateFloatAsState(
-                if (marked) 1.12f else 1f,
-                androidx.compose.animation.core.spring(dampingRatio = .46f), label = "书签")
-            IconButton({
-                view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-                bookmark()
-            }) {
-                Icon(painterResource(if (marked) R.drawable.ic_ink_bookmark_filled else R.drawable.ic_bookmark),
-                    if (marked) "取消书签" else "添加书签", Modifier.size(24.dp).scale(scale), tint = if (marked) jade else ink)
-            }
-            IconButton(options) {
-                Icon(painterResource(R.drawable.ic_more), "阅读选项", Modifier.size(23.dp), tint = ink)
-            }
+            ReaderIconAction(R.drawable.ic_search, "全文搜索", ink, click = search)
+            ReaderIconAction(if (marked) R.drawable.ic_ink_bookmark_filled else R.drawable.ic_bookmark,
+                if (marked) "取消书签" else "添加书签", if (marked) jade else ink, click = bookmark)
+            ReaderIconAction(R.drawable.ic_more, "阅读选项", ink, click = options)
         }
+    }
+}
+
+/** A single touch target and icon scale for the reader's recurring toolbar actions. */
+@Composable
+private fun ReaderIconAction(icon: Int, label: String, tint: Color, enabled: Boolean = true,
+                             rotation: Float = 0f, click: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val view = LocalView.current
+    Box(Modifier.size(48.dp).clip(CircleShape).inkPress(source)
+        .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button) {
+            view.inkTick()
+            click()
+        }, contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), label, Modifier.size(24.dp).rotate(rotation),
+            tint = if (enabled) tint else tint.copy(alpha = .38f))
     }
 }
 
@@ -111,8 +123,9 @@ internal fun ReaderHeader(state: Position, back: () -> Unit, details: () -> Unit
 @Composable
 internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Unit,
     brightness: (Int) -> Unit, closeOptions: () -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
-    val ink = if (state.night) Color(0xffebf6f4) else Color(0xff16292a)
-    val jade = if (state.night) Color(0xff80daca) else Color(0xff007268)
+    val night = state.night && !AppConfig.isEInkMode
+    val ink = if (AppConfig.isEInkMode) Color.Black else if (night) Color(0xffebf6f4) else Color(0xff16292a)
+    val jade = if (AppConfig.isEInkMode) Color.Black else if (night) Color(0xff80daca) else Color(0xff007268)
     var panel by remember(state.url) { mutableIntStateOf(-1) }
     var tab by androidx.compose.runtime.saveable.rememberSaveable(state.url) { mutableIntStateOf(0) }
     var sliding by remember(state.url,state.index,state.max) { mutableStateOf<Float?>(null) }
@@ -129,10 +142,10 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
         preview(true)
         onDispose { preview(false) }
     }
-    MaterialTheme(colorScheme = if (state.night) darkColorScheme(primary = jade,onSurface = ink, surface = Color(0xff304b4b))
+    MaterialTheme(colorScheme = if (night) darkColorScheme(primary = jade,onSurface = ink, surface = Color(0xff304b4b))
         else lightColorScheme(primary = jade,onSurface = ink, surface = Color.White)) {
         CompositionLocalProvider(LocalContentColor provides ink) {
-            InkPanel(state.night,Modifier.padding(12.dp).fillMaxWidth()) {
+            InkPanel(night,Modifier.padding(12.dp).fillMaxWidth()) {
                 Column(Modifier.padding(horizontal = 12.dp,vertical = 10.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp,vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically) {
@@ -144,9 +157,14 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             Modifier.inkClick(tick = true) { actions(16) }.padding(start = 8.dp, top = 7.dp, bottom = 7.dp),
                             color = jade, fontSize = 13.sp, maxLines = 1)
                         val autoLabel = if (state.autoPage) "停止自动翻页" else "开启自动翻页"
-                        Box(Modifier.size(44.dp).clip(CircleShape)
-                            .combinedClickable(onClickLabel = autoLabel, onClick = { actions(5) },
-                                onLongClickLabel = "调整自动翻页速度", onLongClick = { panel = 3 }),
+                        val autoSource = remember { MutableInteractionSource() }
+                        val autoView = LocalView.current
+                        Box(Modifier.size(48.dp).clip(CircleShape).inkPress(autoSource)
+                            .combinedClickable(interactionSource = autoSource, indication = null,
+                                role = Role.Button, onClickLabel = autoLabel,
+                                onClick = { autoView.inkTick(); actions(5) },
+                                onLongClickLabel = "调整自动翻页速度",
+                                onLongClick = { autoView.inkTick(); panel = 3 }),
                             contentAlignment = Alignment.Center) {
                             Icon(painterResource(if (state.autoPage) R.drawable.ic_pause_24dp else R.drawable.ic_reader_turn),
                                 autoLabel, Modifier.size(32.dp)
@@ -171,9 +189,8 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton({ step(-1) },enabled = state.index > 0) {
-                            Icon(painterResource(R.drawable.ic_arrow_right),"上一章",Modifier.size(26.dp).rotate(180f))
-                        }
+                        ReaderIconAction(R.drawable.ic_arrow_right, "上一章", ink,
+                            enabled = state.index > 0, rotation = 180f) { step(-1) }
                         InkSlider(current,state.max,Modifier.weight(1f),change = { sliding = it }) {
                             sliding?.roundToInt()?.takeIf { it != state.page }?.let {
                                 undo = state.index to state.chapterPos
@@ -181,21 +198,20 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             }
                             sliding = null
                         }
-                        IconButton({ step(1) },enabled = state.index < state.count-1) {
-                            Icon(painterResource(R.drawable.ic_arrow_right),"下一章",Modifier.size(26.dp))
-                        }
+                        ReaderIconAction(R.drawable.ic_arrow_right, "下一章", ink,
+                            enabled = state.index < state.count - 1) { step(1) }
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), color = jade.copy(.12f))
                     @Composable fun RowScope.tool(name: String, icon: Int?, click: () -> Unit) {
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                            .inkClick(tick = true, action = click).padding(vertical = 5.dp),
+                            .inkClick(tick = true, action = click).heightIn(min = 54.dp).padding(vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.height(27.dp), contentAlignment = Alignment.Center) {
                                 if (icon == null) Text("Aa", fontSize = 20.sp, fontWeight = FontWeight.Medium)
-                                else Icon(painterResource(icon), null, Modifier.size(23.dp),
+                                else Icon(painterResource(icon), null, Modifier.size(24.dp),
                                     tint = ink)
                             }
-                            Text(name, fontSize = 13.sp)
+                            Text(name, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     Row {
@@ -228,9 +244,9 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     ) { event, amount -> event.consume(); dy += amount }
                 } else Modifier
                 ModalBottomSheet(onDismissRequest = { close() },containerColor = Color.Transparent,
-                    scrimColor = Color(0xff0d2428).copy(if (panel == 2) .04f else .24f),dragHandle = null,
+                    scrimColor = Color(0xff0d2428).copy(if (AppConfig.isEInkMode) 0f else if (panel == 2) .04f else io.legado.app.ui.main.InkGlass.modalDim),dragHandle = null,
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-                    InkPanel(state.night,Modifier.fillMaxWidth().padding(12.dp).then(if (adjustable) Modifier.animateContentSize() else Modifier)) {
+                    InkPanel(night,Modifier.fillMaxWidth().padding(12.dp).then(if (adjustable && InkAppearance.motionEnabled) Modifier.animateContentSize() else Modifier)) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp,vertical = 12.dp)) {
                             Box(Modifier.fillMaxWidth().height(16.dp).then(handle), contentAlignment = Alignment.Center) {
                                 Spacer(Modifier.width(36.dp).height(4.dp).background(ink.copy(.24f),CircleShape))
@@ -240,9 +256,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                     Modifier.weight(1f),fontSize = 21.sp,fontWeight = FontWeight.Bold)
                                 if (panel == 2) Text("完成", Modifier.clip(CircleShape).background(jade.copy(.12f))
                                     .inkClick { close() }.padding(horizontal = 17.dp, vertical = 9.dp), color = jade)
-                                else IconButton({ close() }) {
-                                    Icon(painterResource(R.drawable.ic_baseline_close),"关闭",Modifier.size(20.dp))
-                                }
+                                else ReaderIconAction(R.drawable.ic_baseline_close, "关闭", ink, click = ::close)
                             }
                             when(panel) {
                                 1 -> {
