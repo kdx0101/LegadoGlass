@@ -1,0 +1,38 @@
+name: Build test APK
+on:
+  push:
+    branches:
+      - dot/build-apk-20261229
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Build debug APK
+        run: bash ./gradlew :app:assembleAppDebug --no-daemon --stacktrace --max-workers=2
+      - name: Verify debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find app/build/outputs/apk/app/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mozhou-test-APK
+          path: app/build/outputs/apk/app/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
