@@ -40,6 +40,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
     private var mSearchId = 0L
     private var searchPage = 1
     private var searchKey: String = ""
+    private var precision = false
     private var bookSourceParts = emptyList<BookSourcePart>()
     private var searchBooks = arrayListOf<SearchBook>()
     private var searchJob: Job? = null
@@ -64,6 +65,8 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
         if (searchId != mSearchId) {
             if (key.isEmpty()) return
             searchKey = key
+            // Global search filters the complete result set locally, including retries and later pages.
+            precision = sourceUrls == null && appCtx.getPrefBoolean(PreferKey.precisionSearch)
             searchPool?.close()
             searchPool = null
             searchBooks = arrayListOf()
@@ -88,7 +91,6 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
     }
 
     private fun startSearch(runId: Long, retry: Set<SearchAttempt> = emptySet(), keepMore: Boolean = false) {
-        val precision = appCtx.getPrefBoolean(PreferKey.precisionSearch)
         val parts = bookSourceParts.associateBy { it.bookSourceUrl }
         val batches = searchAttemptBatches(parts.keys, searchPage, retry)
         val total = batches.values.sumOf { it.size }

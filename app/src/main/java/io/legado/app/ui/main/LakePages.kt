@@ -46,6 +46,8 @@ import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
 import io.legado.app.ui.book.search.SearchRunStatus
 import io.legado.app.ui.book.search.SearchSourceRange
+import io.legado.app.ui.book.search.SearchMatch
+import io.legado.app.utils.getPrefString
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 
@@ -160,16 +162,30 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val sources by remember { appDb.bookSourceDao.flowNovelSources() }.collectAsStateWithLifecycle(emptyList())
     val selectedSources = SearchSourceRange.resolve(selectedRange, sources)
     val selectedSourceUrls = selectedSources.map { it.bookSourceUrl }.toSet()
-    val local = remember(books,query) {
+    var match by rememberSaveable {
+        mutableStateOf(SearchMatch.restore(host.getPrefString(SearchMatch.PREF), host.getPrefBoolean(PreferKey.precisionSearch)))
+    }
+    val placeholder = when (match) {
+        SearchMatch.TITLE -> "输入书名"
+        SearchMatch.AUTHOR -> "输入作者名"
+        SearchMatch.EXACT -> "完整书名或作者全名"
+        else -> "书名或作者"
+    }
+    fun chooseMatch(next: SearchMatch) {
+        match = next
+        host.putPrefString(SearchMatch.PREF, next.name)
+    }
+    val local = remember(books,query,match) {
         val keyword = query.trim()
         if (keyword.isEmpty()) emptyList() else
-            books.filter { it.name.contains(keyword,true) || it.author.contains(keyword,true) }
+            books.filter { match.matches(keyword, it.name, it.author) }
                 .sortedBy { searchRank(keyword, it.name, it.author) }
     }
     val searched = submitted.isNotEmpty() && query.trim() == submitted &&
         selectedSourceUrls.isNotEmpty() && progress.matches(submitted, selectedSourceUrls)
-    val remote = remember(searched, progress, submitted) {
-        if (searched) progress.results.sortedBy { searchRank(submitted, it.name, it.author) } else emptyList()
+    val remote = remember(searched, progress, submitted, match) {
+        if (searched) progress.results.filter { match.matches(submitted, it.name, it.author, online = true) }
+            .sortedBy { searchRank(submitted, it.name, it.author) } else emptyList()
     }
     val busy = searched && progress.isRunning
     var confirmClear by remember { mutableStateOf(false) }
@@ -243,7 +259,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { submit() }),
                     decorationBox = { field ->
-                        if (query.isEmpty()) Text("书名或作者",color = Ink.copy(.6f))
+                        if (query.isEmpty()) Text(placeholder, color = Ink.copy(.6f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         field()
                     })
                 if (query.isNotEmpty()) IconButton({
@@ -258,31 +274,43 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         Bubble(R.drawable.ic_baseline_close,"关闭搜索",close)
         }
         Spacer(Modifier.height(5.dp))
-        SearchSourcePicker(
-            sources, selectedRange, pickerExpanded,
-            onExpand = {
-                focus.clearFocus()
-                keyboard?.hide()
-                pickerExpanded = !pickerExpanded
-            },
-            onDismiss = { pickerExpanded = false },
-            onSelect = { range ->
-                if (selectedRange != range) {
-                    vm.stop()
-                    submitted = ""
-                    selectedRange = range
-                    section = 0
-                }
-                pickerExpanded = false
-            },
-            onManage = {
-                vm.stop()
-                submitted = ""
-                pickerExpanded = false
-                focus.clearFocus()
-                host.sourceManagerVisible = true
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f, fill = false)) {
+                SearchSourcePicker(
+                    sources, selectedRange, pickerExpanded,
+                    onExpand = {
+                        focus.clearFocus()
+                        keyboard?.hide()
+                        pickerExpanded = !pickerExpanded
+                    },
+                    onDismiss = { pickerExpanded = false },
+                    onSelect = { range ->
+                        if (selectedRange != range) {
+                            vm.stop()
+                            submitted = ""
+                            selectedRange = range
+                            section = 0
+                        }
+                        pickerExpanded = false
+                    },
+                    onManage = {
+                        vm.stop()
+                        submitted = ""
+                        pickerExpanded = false
+                        focus.clearFocus()
+                        host.sourceManagerVisible = true
+                    }
+                )
             }
-        )
+            Box(Modifier.widthIn(max = with(LocalDensity.current) { 68.dp + 56.sp.toDp() })) {
+                SearchMatchPicker(match, onExpand = {
+                    pickerExpanded = false
+                    focus.clearFocus()
+                    keyboard?.hide()
+                }, select = ::chooseMatch)
+            }
+        }
         Spacer(Modifier.height(10.dp))
         if (query.isBlank()) {
             if (history.isNotEmpty()) {
@@ -298,7 +326,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 )
             } else {
                 val hint = if (selectedSources.isEmpty()) "可搜索本地书架，启用书源后也能在线查找"
-                    else "输入书名或作者，搜索书架和 ${selectedSources.size} 个在线书源"
+                    else "${match.hint}，搜索范围为书架和 ${selectedSources.size} 个在线书源"
                 InkStatus(hint, action = if (selectedSources.isEmpty()) "管理书源" else null,
                     onAction = { focus.clearFocus(); keyboard?.hide(); host.sourceManagerVisible = true })
             }
@@ -358,7 +386,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 }
             }
         }
-        val resultScroll = remember(query.trim(), section, submitted) { LazyListState() }
+        val resultScroll = remember(query.trim(), section, submitted, match) { LazyListState() }
         LazyColumn(state = resultScroll, contentPadding = PaddingValues(bottom = 12.dp)) {
             if (selectedSources.isNotEmpty() && local.isEmpty() && query.trim() != submitted) item {
                 Text("书架暂无匹配，点击搜索查找在线书籍", Modifier.padding(vertical = 14.dp), color = Ink.copy(.7f), fontSize = 14.sp)
@@ -384,13 +412,16 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                         progress.status == SearchRunStatus.FAILED -> progress.error ?: "搜索失败，请重试"
                         progress.status == SearchRunStatus.STOPPED -> if (remote.isEmpty()) "搜索已停止，暂无结果" else "已保留 ${remote.size} 个在线结果"
                         busy -> "正在搜索 · 已找到 ${remote.size} 本"
+                        remote.isEmpty() && progress.results.isNotEmpty() -> "已加载的结果中没有符合「${match.label}」的书籍"
                         remote.isEmpty() -> "暂无在线结果，试试其他书名或作者"
                         else -> "在线结果 · ${remote.size} 本"
                     }, Modifier.padding(vertical = 10.dp), color = Jade, fontSize = 14.sp)
                 }
                 if (remote.isEmpty() || progress.status == SearchRunStatus.FAILED ||
                     progress.status == SearchRunStatus.STOPPED) item {
-                    if (busy) InkRipple() else TextButton({ submit() }) {
+                    if (busy) InkRipple() else if (remote.isEmpty() && progress.results.isNotEmpty() && match != SearchMatch.SMART) {
+                        TextButton({ chooseMatch(SearchMatch.SMART) }) { Text("查看全部相关结果", color = Jade) }
+                    } else TextButton({ submit() }) {
                         Text("重新搜索", color = Jade)
                     }
                 }
@@ -404,7 +435,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                         }
                     }
                 }
-                if (remote.isNotEmpty() && progress.hasMore && !busy) item {
+                if (progress.hasMore && !busy) item {
                     TextButton({ vm.search("") }, Modifier.fillMaxWidth()) { Text("加载更多", color = Jade) }
                 }
             }

@@ -41,6 +41,7 @@ import io.legado.app.R
 import io.legado.app.data.entities.BookSourcePart
 import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.book.search.SearchSourceRange
+import io.legado.app.ui.book.search.SearchMatch
 
 @Composable
 internal fun SearchSourcePicker(
@@ -55,31 +56,7 @@ internal fun SearchSourcePicker(
     val eink = AppConfig.isEInkMode
     val label = remember(selected, sources) { SearchSourceRange.labelWithCount(selected, sources) }
     Box {
-        // The pill looks slim, but its entire 48 dp row is a touch target.
-        Box(
-            Modifier.widthIn(max = 250.dp).heightIn(min = 48.dp)
-                .clip(CircleShape).clickable(role = Role.Button, onClick = onExpand),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Row(
-                Modifier.heightIn(min = 34.dp).clip(CircleShape)
-                    .background(if (eink) Paper else Jade.copy(if (expanded) .16f else .09f))
-                    .border(1.dp, if (eink) Ink else Jade.copy(.12f), CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Icon(painterResource(R.drawable.ic_ink_source_layers), null, Modifier.size(16.dp), tint = Jade)
-                Text(
-                    label, Modifier.widthIn(max = 180.dp), color = Jade, fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Icon(
-                    painterResource(if (expanded) R.drawable.ic_arrow_drop_up else R.drawable.ic_arrow_drop_down),
-                    if (expanded) "收起书源" else "选择书源", Modifier.size(17.dp), tint = Jade
-                )
-            }
-        }
+        SearchPill(label, R.drawable.ic_ink_source_layers, "书源", expanded, onExpand)
         if (expanded) {
             val configuration = LocalConfiguration.current
             val maxWidth = (configuration.screenWidthDp - 28).coerceAtLeast(1).dp
@@ -218,7 +195,7 @@ private fun SourceRangeHeading(title: String) {
 }
 
 @Composable
-private fun SourceRangeRow(title: String, selected: Boolean, count: Int? = null, onClick: () -> Unit) {
+private fun SourceRangeRow(title: String, selected: Boolean, count: Int? = null, hint: String? = null, onClick: () -> Unit) {
     val eink = AppConfig.isEInkMode
     val shape = RoundedCornerShape(11.dp)
     Row(
@@ -230,12 +207,85 @@ private fun SourceRangeRow(title: String, selected: Boolean, count: Int? = null,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(title, Modifier.weight(1f), color = if (selected) Jade else Ink,
-            fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (selected) Jade else Ink, fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (hint != null) Text(hint, color = Ink.copy(if (eink) 1f else .72f),
+                fontSize = 12.sp, lineHeight = 17.sp)
+        }
         if (count != null) Text(count.toString(), color = if (selected) Jade else Ink.copy(if (eink) 1f else .7f),
             fontSize = 12.sp)
         if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(17.dp), tint = Jade)
         else Spacer(Modifier.size(17.dp))
+    }
+}
+
+@Composable
+private fun SearchPill(label: String, icon: Int, kind: String, expanded: Boolean, onExpand: () -> Unit) {
+    val eink = AppConfig.isEInkMode
+    val compact = LocalConfiguration.current.screenWidthDp < 350 || LocalDensity.current.fontScale > 1.15f
+    // The pill looks slim, but its entire 48 dp row is a touch target.
+    Box(
+        Modifier.widthIn(max = 250.dp).heightIn(min = 48.dp)
+            .clip(CircleShape).clickable(role = Role.Button, onClick = onExpand),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            Modifier.heightIn(min = 34.dp).clip(CircleShape)
+                .background(if (eink) Paper else Jade.copy(if (expanded) .16f else .09f))
+                .border(1.dp, if (eink) Ink else Jade.copy(.12f), CircleShape)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (!compact) Icon(painterResource(icon), null, Modifier.size(16.dp), tint = Jade)
+            Text(
+                label, Modifier.weight(1f, fill = false), color = Jade, fontSize = 13.sp,
+                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                painterResource(if (expanded) R.drawable.ic_arrow_drop_up else R.drawable.ic_arrow_drop_down),
+                if (expanded) "收起$kind" else "选择$kind", Modifier.size(17.dp), tint = Jade
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SearchMatchPicker(selected: SearchMatch, onExpand: () -> Unit, select: (SearchMatch) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        SearchPill(selected.label, R.drawable.ic_sort, "匹配规则", expanded) {
+            onExpand()
+            expanded = true
+        }
+        if (expanded) {
+            val configuration = LocalConfiguration.current
+            val gap = with(LocalDensity.current) { 2.dp.roundToPx() }
+            val position = remember(gap) { SourcePickerPosition(gap) }
+            val eink = AppConfig.isEInkMode
+            Popup(popupPositionProvider = position, onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)) {
+                Surface(
+                    modifier = Modifier.width(minOf(272.dp, (configuration.screenWidthDp - 28).coerceAtLeast(1).dp))
+                        .heightIn(max = configuration.screenHeightDp.dp * .65f),
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (eink) Color.White else Paper.copy(alpha = InkGlass.opacity(.98f, .94f)),
+                    border = BorderStroke(1.dp, if (eink) Color.Black else Jade.copy(.16f)),
+                    shadowElevation = if (eink) 0.dp else InkGlass.shadow.dp
+                ) {
+                    LazyColumn(contentPadding = PaddingValues(10.dp)) {
+                        item { SourceRangeHeading("匹配规则") }
+                        items(SearchMatch.entries) { option ->
+                            SourceRangeRow(option.label, selected == option, hint = option.hint) {
+                                expanded = false
+                                select(option)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
