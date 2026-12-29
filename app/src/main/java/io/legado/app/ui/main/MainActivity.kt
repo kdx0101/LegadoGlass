@@ -55,6 +55,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     }
 
     internal var sourceManagerVisible by mutableStateOf(false)
+    internal val sourceImports = SourceImportController(this)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

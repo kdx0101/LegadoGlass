@@ -208,7 +208,7 @@ internal fun LakeHome(host: MainActivity) {
                 }
             }
         }
-        if (host.sourceManagerVisible) SourceManagerSheet(host) { host.sourceManagerVisible = false }
+        if (host.sourceManagerVisible) SourceManagerSheet(host, host.sourceImports) { host.sourceManagerVisible = false }
     }
 }
 

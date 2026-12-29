@@ -1,6 +1,8 @@
 package io.legado.app.ui.main
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -33,7 +35,9 @@ import io.legado.app.help.source.SourceHelp
 import io.legado.app.lib.dialogs.alert
 import io.legado.app.ui.book.manage.BookshelfManageViewModel
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
-import io.legado.app.ui.book.source.manage.BookSourceActivity
+import io.legado.app.utils.ACache
+import io.legado.app.utils.isAbsUrl
+import io.legado.app.utils.splitNotBlank
 import io.legado.app.ui.book.source.manage.BookSourceViewModel
 import io.legado.app.model.CheckSource
 import io.legado.app.utils.share
@@ -49,11 +53,12 @@ import kotlin.math.roundToInt
 internal data class SourceRow(val url: String, val title: String, val enabled: Boolean,
     val latency: Long, val group: String?, val login: Boolean, val hasRules: Boolean, val explore: Boolean)
 
-private enum class SourcePanel { Tools, Import, Actions, Delete, Groups, GroupName, GroupDelete, Batch, BatchDelete, Check }
+private enum class SourcePanel { Tools, Import, NetworkImport, Actions, Delete, Groups, GroupName, GroupDelete, Batch, BatchDelete, Check }
 private enum class GroupEdit { Create, Rename, Add, Remove }
 
 @Composable
-internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
+internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportController,
+    standalone: Boolean = false, legacyAction: Int = 0, onActionConsumed: () -> Unit = {}, close: () -> Unit) {
     val dao = appDb.bookSourceDao
     val rows by remember { dao.flowAll().map { all ->
         all.map { SourceRow(it.bookSourceUrl, it.bookSourceName, it.enabled, it.respondTime,
@@ -243,13 +248,28 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    // Legacy action intents are handled inside the new manager.
+    LaunchedEffect(legacyAction) {
+        if (legacyAction != 0) {
+            onActionConsumed()
+            when (legacyAction) {
+                R.id.menu_group_manage -> panel = SourcePanel.Groups
+                R.id.menu_add_book_source -> host.startActivity<BookSourceEditActivity>()
+                R.id.menu_import_onLine -> panel = SourcePanel.NetworkImport
+                R.id.menu_import_local -> imports.importSourceFile()
+                R.id.menu_import_qr -> imports.scanSourceQr()
+            }
+        }
+    }
+
+    val content: @Composable () -> Unit = {
         val focus = LocalFocusManager.current
         val night = isSystemInDarkTheme()
         val sorting = draft != null
         val compact = LocalConfiguration.current.screenHeightDp < 490
-        Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(.96f).imePadding()
-            .padding(horizontal = 9.dp).clip(RoundedCornerShape(28.dp)).background(Paper)) {
+        Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(if (standalone) 1f else .96f).imePadding()
+            .padding(horizontal = if (standalone) 0.dp else 9.dp)
+            .clip(RoundedCornerShape(if (standalone) 0.dp else 28.dp)).background(Paper)) {
             LakeArt(Modifier.fillMaxWidth().height(224.dp), carousel = true)
             Column(Modifier.fillMaxSize().background(Paper.copy(if (night) .15f else .27f))) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = if (compact) 4.dp else 15.dp,
@@ -393,6 +413,11 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
             }
         }
     }
+    if (standalone) {
+        BackHandler { back() }
+        Box(Modifier.fillMaxSize().background(Paper).safeDrawingPadding(),
+            contentAlignment = Alignment.Center) { content() }
+    } else Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) { content() }
     val current = target?.let { selected -> rows.find { it.url == selected.url } }
     when (panel) {
         SourcePanel.Tools -> InkSheet({ panel = null }) {
@@ -485,7 +510,8 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                 }
             }
         }
-        SourcePanel.Import -> SourceImportSheet(host) { panel = null }
+        SourcePanel.Import -> SourceImportSheet(imports) { panel = null }
+        SourcePanel.NetworkImport -> SourceImportSheet(imports, initialNetwork = true) { panel = null }
         SourcePanel.Actions -> if (current != null) InkSheet({ panel = null }) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SheetTitle(current.title, current.group.orEmpty().ifBlank { "未分组" })
@@ -522,17 +548,80 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
 }
 
 @Composable
-internal fun SourceImportSheet(host: MainActivity, close: () -> Unit) {
-    InkSheet(close) {
+internal fun SourceImportSheet(imports: SourceImportController, initialNetwork: Boolean = false, close: () -> Unit) {
+    var network by rememberSaveable { mutableStateOf(initialNetwork) }
+    if (network) {
+        SourceNetworkImportSheet(back = { if (initialNetwork) close() else network = false },
+            preview = { input ->
+                close()
+                imports.previewSourceImport(input)
+            })
+    } else InkSheet(close) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetTitle("导入书源", "选择导入方式")
-            fun launch(id: Int) {
+            SettingRow("网络链接", R.drawable.ic_web_outline) { network = true }
+            SettingRow("本地文件", R.drawable.ic_folder_outline) {
                 close()
-                host.startActivity<BookSourceActivity> { putExtra("sourceAction", id) }
+                imports.importSourceFile()
             }
-            SettingRow("网络链接", R.drawable.ic_web_outline) { launch(R.id.menu_import_onLine) }
-            SettingRow("本地文件", R.drawable.ic_folder_outline) { launch(R.id.menu_import_local) }
-            SettingRow("扫描二维码", R.drawable.ic_scan) { launch(R.id.menu_import_qr) }
+            SettingRow("扫描二维码", R.drawable.ic_scan) {
+                close()
+                imports.scanSourceQr()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceNetworkImportSheet(back: () -> Unit, preview: (String) -> Unit) {
+    val cache = remember { ACache.get(cacheDir = false) }
+    var history by remember {
+        mutableStateOf(cache.getAsString("bookSourceRecordKey")?.splitNotBlank(",")?.toList().orEmpty())
+    }
+    var input by rememberSaveable { mutableStateOf("") }
+    fun saveHistory(values: List<String>) {
+        history = values
+        cache.put("bookSourceRecordKey", values.joinToString(","))
+    }
+    InkSheet(back) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            SheetTitle("网络导入", "输入链接或粘贴书源 JSON，预览后再导入")
+            OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+                placeholder = { Text("输入或粘贴书源链接") },
+                minLines = 2, maxLines = 4, shape = RoundedCornerShape(20.dp))
+            if (history.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("导入历史", Modifier.weight(1f), color = Ink.copy(.68f), fontSize = 13.sp)
+                    TextButton({ saveHistory(emptyList()) }) { Text("清空", color = Jade) }
+                }
+                Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
+                    history.forEach { url ->
+                        Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(url, Modifier.weight(1f).inkClick(true) { input = url }
+                                .padding(vertical = 10.dp), color = Ink, fontSize = 13.sp,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            IconButton({ saveHistory(history.filterNot { it == url }) }) {
+                                Icon(painterResource(R.drawable.ic_baseline_close), "删除导入历史", tint = Ink.copy(.65f))
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(back, Modifier.weight(1f)) { Text("返回", color = Jade) }
+                Button({
+                    val value = input.trim()
+                    if (value.isAbsUrl()) saveHistory(listOf(value) + history.filterNot { it == value })
+                    preview(value)
+                }, Modifier.weight(2f), enabled = input.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
+                    Text("预览书源")
+                }
+            }
         }
     }
 }

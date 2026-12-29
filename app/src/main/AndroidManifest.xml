@@ -184,7 +184,7 @@
         <activity
             android:name=".ui.book.search.SearchActivity"
             android:launchMode="standard" />
-        <!-- 书源管理 -->
+        <!-- 书源管理兼容入口：使用新版 Compose 管理界面 -->
         <activity
             android:name=".ui.book.source.manage.BookSourceActivity"
             android:launchMode="singleTop"

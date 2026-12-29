@@ -311,7 +311,7 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
         }
     }
     var importing by rememberSaveable { mutableStateOf(false) }
-    if (importing) SourceImportSheet(host) { importing = false }
+    if (importing) SourceImportSheet(host.sourceImports) { importing = false }
     val model: DiscoveryModel = viewModel()
     chosen?.let { b ->
         InkSheet({ chosen = null }) {

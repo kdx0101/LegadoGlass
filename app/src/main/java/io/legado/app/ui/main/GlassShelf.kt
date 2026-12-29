@@ -23,7 +23,7 @@ internal fun showGlassSettings(host: Context) {
         ) { _, index ->
             when (index) {
                 0 -> if (host is MainActivity) host.sourceManagerVisible = true
-                    else host.startActivity<MainActivity> { action = MainActivity.OPEN_SOURCE_MANAGER }
+                    else host.startActivity<io.legado.app.ui.book.source.manage.BookSourceActivity>()
                 else -> host.startActivity<ConfigActivity> {
                     putExtra("configTag", if (index == 1) ConfigTag.BACKUP_CONFIG else ConfigTag.COVER_CONFIG)
                 }
