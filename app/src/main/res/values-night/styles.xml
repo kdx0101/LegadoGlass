@@ -1,10 +1,15 @@
 <resources>
 
-    <style name="Spinner" parent="android:Theme.Holo" />
+    <style name="Spinner" parent="android:Theme.Material">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:popupBackground">@drawable/bg_popup_menu</item>
+    </style>
 
     <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Dark">
         <item name="overlapAnchor">false</item>
-        <item name="colorAccent">@color/md_grey_100</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/primaryText</item>
+        <item name="android:textColorSecondary">@color/secondaryText</item>
     </style>
 
     <style name="Style.Shadow.Top" parent="android:Widget">

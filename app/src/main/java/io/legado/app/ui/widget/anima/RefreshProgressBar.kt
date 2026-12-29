@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.anima
 
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.help.config.AppConfig
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -22,8 +24,8 @@ class RefreshProgressBar @JvmOverloads constructor(
     var maxProgress = 100
     var secondMaxProgress = 100
     var bgColor = 0x00000000
-    var secondColor = -0x3e3e3f
-    var fontColor = -0xc9c9ca
+    var secondColor = if (AppConfig.isEInkMode) -0x3e3e3f else androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.accent, 120)
+    var fontColor = if (AppConfig.isEInkMode) -0xc9c9ca else InkPalette.accent
     var speed = 2
     var secondFinalProgress = 0
         private set

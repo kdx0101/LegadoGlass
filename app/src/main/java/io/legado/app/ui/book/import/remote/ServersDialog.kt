@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.import.remote
 
+import io.legado.app.ui.main.inkCard
 import io.legado.app.ui.main.inkTool
 import android.content.Context
 import android.content.DialogInterface
@@ -150,7 +151,8 @@ class ServersDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
             payloads: MutableList<Any>
         ) {
             if (payloads.isEmpty()) {
-                binding.root.setBackgroundColor(context.backgroundColor)
+                if (io.legado.app.help.config.AppConfig.isEInkMode) binding.root.setBackgroundColor(context.backgroundColor)
+                else binding.root.inkCard()
                 binding.rbServer.text = item.name
                 binding.rbServer.isChecked = item.id == selectServerId
             } else {

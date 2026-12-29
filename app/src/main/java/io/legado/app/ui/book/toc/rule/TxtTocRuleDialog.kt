@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.toc.rule
 
+import io.legado.app.ui.main.inkCard
 import io.legado.app.ui.main.inkTool
 import android.annotation.SuppressLint
 import android.content.Context
@@ -246,7 +247,8 @@ class TxtTocRuleDialog() : BaseDialogFragment(R.layout.dialog_toc_regex),
         ) {
             binding.apply {
                 if (payloads.isEmpty()) {
-                    root.setBackgroundColor(context.backgroundColor)
+                    if (io.legado.app.help.config.AppConfig.isEInkMode) root.setBackgroundColor(context.backgroundColor)
+                    else root.inkCard()
                     rbRegexName.text = item.name
                     titleExample.text = item.example
                     rbRegexName.isChecked = item.name == selectedName

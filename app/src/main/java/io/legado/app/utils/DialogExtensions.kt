@@ -3,6 +3,9 @@ package io.legado.app.utils
 import android.app.Dialog
 import io.legado.app.ui.main.InkPalette
 import io.legado.app.ui.main.inkAction
+import io.legado.app.ui.main.inkNativeControls
+import io.legado.app.ui.main.inkDialogList
+import io.legado.app.ui.main.inkFloatingDialog
 import android.view.WindowManager
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.forEach
@@ -17,8 +20,7 @@ fun AlertDialog.applyTint(): AlertDialog {
     if (io.legado.app.help.config.AppConfig.isEInkMode) {
         window?.setBackgroundDrawable(context.filletBackground)
     } else {
-        window?.setBackgroundDrawableResource(io.legado.app.R.drawable.bg_popup_menu)
-        window?.setDimAmount(io.legado.app.ui.main.InkGlass.dim)
+        window?.inkFloatingDialog()
     }
     val colorStateList = Selector.colorBuild()
         .setDefaultColor(ThemeStore.accentColor(context))
@@ -34,6 +36,8 @@ fun AlertDialog.applyTint(): AlertDialog {
         getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(colorStateList)
     }
     if (!io.legado.app.help.config.AppConfig.isEInkMode) {
+        window?.decorView?.inkNativeControls()
+        listView?.inkDialogList()
         getButton(AlertDialog.BUTTON_POSITIVE)?.inkAction(primary = true)
         getButton(AlertDialog.BUTTON_NEGATIVE)?.inkAction(false)
         findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)?.apply {
@@ -47,8 +51,15 @@ fun AlertDialog.applyTint(): AlertDialog {
         }
     }
     window?.decorView?.post {
-        listView?.forEach {
-            it.applyTint(if (io.legado.app.help.config.AppConfig.isEInkMode) context.accentColor else InkPalette.accent)
+        listView?.forEach { row ->
+            if (io.legado.app.help.config.AppConfig.isEInkMode) row.applyTint(context.accentColor)
+            else {
+                val label = (row as? android.widget.TextView)
+                    ?: row.findViewById<android.widget.TextView>(android.R.id.text1)
+                label?.setTextColor(InkPalette.text)
+                (label as? android.widget.CheckedTextView)?.checkMarkTintList =
+                    android.content.res.ColorStateList.valueOf(InkPalette.accent)
+            }
         }
     }
     return this

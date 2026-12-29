@@ -19,6 +19,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.ui.main.InkGlass
 import io.legado.app.ui.main.inkSurface
+import io.legado.app.ui.main.inkLegacyDialog
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.setBackgroundKeepPadding
 import kotlinx.coroutines.CoroutineScope
@@ -40,6 +41,7 @@ abstract class BaseDialogFragment(
     override fun onStart() {
         super.onStart()
         dialog?.window?.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        if (!AppConfig.isEInkMode) view?.inkLegacyDialog(adaptationSoftKeyboard)
         if (adaptationSoftKeyboard) {
             dialog?.window?.setBackgroundDrawableResource(R.color.transparent)
         } else if (AppConfig.isEInkMode) {

@@ -7,6 +7,10 @@ import android.content.Context
 import android.content.DialogInterface
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
+import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.inkFloatingDialog
+import io.legado.app.ui.main.inkNativeControls
 
 fun Context.alert(
     title: CharSequence? = null,
@@ -123,6 +127,11 @@ private fun Context.progressDialog(
     if (title != null) setTitle(title)
     if (init != null) init()
     show()
+    if (!AppConfig.isEInkMode) {
+        window?.inkFloatingDialog()
+        window?.decorView?.inkNativeControls()
+        findViewById<android.widget.TextView>(android.R.id.message)?.setTextColor(InkPalette.text)
+    }
 }
 
 typealias AlertBuilderFactory<D> = (Context) -> AlertBuilder<D>

@@ -45,6 +45,7 @@ private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
 }
 
 internal fun Toolbar.inkBar(dark: Boolean) {
+    setTag(R.id.ink_bar_styled, true)
     val ink = if (dark) InkPalette.moonWhite else 0xff142629.toInt()
     frost(24,dark)
     (layoutParams as? ViewGroup.MarginLayoutParams)?.let {
@@ -54,6 +55,7 @@ internal fun Toolbar.inkBar(dark: Boolean) {
     }
     setTitleTextColor(ink)
     setSubtitleTextColor(ink)
+    inkToolbarMenus()
     post {
         navigationIcon?.mutate()?.setTint(ink)
         overflowIcon?.mutate()?.setTint(ink)
@@ -64,9 +66,10 @@ internal fun Toolbar.inkBar(dark: Boolean) {
 internal fun inkPage(activity: Activity, root: View) {
     if (AppConfig.isEInkMode) return
     val dark = AppConfig.isNightTheme
+    root.setTag(R.id.ink_page_styled, true)
     root.background = InkPaper(root,dark)
-    val bar = root.findViewById<TitleBar>(R.id.title_bar)
-        ?: root.findViewById<TitleBar>(R.id.titleBar) ?: return
+    val bar = root.findViewById<View>(R.id.title_bar) as? TitleBar
+        ?: root.findViewById<View>(R.id.titleBar) as? TitleBar ?: return
     bar.setBackgroundColor(Color.TRANSPARENT)
     bar.elevation = 0f
     bar.toolbar.inkBar(dark)

@@ -167,8 +167,14 @@ class BookInfoActivity :
         io.legado.app.ui.main.inkPage(this, binding.root)
         binding.tvIntro.inkCard(0, 8)
         binding.refreshLayout?.setColorSchemeColors(accentColor)
-        binding.arcView.setBgColor(backgroundColor)
-        binding.llInfo.setBackgroundColor(backgroundColor)
+        if (AppConfig.isEInkMode) {
+            binding.arcView.setBgColor(backgroundColor)
+            binding.llInfo.setBackgroundColor(backgroundColor)
+        } else {
+            binding.arcView.setBgColor(android.graphics.Color.TRANSPARENT)
+            binding.llInfo.frost(22, AppConfig.isNightTheme)
+            (binding.ivCover.parent as? androidx.cardview.widget.CardView)?.radius = 16.dpToPx().toFloat()
+        }
         binding.tvToc.text = getString(R.string.toc_s, getString(R.string.loading))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
             binding.tvIntro.revealOnFocusHint = false

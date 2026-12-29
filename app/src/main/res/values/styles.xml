@@ -31,6 +31,9 @@
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primaryDark</item>
         <item name="colorAccent">@color/accent</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="colorControlActivated">@color/accent</item>
+        <item name="android:windowBackground">@color/background</item>
         <item name="actionOverflowMenuStyle">@style/Style.PopupMenu</item>
         <item name="android:itemTextAppearance">@style/Style.MenuItemText</item>
         <item name="popupMenuStyle">@style/Style.PopupMenu</item>
@@ -40,19 +43,24 @@
     </style>
 
     <style name="AppTheme.AppBarOverlay.Light" parent="ThemeOverlay.AppCompat.Light">
-        <item name="colorAccent">@color/md_grey_900</item>
+        <item name="colorAccent">@color/glass_teal</item>
     </style>
 
     <style name="AppTheme.AppBarOverlay.Dark" parent="ThemeOverlay.AppCompat.Dark">
-        <item name="colorAccent">@color/md_grey_50</item>
+        <item name="colorAccent">@color/ink_mint</item>
     </style>
 
     <style name="AppTheme.PopupOverlay" parent="ThemeOverlay.AppCompat.Light">
         <item name="overlapAnchor">false</item>
-        <item name="colorAccent">@color/md_grey_900</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/primaryText</item>
+        <item name="android:textColorSecondary">@color/secondaryText</item>
     </style>
 
-    <style name="Spinner" parent="android:Theme.Holo.Light" />
+    <style name="Spinner" parent="android:Theme.Material.Light">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:popupBackground">@drawable/bg_popup_menu</item>
+    </style>
 
     //**********System Style******************//
 
@@ -64,7 +72,7 @@
         <item name="contentInsetStartWithNavigation">0dp</item>
     </style>
 
-    <style name="Style.MenuItemText" parent="@android:style/TextAppearance.Widget.IconMenu.Item">
+    <style name="Style.MenuItemText" parent="TextAppearance.AppCompat.Body1">
         <item name="android:textColor">@color/menu_color_default</item>
         <item name="android:textSize">16sp</item>
     </style>

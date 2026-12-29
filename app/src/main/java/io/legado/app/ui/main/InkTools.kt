@@ -2,6 +2,9 @@ package io.legado.app.ui.main
 
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
+import androidx.appcompat.widget.SearchView
+import android.widget.NumberPicker
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -52,10 +55,30 @@ internal fun View.inkEditor() {
     fields.filterIsInstance<EditText>().forEach {
         it.setTextColor(InkPalette.text)
         it.setHintTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.text, 155))
-        if (it.parent?.parent !is TextInputLayout) {
-            it.backgroundTintList = ColorStateList.valueOf(InkPalette.accent)
+        if (it.parent?.parent !is TextInputLayout && it.parent !is TextInputLayout &&
+            it !is SearchView.SearchAutoComplete && it.parent !is NumberPicker) {
+            fun field(focused: Boolean, enabled: Boolean = true) = GradientDrawable().apply {
+                cornerRadius = context.dp(16).toFloat()
+                setColor(if (AppConfig.isNightTheme) 0x168fbfb7 else 0x12639990)
+                setStroke(context.dp(if (focused) 2 else 1),
+                    if (focused && enabled) InkPalette.accent
+                    else androidx.core.graphics.ColorUtils.setAlphaComponent(InkPalette.accent, if (enabled) 62 else 28))
+            }
+            val left = it.paddingLeft
+            val top = it.paddingTop
+            val right = it.paddingRight
+            val bottom = it.paddingBottom
+            it.backgroundTintList = null
+            it.background = StateListDrawable().apply {
+                addState(intArrayOf(-android.R.attr.state_enabled), field(false, false))
+                addState(intArrayOf(android.R.attr.state_focused), field(true))
+                addState(intArrayOf(), field(false))
+            }
+            it.setPadding(maxOf(left, context.dp(12)), maxOf(top, context.dp(8)),
+                maxOf(right, context.dp(12)), maxOf(bottom, context.dp(8)))
         }
-        it.minimumHeight = maxOf(it.minimumHeight, context.dp(48))
+        if (it !is SearchView.SearchAutoComplete && it.parent !is NumberPicker)
+            it.minimumHeight = maxOf(it.minimumHeight, context.dp(48))
         it.highlightColor = 0x5071bcae
     }
 }
@@ -98,7 +121,8 @@ internal fun View.inkBookCover() {
 
 
 internal fun RecyclerView.inkListInsets() {
-    if (AppConfig.isEInkMode) return
+    if (AppConfig.isEInkMode || getTag(R.id.ink_list_insets_styled) == true) return
+    setTag(R.id.ink_list_insets_styled, true)
     clipToPadding = false
     setPadding(paddingLeft, context.dp(6), paddingRight, paddingBottom + context.dp(18))
     setEdgeEffectColorCompat()

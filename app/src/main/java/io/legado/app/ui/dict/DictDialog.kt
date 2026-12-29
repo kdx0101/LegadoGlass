@@ -2,6 +2,7 @@ package io.legado.app.ui.dict
 
 import io.legado.app.ui.main.InkPalette
 import io.legado.app.ui.main.inkInset
+import io.legado.app.ui.main.inkSurface
 import io.legado.app.ui.main.inkSegments
 import io.legado.app.ui.main.inkTool
 import android.os.Bundle
@@ -56,8 +57,10 @@ class DictDialog() : BaseDialogFragment(R.layout.dialog_dict) {
             dismiss()
             return
         }
-        binding.tabLayout.setBackgroundColor(backgroundColor)
-        binding.tabLayout.setSelectedTabIndicatorColor(accentColor)
+        if (io.legado.app.help.config.AppConfig.isEInkMode) {
+            binding.tabLayout.setBackgroundColor(backgroundColor)
+            binding.tabLayout.setSelectedTabIndicatorColor(accentColor)
+        } else binding.tabLayout.inkSurface(22)
         binding.tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabReselected(tab: TabLayout.Tab) {
 

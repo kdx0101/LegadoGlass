@@ -58,6 +58,7 @@ class TitleBar @JvmOverloads constructor(
     private val fitStatusBar: Boolean
     private val fitNavigationBar: Boolean
     private val attachToActivity: Boolean
+    internal val isActivityMenu get() = attachToActivity
 
     init {
         val a = context.obtainStyledAttributes(

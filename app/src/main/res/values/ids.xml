@@ -12,6 +12,15 @@
 
     <item name="fast_scroller" type="id" />
 
+    <item name="ink_page_styled" type="id" />
+    <item name="ink_bar_styled" type="id" />
+    <item name="ink_toolbar_bound" type="id" />
+    <item name="ink_menu_button_bound" type="id" />
+    <item name="ink_search_styled" type="id" />
+    <item name="ink_rows_styled" type="id" />
+    <item name="ink_preferences_styled" type="id" />
+    <item name="ink_list_insets_styled" type="id" />
+
     <item name="bettermovementmethod_highlight_background_span" type="id" />
 
 </resources>

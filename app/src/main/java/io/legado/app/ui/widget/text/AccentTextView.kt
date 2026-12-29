@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.text
 
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.help.config.AppConfig
 import android.content.Context
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatTextView
@@ -12,7 +14,7 @@ class AccentTextView(context: Context, attrs: AttributeSet?) :
 
     init {
         if (!isInEditMode) {
-            setTextColor(context.accentColor)
+            setTextColor(if (AppConfig.isEInkMode) context.accentColor else InkPalette.accent)
         } else {
             setTextColor(context.getCompatColor(R.color.accent))
         }

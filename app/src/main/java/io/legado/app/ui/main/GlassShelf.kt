@@ -13,6 +13,7 @@ import io.legado.app.data.entities.Book
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.utils.startActivity
+import io.legado.app.utils.applyTint
 
 private const val FULL = -1
 private const val AUTO = -2
@@ -28,7 +29,7 @@ internal fun showGlassSettings(host: Context) {
                     putExtra("configTag", if (index == 1) ConfigTag.BACKUP_CONFIG else ConfigTag.COVER_CONFIG)
                 }
             }
-        }.show()
+        }.show().applyTint()
     }
 
 

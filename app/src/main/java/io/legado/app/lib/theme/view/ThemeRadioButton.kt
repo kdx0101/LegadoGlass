@@ -13,7 +13,11 @@ class ThemeRadioButton(context: Context, attrs: AttributeSet) :
 
     init {
         if (!isInEditMode) {
-            applyTint(context.accentColor)
+            if (io.legado.app.help.config.AppConfig.isEInkMode) applyTint(context.accentColor)
+            else {
+                buttonTintList = null
+                setButtonDrawable(io.legado.app.R.drawable.ink_radio)
+            }
         }
     }
 

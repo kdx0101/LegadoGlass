@@ -13,6 +13,7 @@ import io.legado.app.lib.prefs.EditTextPreferenceDialog
 import io.legado.app.lib.prefs.ListPreferenceDialog
 import io.legado.app.lib.prefs.MultiSelectListPreferenceDialog
 import io.legado.app.utils.applyNavigationBarPadding
+import io.legado.app.ui.main.inkPreferences
 
 abstract class PreferenceFragment : PreferenceFragmentCompat() {
 
@@ -20,6 +21,7 @@ abstract class PreferenceFragment : PreferenceFragmentCompat() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        listView.inkPreferences()
         listView.clipToPadding = false
         listView.applyNavigationBarPadding()
     }

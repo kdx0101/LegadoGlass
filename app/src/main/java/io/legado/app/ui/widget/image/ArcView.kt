@@ -33,7 +33,7 @@ class ArcView @JvmOverloads constructor(
         mArcHeight = typedArray.getDimensionPixelSize(R.styleable.ArcView_arcHeight, 0)
         mBgColor = typedArray.getColor(
             R.styleable.ArcView_bgColor,
-            Color.parseColor("#303F9F")
+            androidx.core.content.ContextCompat.getColor(context, R.color.background_menu)
         )
         mDirectionTop = typedArray.getBoolean(R.styleable.ArcView_arcDirectionTop, false)
         typedArray.recycle()

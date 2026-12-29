@@ -102,7 +102,8 @@ internal fun View.inkCard(horizontal: Int = 14, vertical: Int = 4) {
 }
 
 internal fun RecyclerView.inkPreferences() {
-    if (AppConfig.isEInkMode) return
+    if (AppConfig.isEInkMode || getTag(R.id.ink_preferences_styled) == true) return
+    setTag(R.id.ink_preferences_styled, true)
     inkRows()
     fun style(row: View) {
         row.minimumHeight = context.dp(56)
@@ -125,9 +126,11 @@ internal fun RecyclerView.inkPreferences() {
 }
 
 internal fun RecyclerView.inkRows() {
-    if (AppConfig.isEInkMode) return
+    if (AppConfig.isEInkMode || getTag(R.id.ink_rows_styled) == true) return
+    setTag(R.id.ink_rows_styled, true)
     clipToPadding = false
-    setPadding(0,context.dp(5),0,context.dp(14))
+    setPadding(paddingLeft, maxOf(paddingTop, context.dp(5)), paddingRight,
+        maxOf(paddingBottom, context.dp(14)))
     children.forEach { it.inkCard() }
     addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
         override fun onChildViewAttachedToWindow(view: View) { view.inkCard() }
@@ -144,7 +147,7 @@ internal fun View.inkOptions(menu: Menu, title: String, fallback: () -> Unit) {
     host.inkMenu(title, mapOf("" to visible)) { item ->
         val nested = item.subMenu
         if (nested != null) inkOptions(nested, item.title.toString(), fallback)
-        else menu.performIdentifierAction(item.itemId, 0)
+        else menu.inkPerform(item)
     }
 }
 
@@ -313,6 +316,7 @@ internal fun androidx.appcompat.widget.SwitchCompat.inkSwitch() {
         setColor(tint)
     }
     trackDrawable = android.graphics.drawable.StateListDrawable().apply {
+        addState(intArrayOf(-android.R.attr.state_enabled), track(if (AppConfig.isNightTheme) 0xff344746.toInt() else 0xffdbe4e1.toInt()))
         addState(intArrayOf(android.R.attr.state_checked), track(InkPalette.jade))
         addState(intArrayOf(), track(if (AppConfig.isNightTheme) 0xff576765.toInt() else 0xffbfcecc.toInt()))
     }

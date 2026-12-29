@@ -1,7 +1,5 @@
 package io.legado.app.ui.widget.number
 
-import io.legado.app.ui.main.inkSurface
-import io.legado.app.ui.main.inkAction
 import android.content.Context
 import android.widget.NumberPicker
 import androidx.appcompat.app.AlertDialog
@@ -62,11 +60,6 @@ class NumberPickerDialog(context: Context) {
         }
         builder.setNegativeButton(R.string.cancel, null)
         val dialog = builder.show().applyTint()
-        if (!io.legado.app.help.config.AppConfig.isEInkMode) {
-            dialog.window?.decorView?.inkSurface()
-            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.inkAction(true)
-            dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)?.inkAction()
-        }
         numberPicker = dialog.findViewById(R.id.number_picker)
         numberPicker?.let { np ->
             minValue?.let {

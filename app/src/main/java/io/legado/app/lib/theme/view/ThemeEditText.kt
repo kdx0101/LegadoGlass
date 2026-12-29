@@ -1,5 +1,7 @@
 package io.legado.app.lib.theme.view
 
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.help.config.AppConfig
 import android.content.Context
 import android.os.Build
 import android.util.AttributeSet
@@ -14,7 +16,7 @@ class ThemeEditText @JvmOverloads constructor(
 
     init {
         if (!isInEditMode) {
-            applyTint(context.accentColor)
+            applyTint(if (AppConfig.isEInkMode) context.accentColor else InkPalette.accent)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             isLocalePreferredLineHeightForMinimumUsed = false

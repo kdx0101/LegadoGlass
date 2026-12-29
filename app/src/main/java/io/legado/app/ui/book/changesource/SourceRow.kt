@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.changesource
 
-import android.app.Activity
+import io.legado.app.utils.activity
+import io.legado.app.help.config.AppConfig
 import androidx.fragment.app.DialogFragment
 import io.legado.app.utils.setLayout
 import android.content.res.ColorStateList
@@ -53,8 +54,8 @@ internal fun View.sourceActions(name: String, select: (MenuItem) -> Unit) {
             select(item)
         }
     }
-    val host = context as? Activity
-    if (host == null) {
+    val host = activity
+    if (host == null || AppConfig.isEInkMode) {
         popup.setOnMenuItemClickListener { handle(it); true }
         popup.show()
         return

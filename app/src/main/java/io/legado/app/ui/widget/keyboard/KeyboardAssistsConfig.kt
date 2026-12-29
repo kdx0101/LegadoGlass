@@ -1,5 +1,6 @@
 package io.legado.app.ui.widget.keyboard
 
+import io.legado.app.ui.main.inkCard
 import io.legado.app.ui.main.inkTool
 import android.content.Context
 import android.os.Bundle
@@ -143,7 +144,8 @@ class KeyboardAssistsConfig : BaseDialogFragment(R.layout.dialog_recycler_view),
             item: KeyboardAssist,
             payloads: MutableList<Any>
         ) {
-            binding.root.setBackgroundColor(context.backgroundColor)
+            if (io.legado.app.help.config.AppConfig.isEInkMode) binding.root.setBackgroundColor(context.backgroundColor)
+            else binding.root.inkCard()
             binding.textView.text = item.key
         }
 

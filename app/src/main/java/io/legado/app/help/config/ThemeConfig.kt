@@ -198,7 +198,7 @@ object ThemeConfig {
         val background =
             context.getPrefInt(PreferKey.cBackground, context.getCompatColor(R.color.glass_paper))
         val bBackground =
-            context.getPrefInt(PreferKey.cBBackground, context.getCompatColor(R.color.md_grey_200))
+            context.getPrefInt(PreferKey.cBBackground, context.getCompatColor(R.color.ink_day_surface))
         val config = Config(
             themeName = name,
             isNightTheme = false,
@@ -279,11 +279,11 @@ object ThemeConfig {
                 var background =
                     getPrefInt(PreferKey.cBackground, getCompatColor(R.color.glass_paper))
                 if (!ColorUtils.isColorLight(background)) {
-                    background = getCompatColor(R.color.md_grey_100)
+                    background = getCompatColor(R.color.glass_paper)
                     putPrefInt(PreferKey.cBackground, background)
                 }
                 val bBackground =
-                    getPrefInt(PreferKey.cBBackground, getCompatColor(R.color.md_grey_200))
+                    getPrefInt(PreferKey.cBBackground, getCompatColor(R.color.ink_day_surface))
                 ThemeStore.editTheme(this)
                     .primaryColor(ColorUtils.withAlpha(primary, 1f))
                     .accentColor(ColorUtils.withAlpha(accent, 1f))

@@ -13,6 +13,9 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.widget.AppCompatAutoCompleteTextView
 import io.legado.app.R
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.dp
+import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.theme.accentColor
 import io.legado.app.utils.applyTint
 import io.legado.app.utils.gone
@@ -28,7 +31,8 @@ class AutoCompleteTextView @JvmOverloads constructor(
     var delCallBack: ((value: String) -> Unit)? = null
 
     init {
-        applyTint(context.accentColor)
+        applyTint(if (AppConfig.isEInkMode) context.accentColor else InkPalette.accent)
+        if (!AppConfig.isEInkMode) setDropDownBackgroundResource(R.drawable.bg_popup_menu)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             isLocalePreferredLineHeightForMinimumUsed = false
         }
@@ -64,7 +68,12 @@ class AutoCompleteTextView @JvmOverloads constructor(
                 .inflate(R.layout.item_1line_text_and_del, parent, false)
             val textView = view.findViewById<TextView>(R.id.text_view)
             textView.text = getItem(position)
+            if (!AppConfig.isEInkMode) {
+                textView.setTextColor(InkPalette.text)
+                view.minimumHeight = context.dp(44)
+            }
             val ivDelete = view.findViewById<ImageView>(R.id.iv_delete)
+            if (!AppConfig.isEInkMode) ivDelete.setColorFilter(InkPalette.accent)
             if (delCallBack != null) ivDelete.visible() else ivDelete.gone()
             ivDelete.setOnClickListener {
                 getItem(position)?.let {

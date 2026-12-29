@@ -32,6 +32,8 @@ import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.config.BgTextConfigDialog
 import io.legado.app.ui.book.read.config.PaddingConfigDialog
 import io.legado.app.ui.file.HandleFileContract
+import io.legado.app.ui.main.inkFloatingDialog
+import io.legado.app.ui.main.inkAction
 import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.FileDoc
 import io.legado.app.utils.find
@@ -51,6 +53,8 @@ import java.time.format.DateTimeFormatter
 abstract class BaseReadBookActivity :
     VMBaseActivity<ActivityBookReadBinding, ReadBookViewModel>(imageBg = false) {
 
+    // The reading canvas uses the user's own paper, text and pagination settings.
+    override val useSharedInkChrome = false
     override val binding by viewBinding(ActivityBookReadBinding::inflate)
     override val viewModel by viewModels<ReadBookViewModel>()
     protected val menuLayoutIsVisible
@@ -313,6 +317,11 @@ abstract class BaseReadBookActivity :
                     localStartDate.dayOfMonth
                 )
                 datePickerDialog.show()
+                if (!AppConfig.isEInkMode) {
+                    datePickerDialog.window?.inkFloatingDialog()
+                    datePickerDialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)?.inkAction(true)
+                    datePickerDialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)?.inkAction()
+                }
             }
         }
         alert(titleResource = R.string.simulated_reading) {

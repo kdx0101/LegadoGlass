@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.anima
 
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.help.config.AppConfig
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.Context
@@ -59,7 +61,7 @@ class RotateLoading @JvmOverloads constructor(
     private val hidden = Runnable { this.stopInternal() }
 
     init {
-        loadingColor = context.accentColor
+        loadingColor = if (AppConfig.isEInkMode) context.accentColor else InkPalette.accent
         thisWidth = DEFAULT_WIDTH.dpToPx()
         shadowPosition = DEFAULT_SHADOW_POSITION.dpToPx()
         speedOfDegree = DEFAULT_SPEED_OF_DEGREE
