@@ -317,12 +317,13 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         }
         if (searched) {
             val summary = when (progress.status) {
-                SearchRunStatus.SEARCHING -> if (progress.page == 1) "正在搜索" else "正在加载第 ${progress.page} 页"
+                SearchRunStatus.SEARCHING -> if (progress.retrying) "正在重试失败页" else if (progress.page == 1) "正在搜索" else "正在加载第 ${progress.page} 页"
                 SearchRunStatus.STOPPED -> "已停止"
                 SearchRunStatus.FAILED -> "搜索失败"
-                else -> if (progress.page > 1) "第 ${progress.page} 页完成" else "搜索完成"
+                else -> if (progress.retrying) "重试完成" else if (progress.page > 1) "第 ${progress.page} 页完成" else "搜索完成"
             }
-            Text("$summary · 已搜索 ${progress.completed}/${progress.total} 个书源 · ${remote.size} 本",
+            val unit = if (progress.retrying) "次请求" else "个书源"
+            Text("$summary · 已搜索 ${progress.completed}/${progress.total} $unit · ${remote.size} 本",
                 Modifier.padding(start = 5.dp, bottom = 5.dp), color = Jade, fontSize = 12.sp,
                 lineHeight = 19.sp)
             if (busy && progress.total > 0) LinearProgressIndicator(
@@ -338,7 +339,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 )
             }
             if (progress.failed > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${progress.failed} 个书源搜索失败", Modifier.weight(1f), color = Ink.copy(.72f), fontSize = 13.sp)
+                Text("${progress.failed} 个书源仍有 ${progress.failedAttempts.size} 页未完成", Modifier.weight(1f), color = Ink.copy(.72f), fontSize = 13.sp)
                 if (!busy && progress.status != SearchRunStatus.STOPPED && progress.failedUrls.isNotEmpty()) TextButton({ vm.search("", retryFailed = true) }) {
                     Text("仅重试失败项", color = Jade)
                 }

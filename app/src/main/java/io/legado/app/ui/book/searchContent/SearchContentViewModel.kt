@@ -10,38 +10,43 @@ import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.config.AppConfig
 import io.legado.app.utils.ChineseUtils
+import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 class SearchContentViewModel(application: Application) : BaseViewModel(application) {
     var bookUrl: String = ""
     var book: Book? = null
     private var contentProcessor: ContentProcessor? = null
+    private val chapterSearchMutex = Mutex()
     var lastQuery: String = ""
     var searchResultCounts = 0
     val cacheChapterNames = hashSetOf<String>()
     val searchResultList: MutableList<SearchResult> = mutableListOf()
     var replaceEnabled = false
 
-    fun initBook(bookUrl: String, success: () -> Unit) {
-        this.bookUrl = bookUrl
-        execute {
-            book = appDb.bookDao.getBook(bookUrl)
-            book?.let {
-                contentProcessor = ContentProcessor.get(it.name, it.origin)
-            }
-        }.onSuccess {
-            success.invoke()
+    suspend fun initBook(bookUrl: String) {
+        val (loaded, processor) = withContext(IO) {
+            val entry = appDb.bookDao.getBook(bookUrl)
+            entry to entry?.let { ContentProcessor.get(it.name, it.origin) }
         }
+        this.bookUrl = bookUrl
+        book = loaded
+        contentProcessor = processor
     }
 
     suspend fun searchChapter(
         query: String,
-        chapter: BookChapter
-    ): List<SearchResult> {
+        chapter: BookChapter,
+        useReplace: Boolean
+    ): List<SearchResult> = chapterSearchMutex.withLock {
         val searchResultsWithinChapter: MutableList<SearchResult> = mutableListOf()
-        val book = book ?: return searchResultsWithinChapter
-        val chapterContent = BookHelp.getContent(book, chapter) ?: return searchResultsWithinChapter
+        val book = book ?: return@withLock searchResultsWithinChapter
+        val processor = contentProcessor ?: return@withLock searchResultsWithinChapter
+        val chapterContent = BookHelp.getContent(book, chapter) ?: return@withLock searchResultsWithinChapter
         coroutineContext.ensureActive()
         chapter.title = when (AppConfig.chineseConverterType) {
             1 -> ChineseUtils.t2s(chapter.title)
@@ -49,8 +54,8 @@ class SearchContentViewModel(application: Application) : BaseViewModel(applicati
             else -> chapter.title
         }
         coroutineContext.ensureActive()
-        val mContent = contentProcessor!!.getContent(
-            book, chapter, chapterContent, useReplace = replaceEnabled
+        val mContent = processor.getContent(
+            book, chapter, chapterContent, useReplace = useReplace
         ).toString()
         // 图片地址里可能包含整段评论脚本，正文只在此处显示一个图片占位。
         val visibleText = io.legado.app.constant.AppPattern.imgPattern.matcher(mContent).replaceAll(" ")
@@ -69,8 +74,8 @@ class SearchContentViewModel(application: Application) : BaseViewModel(applicati
             )
             searchResultsWithinChapter.add(result)
         }
-        searchResultCounts += searchResultsWithinChapter.size
-        return searchResultsWithinChapter
+        // Counts and accumulated results are committed only by the active main-thread run.
+        searchResultsWithinChapter
     }
 
     private suspend fun searchPosition(content: String, pattern: String): List<Int> {

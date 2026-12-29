@@ -24,23 +24,20 @@ import io.legado.app.databinding.ActivitySearchContentBinding
 import io.legado.app.help.IntentData
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.isLocal
-import io.legado.app.lib.theme.bottomBackground
-import io.legado.app.lib.theme.getPrimaryTextColor
 import io.legado.app.lib.theme.primaryTextColor
 import io.legado.app.ui.widget.recycler.UpLinearLayoutManager
-import io.legado.app.ui.widget.recycler.VerticalDivider
-import io.legado.app.utils.ColorUtils
 import io.legado.app.utils.applyNavigationBarMargin
 import io.legado.app.utils.applyTint
-import io.legado.app.utils.invisible
 import io.legado.app.utils.observeEvent
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.showSoftInput
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import io.legado.app.utils.visible
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -58,6 +55,7 @@ class SearchContentActivity :
     }
     private var durChapterIndex = 0
     private var searchJob: Job? = null
+    private val searchGeneration = ContentSearchGeneration()
     private var initJob: Job? = null
 
     override fun onActivityCreated(savedInstanceState: Bundle?) {
@@ -75,9 +73,25 @@ class SearchContentActivity :
         initRecyclerView()
         initView()
         val bookUrl = intent.getStringExtra("bookUrl") ?: return
-        viewModel.initBook(bookUrl) {
-            initSearchResultList(searchResultList, position)
-            initBook(noSearchResult)
+        initJob = lifecycleScope.launch {
+            try {
+                viewModel.initBook(bookUrl)
+                viewModel.book?.let { book ->
+                    val cached = withContext(IO) { BookHelp.getChapterFiles(book) }
+                    viewModel.cacheChapterNames.addAll(cached)
+                    durChapterIndex = book.durChapterIndex
+                }
+                // A user may submit a query before asynchronous book initialization completes.
+                // Never replace that new query/results with the initial intent's snapshot.
+                if (!searchGeneration.hasBegun) {
+                    initSearchResultList(searchResultList, position)
+                    initBook(noSearchResult)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("加载全文搜索数据失败\n${e.localizedMessage}", e)
+            }
         }
     }
 
@@ -103,6 +117,7 @@ class SearchContentActivity :
 
     private fun initSearchResultList(list: List<SearchResult>?, position: Int) {
         list ?: return
+        viewModel.searchResultList.clear()
         viewModel.searchResultList.addAll(list)
         viewModel.searchResultCounts = list.size
         adapter.setItems(list)
@@ -151,7 +166,7 @@ class SearchContentActivity :
             }
         }
         binding.fbStop.setOnClickListener {
-            searchJob?.cancel()
+            cancelSearch()
             binding.fbStop.visibility = android.view.View.GONE
             binding.refreshProgressBar.isAutoLoading = false
             binding.tvCurrentSearchInfo.text = "已停止 · ${viewModel.searchResultCounts} 处"
@@ -163,20 +178,9 @@ class SearchContentActivity :
         binding.tvCurrentSearchInfo.text =
             this.getString(R.string.search_content_size) + ": ${viewModel.searchResultCounts}"
         viewModel.book?.let {
-            initCacheFileNames(it)
-            durChapterIndex = it.durChapterIndex
             intent.getStringExtra("searchWord")?.let { searchWord ->
                 searchView.setQuery(searchWord, submit)
             }
-        }
-    }
-
-    private fun initCacheFileNames(book: Book) {
-        initJob = lifecycleScope.launch {
-            withContext(IO) {
-                viewModel.cacheChapterNames.addAll(BookHelp.getChapterFiles(book))
-            }
-            adapter.notifyItemRangeChanged(0, adapter.itemCount, true)
         }
     }
 
@@ -185,61 +189,74 @@ class SearchContentActivity :
             viewModel.book?.bookUrl?.let { bookUrl ->
                 if (book.bookUrl == bookUrl) {
                     viewModel.cacheChapterNames.add(chapter.getFileName())
-                    adapter.notifyItemChanged(chapter.index, true)
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount, true)
                 }
             }
         }
     }
 
+    private fun cancelSearch() {
+        searchGeneration.invalidate()
+        searchJob?.cancel()
+        searchJob = null
+    }
+
     @SuppressLint("SetTextI18n")
     fun startContentSearch(query: String) {
-        // 按章节搜索内容
+        // All result accumulation and UI delivery belong to a single activity/main-thread run.
         if (query.isBlank()) return
+        val token = searchGeneration.begin()
         searchJob?.cancel()
         adapter.clearItems()
         binding.tvCurrentSearchInfo.text = if (isLocalBook) "正在搜索全文" else "正在搜索已缓存章节"
         viewModel.searchResultList.clear()
         viewModel.searchResultCounts = 0
         viewModel.lastQuery = query
+        val useReplace = viewModel.replaceEnabled
         binding.refreshProgressBar.isAutoLoading = true
         binding.fbStop.visible()
-        searchJob = lifecycleScope.launch(IO) {
-            initJob?.join()
-            kotlin.runCatching {
-                appDb.bookChapterDao.getChapterList(viewModel.bookUrl).forEach { bookChapter ->
+        searchJob = lifecycleScope.launch {
+            try {
+                initJob?.join()
+                ensureActive()
+                if (!searchGeneration.accepts(token)) return@launch
+                check(viewModel.book != null) { "书籍尚未加载" }
+                binding.tvCurrentSearchInfo.text = if (isLocalBook) "正在搜索全文" else "正在搜索已缓存章节"
+                val chapters = withContext(IO) { appDb.bookChapterDao.getChapterList(viewModel.bookUrl) }
+                for (bookChapter in chapters) {
                     ensureActive()
-                    val searchResults = if (isLocalBook
-                        || viewModel.cacheChapterNames.contains(bookChapter.getFileName())
-                    ) {
-                        viewModel.searchChapter(query, bookChapter)
-                    } else {
-                        return@forEach
-                    }
+                    if (!searchGeneration.accepts(token)) return@launch
+                    if (!isLocalBook && !viewModel.cacheChapterNames.contains(bookChapter.getFileName())) continue
+
+                    // Only the actual chapter parser runs on IO. No worker can mutate the
+                    // shared result list, result count, adapter, or status label.
+                    val results = withContext(IO) { viewModel.searchChapter(query, bookChapter, useReplace) }
                     ensureActive()
-                    if (searchResults.isNotEmpty()) {
-                        viewModel.searchResultList.addAll(searchResults)
-                        binding.tvCurrentSearchInfo.post {
-                            binding.tvCurrentSearchInfo.text =
-                                this@SearchContentActivity.getString(R.string.search_content_size) + ": ${viewModel.searchResultCounts}"
-                            adapter.addItems(searchResults)
-                        }
+                    if (!searchGeneration.accepts(token)) return@launch
+                    if (results.isNotEmpty()) {
+                        viewModel.searchResultList.addAll(results)
+                        viewModel.searchResultCounts = viewModel.searchResultList.size
+                        binding.tvCurrentSearchInfo.text =
+                            getString(R.string.search_content_size) + ": ${viewModel.searchResultCounts}"
+                        adapter.addItems(results)
                     }
                 }
-                if (viewModel.searchResultCounts == 0) {
-                    val noSearchResult =
-                        SearchResult(resultText = getString(R.string.search_content_empty))
-                    binding.tvCurrentSearchInfo.post {
-                        adapter.addItem(noSearchResult)
-                    }
+                ensureActive()
+                if (searchGeneration.accepts(token) && viewModel.searchResultCounts == 0) {
+                    adapter.addItem(SearchResult(resultText = getString(R.string.search_content_empty)))
                 }
-            }.onFailure {
-                if (it is kotlinx.coroutines.CancellationException) return@launch
-                AppLog.put("全文搜索出错\n${it.localizedMessage}", it)
-            }
-            binding.tvCurrentSearchInfo.post {
-                if (viewModel.lastQuery != query) return@post
-                binding.fbStop.visibility = android.view.View.GONE
-                binding.refreshProgressBar.isAutoLoading = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLog.put("全文搜索出错\n${e.localizedMessage}", e)
+                if (isActive && searchGeneration.accepts(token)) {
+                    binding.tvCurrentSearchInfo.text = "搜索失败 · ${viewModel.searchResultCounts} 处"
+                }
+            } finally {
+                if (isActive && searchGeneration.accepts(token)) {
+                    binding.fbStop.visibility = android.view.View.GONE
+                    binding.refreshProgressBar.isAutoLoading = false
+                }
             }
         }
     }
@@ -248,16 +265,22 @@ class SearchContentActivity :
         get() = viewModel.book?.isLocal == true
 
     override fun openSearchResult(searchResult: SearchResult, index: Int) {
-        searchJob?.cancel()
-        postEvent(EventBus.SEARCH_RESULT, viewModel.searchResultList as List<SearchResult>)
+        cancelSearch()
+        val results = viewModel.searchResultList.toList()
+        postEvent(EventBus.SEARCH_RESULT, results)
         val searchData = Intent()
         val key = System.currentTimeMillis()
         IntentData.put("searchResult$key", searchResult)
-        IntentData.put("searchResultList$key", viewModel.searchResultList)
+        IntentData.put("searchResultList$key", results)
         searchData.putExtra("key", key)
         searchData.putExtra("index", index)
         setResult(RESULT_OK, searchData)
         finish()
+    }
+
+    override fun onDestroy() {
+        cancelSearch()
+        super.onDestroy()
     }
 
     override fun durChapterIndex(): Int {

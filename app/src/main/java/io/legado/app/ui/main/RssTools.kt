@@ -61,7 +61,7 @@ internal fun RssTools(sources: List<RssSource>, prefs: SharedPreferences, close:
                         days = listOf(0,7,30,90)[it]
                         prefs.edit().putInt("expire", days).apply()
                     })
-                    Text("下次进入订阅页时生效", color = Ink.copy(.67f), fontSize = 12.sp)
+                    Text("下次进入订阅页或刷新时生效", color = Ink.copy(.67f), fontSize = 12.sp)
                     TextButton({ keys = if (keys.size == sources.size) emptySet() else sources.map { it.sourceUrl }.toSet() }) {
                         Text(if (keys.size == sources.size) "取消全选" else "全选 · 已选 ${keys.size}")
                     }

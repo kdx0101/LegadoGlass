@@ -125,7 +125,11 @@ class HttpReadAloudService : BaseReadAloudService(),
     override fun onDestroy() {
         super.onDestroy()
         downloadTask?.cancel()
-        exoPlayer.release()
+        try {
+            exoPlayer.release()
+        } finally {
+            releaseSpeechPlayback()
+        }
         cache.release()
         Coroutine.async {
             removeCacheFile()
@@ -155,14 +159,14 @@ class HttpReadAloudService : BaseReadAloudService(),
         playIndexJob?.cancel()
     }
 
-    private fun updateNextPos() {
+    private fun updateNextPos(completed: Boolean) {
         val line = contentList.getOrNull(nowSpeak) ?: return
         readAloudNumber += line.length + 1 - paragraphStartPos
         paragraphStartPos = 0
         if (nowSpeak < contentList.lastIndex) {
             nowSpeak++
         } else {
-            nextChapter()
+            if (completed) completeChapter() else nextChapter()
         }
     }
 
@@ -569,13 +573,18 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun pauseReadAloud(abandonFocus: Boolean) {
         super.pauseReadAloud(abandonFocus)
-        kotlin.runCatching {
-            playIndexJob?.cancel()
-            exoPlayer.pause()
+        try {
+            kotlin.runCatching {
+                playIndexJob?.cancel()
+                exoPlayer.pause()
+            }
+        } finally {
+            releaseSpeechPlayback()
         }
     }
 
     override fun resumeReadAloud() {
+        if (!requestFocus()) return
         super.resumeReadAloud()
         kotlin.runCatching {
             if (pageChanged || retryEdge) {
@@ -647,7 +656,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
             Player.STATE_READY -> {
                 // 准备好
-                if (pause) return
+                if (pause || !ownsSpeechPlayback()) return
                 exoPlayer.play()
                 upPlayPos()
             }
@@ -655,7 +664,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             Player.STATE_ENDED -> {
                 // 结束
                 playErrorNo = 0
-                updateNextPos()
+                if (!pause && ownsSpeechPlayback()) updateNextPos(completed = true)
                 exoPlayer.stop()
                 exoPlayer.clearMediaItems()
             }
@@ -686,13 +695,15 @@ class HttpReadAloudService : BaseReadAloudService(),
             }
             playErrorNo = 0
         }
-        updateNextPos()
-        upPlayPos()
+        if (!pause && ownsSpeechPlayback()) {
+            updateNextPos(completed = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
+            upPlayPos()
+        }
     }
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
-        if (nowSpeak !in contentList.indices) return
+        if (pause || !ownsSpeechPlayback() || nowSpeak !in contentList.indices) return
         AppLog.put("朗读错误，段落 ${nowSpeak + 1}", error)
         deleteCurrentSpeakFile()
         playErrorNo++
@@ -719,7 +730,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 exoPlayer.prepare()
             } else {
                 exoPlayer.clearMediaItems()
-                updateNextPos()
+                updateNextPos(completed = false)
             }
         }
     }

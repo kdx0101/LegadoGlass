@@ -8,6 +8,12 @@ class RssLibraryTest {
     private fun rssText(html: String?) =
         articleBlocks(html, "https://example.org/").joinToString("\n") { it.value }
 
+    @Test fun cacheExpiryUsesReadRetentionWindow() {
+        val now = 1_000_000_000L
+        assertNull(rssCacheCutoff(0, now))
+        assertEquals(now - 7 * 86400000L, rssCacheCutoff(7, now))
+    }
+
     @Test fun normalizesPlainFeeds() {
         assertEquals("https://example.org/", rssWebUrl("  https://EXAMPLE.org "))
         assertEquals("http://example.org/news?a=1&b=2", rssWebUrl("http://example.org/news?a=1&b=2"))

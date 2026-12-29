@@ -1,7 +1,9 @@
 package io.legado.app.ui.main
 
 import io.legado.app.data.appDb
+import io.legado.app.data.AppDatabase
 import io.legado.app.data.entities.RssArticle
+import io.legado.app.data.entities.RssArticleCategory
 import io.legado.app.data.entities.RssSource
 import io.legado.app.model.rss.Rss
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -11,6 +13,7 @@ import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.http.newCallResponseBody
 import io.legado.app.help.source.sortUrls
 import kotlinx.coroutines.*
+import splitties.init.appCtx
 
 internal fun rssWebUrl(value: String): String? {
     val url = value.trim()
@@ -28,21 +31,48 @@ internal suspend fun refreshFeed(source: RssSource, sort: String, request: FeedR
         check(request.page > 1) { "未解析到文章，请检查订阅地址或规则" }
         return null
     }
-    val dao = appDb.rssArticleDao
-    appDb.runInTransaction {
-        if (appDb.rssSourceDao.getByKey(source.sourceUrl)?.enabled != true) return@runInTransaction
-        val start = if (request.page == 1) System.currentTimeMillis()
-            else dao.oldestOrder(source.sourceUrl, sort) - 1
+    val days = appCtx.getSharedPreferences("rss_reader", 0).getInt("expire", 0)
+    val now = System.currentTimeMillis()
+    cacheFeedPage(appDb, source, sort, request.page, rows, rssCacheCutoff(days, now), now)
+    return next?.takeIf { it.isNotBlank() }
+}
+
+internal fun rssCacheCutoff(days: Int, now: Long): Long? =
+    if (days > 0) now - days * 86400000L else null
+
+/** Keep the article once, but store each category's independent order and membership. */
+internal fun cacheFeedPage(
+    db: AppDatabase,
+    source: RssSource,
+    sort: String,
+    page: Int,
+    rows: List<RssArticle>,
+    expiry: Long?,
+    now: Long = System.currentTimeMillis()
+) {
+    val dao = db.rssArticleDao
+    db.runInTransaction {
+        if (db.rssSourceDao.getByKey(source.sourceUrl)?.enabled != true) return@runInTransaction
+        val start = if (page == 1) now
+            else (dao.oldestOrder(source.sourceUrl, sort).takeIf { it != 0L } ?: now) - 1
         rows.forEachIndexed { index, article -> article.order = start - index }
-        if (request.page == 1) {
+        val categories = rows.map { RssArticleCategory(it.origin, it.link, sort, it.order) }.toTypedArray()
+        if (page == 1) {
             rows.filter { it.content.isNullOrBlank() }.forEach {
                 it.content = dao.get(it.origin, it.link)?.content
             }
             dao.insert(*rows.toTypedArray())
+            dao.replaceCategories(*categories)
             // Retain older pages. The first page is only a window into the feed.
-        } else dao.append(*rows.toTypedArray())
+        } else {
+            dao.append(*rows.toTypedArray())
+            // The article may already exist under another category.
+            dao.appendCategories(*categories)
+        }
+        // Retention applies to freshly fetched as well as older cache rows, atomically.
+        // Read records remain, so subsequent refreshes cannot resurrect expired articles.
+        expiry?.let { dao.trimRead(it, source.sourceUrl) }
     }
-    return next?.takeIf { it.isNotBlank() }
 }
 
 internal fun recordKey(origin: String, link: String) = "$origin\n$link"

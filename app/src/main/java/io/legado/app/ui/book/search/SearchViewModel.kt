@@ -64,15 +64,15 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
         }
 
         override fun onSearchUpdate(
-            runId: Long, completed: Int, failed: Set<String>, searchBooks: List<SearchBook>
+            runId: Long, completed: Int, attempt: SearchAttempt, unsuccessful: Boolean, searchBooks: List<SearchBook>
         ) = forActiveRun(runId) { state ->
-            mutableProgress.value = state.copy(completed = completed, failed = failed.size, failedUrls = failed, results = searchBooks)
+            mutableProgress.value = state.recordAttempt(attempt, unsuccessful, completed, searchBooks)
             searchBookLiveData.postValue(searchBooks)
         }
 
         override fun onSearchFinish(runId: Long, isEmpty: Boolean, hasMore: Boolean) =
             forActiveRun(runId) { state ->
-                val allFailed = state.total > 0 && state.failed == state.total && state.results.isEmpty()
+                val allFailed = state.total > 0 && state.runFailed == state.total && state.results.isEmpty()
                 this@SearchViewModel.hasMore = hasMore && !allFailed
                 mutableProgress.value = state.copy(
                     status = if (allFailed) SearchRunStatus.FAILED else SearchRunStatus.FINISHED,
@@ -137,7 +137,7 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
             // An empty keyword is pagination only. Do not start a second worker while
             // the current page runs, or load stale pages after stopping or a scope change.
             val firstPage = key.isNotEmpty()
-            if (retryFailed && (firstPage || previous.failedUrls.isEmpty() || previous.isRunning ||
+            if (retryFailed && (firstPage || previous.failedAttempts.isEmpty() || previous.isRunning ||
                     previous.status == SearchRunStatus.STOPPED || previous.query != searchKey)) return
             if (!firstPage && !retryFailed && (searchKey.isEmpty() ||
                     previous.status != SearchRunStatus.FINISHED || !previous.hasMore)) return
@@ -155,14 +155,10 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
                 status = SearchRunStatus.SEARCHING,
                 page = 1,
                 total = activeSourceUrls?.size ?: 0
-            ) else previous.copy(
-                status = SearchRunStatus.SEARCHING, page = if (retryFailed) previous.page else previous.page + 1,
-                failedUrls = emptySet(),
-                completed = 0, failed = 0, hasMore = false, error = null
-            )
+            ) else previous.beginContinuation(retryFailed)
             isSearchLiveData.postValue(true)
             SearchCommand(id, searchID, searchKey, activeSourceUrls,
-                if (retryFailed) previous.failedUrls else emptySet(), retryFailed && previous.hasMore)
+                if (retryFailed) previous.failedAttempts else emptySet(), retryFailed && previous.hasMore)
         }
         viewModelScope.launch(Dispatchers.IO) {
             commandMutex.withLock {
@@ -188,7 +184,7 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
 
     private data class SearchCommand(
         val runId: Long, val searchId: Long, val query: String, val sourceUrls: Set<String>?,
-        val retry: Set<String>, val keepMore: Boolean
+        val retry: Set<SearchAttempt>, val keepMore: Boolean
     )
 
     /**

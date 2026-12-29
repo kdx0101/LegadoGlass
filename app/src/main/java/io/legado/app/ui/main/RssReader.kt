@@ -21,6 +21,15 @@ import io.legado.app.data.entities.RssSource
 import kotlinx.coroutines.*
 import android.content.Intent
 import android.media.MediaPlayer
+import android.media.AudioManager
+import android.media.AudioAttributes
+import android.os.Handler
+import android.os.Looper
+import androidx.media.AudioAttributesCompat
+import androidx.media.AudioFocusRequestCompat
+import androidx.media.AudioManagerCompat
+import io.legado.app.service.BaseReadAloudService
+import io.legado.app.service.SpeechPlayback
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.ui.geometry.Offset
@@ -61,12 +70,14 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
     var paper by remember { mutableIntStateOf(prefs.getInt("paper", 0)) }
     val state = rememberLazyListState(prefs.getInt("index$id", 0), prefs.getInt("offset$id", 0))
     var speaking by remember { mutableStateOf(false) }
+    var activeSpeechJob by remember { mutableStateOf<Job?>(null) }
     var cursor by rememberSaveable(id) { mutableIntStateOf(-1) }
     var part by rememberSaveable(id) { mutableIntStateOf(0) }
     var audioError by remember { mutableStateOf(false) }
     LifecycleResumeEffect(id) {
         onPauseOrDispose {
             speaking = false
+            activeSpeechJob?.cancel()
             if (blocks.isNotEmpty()) prefs.edit().putInt("index$id", state.firstVisibleItemIndex)
                 .putInt("offset$id", state.firstVisibleItemScrollOffset).apply()
         }
@@ -94,10 +105,41 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
             }
         }
     }
-    LaunchedEffect(speaking) {
+    LaunchedEffect(id, speaking) {
         if (!speaking) return@LaunchedEffect
         audioError = false
+        val owner = Any()
+        val playbackJob = currentCoroutineContext()[Job]!!
+        val manager = host.getSystemService(AudioManager::class.java)
+        val attributes = AudioAttributesCompat.Builder()
+            .setUsage(AudioAttributesCompat.USAGE_MEDIA)
+            .setContentType(AudioAttributesCompat.CONTENT_TYPE_SPEECH)
+            .build()
+        val focus = AudioFocusRequestCompat.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attributes)
+            .setOnAudioFocusChangeListener({ change ->
+                if (change != AudioManager.AUDIOFOCUS_GAIN && SpeechPlayback.gate.isOwner(owner)) {
+                    speaking = false
+                    playbackJob.cancel()
+                }
+            }, Handler(Looper.getMainLooper()))
+            .build()
+        // A paused novel stays paused. The shared lease also protects users who ignore
+        // system audio focus for novel playback, and blocks simultaneous start/resume.
+        val novelPaused = runCatching { BaseReadAloudService.pauseForArticle() }.isSuccess
+        if (!novelPaused || !SpeechPlayback.gate.tryAcquire(owner)) {
+            speaking = false
+            android.widget.Toast.makeText(host, "小说朗读尚未暂停，请重试", android.widget.Toast.LENGTH_SHORT).show()
+            return@LaunchedEffect
+        }
+        activeSpeechJob = playbackJob
+        var focusGranted = false
         try {
+            focusGranted = manager != null && AudioManagerCompat.requestAudioFocus(manager, focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            if (!focusGranted) {
+                android.widget.Toast.makeText(host, "未获取到音频焦点", android.widget.Toast.LENGTH_SHORT).show()
+                return@LaunchedEffect
+            }
             val voices = EdgeVoices.parse(ReadAloud.ttsEngine) ?: EdgeVoices()
             if (cursor !in blocks.indices) cursor = (state.firstVisibleItemIndex - 1).coerceAtLeast(0)
             for (i in cursor until blocks.size) {
@@ -106,7 +148,9 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                 if (block.image || block.value.isBlank()) continue
                 for (chunk in block.value.chunked(180).drop(part)) {
                     val bytes = withContext(Dispatchers.IO) { EdgeSpeech.render(voices, chunk, AppConfig.speechRatePlay + 5) }
+                    currentCoroutineContext().ensureActive()
                     playClip(host.cacheDir, bytes)
+                    currentCoroutineContext().ensureActive()
                     part++
                 }
                 part = 0
@@ -115,8 +159,20 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             audioError = true
+        } finally {
+            // playClip releases its player before this lease is released. Never resume
+            // the novel automatically (or resume an article following a focus loss).
+            try {
+                if (focusGranted && manager != null) AudioManagerCompat.abandonAudioFocusRequest(manager, focus)
+            } finally {
+                SpeechPlayback.gate.release(owner)
+            }
+            // A canceled previous effect must not reset a newer user-requested session.
+            if (activeSpeechJob === playbackJob) {
+                activeSpeechJob = null
+                if (playbackJob.isActive) speaking = false
+            }
         }
-        speaking = false
     }
     val text = when (paper) {
         1 -> Color(0xff352f28)
@@ -132,7 +188,12 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                         if (starred) "取消收藏" else "收藏文章", tint = if (loading && !starred) Ink.copy(.4f) else Jade)
                 }
                 TextButton({ layout = true }) { Text("排版", color = Jade) }
-                if (EdgeSpeech.supported) TextButton({ speaking = !speaking }, enabled = blocks.any { !it.image }) {
+                if (EdgeSpeech.supported) TextButton({
+                    if (speaking) {
+                        speaking = false
+                        activeSpeechJob?.cancel()
+                    } else speaking = true
+                }, enabled = blocks.any { !it.image }) {
                     Text(if (speaking) "暂停" else if (cursor >= 0) "续播" else "朗读", color = Jade)
                 }
                 rssWebUrl(article.link)?.let { url ->
@@ -147,7 +208,7 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
             if (cursor >= 0) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (audioError) "朗读失败，点续播重试" else "朗读位置 · ${cursor + 1} / ${blocks.size}",
                     Modifier.weight(1f), color = Jade, fontSize = 13.sp)
-                TextButton({ speaking = false; cursor = -1; part = 0; audioError = false }) { Text("停止") }
+                TextButton({ speaking = false; activeSpeechJob?.cancel(); cursor = -1; part = 0; audioError = false }) { Text("停止") }
             }
             if (loading) InkRipple() else {
                 if (failed) RssNotice("未能获取全文", "重试") { attempt++ }
@@ -218,21 +279,26 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
 }
 
 private suspend fun playClip(cache: File, bytes: ByteArray) {
-    val file = withContext(Dispatchers.IO) { File.createTempFile("rss", ".mp3", cache).apply { writeBytes(bytes) } }
-    val player = MediaPlayer()
+    val file = File.createTempFile("rss", ".mp3", cache)
+    var player: MediaPlayer? = null
     try {
+        withContext(Dispatchers.IO) { file.writeBytes(bytes) }
+        val clip = MediaPlayer().also { player = it }
+        clip.setAudioAttributes(AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build())
         suspendCancellableCoroutine<Unit> { continuation ->
-            player.setOnPreparedListener { if (continuation.isActive) it.start() }
-            player.setOnCompletionListener { if (continuation.isActive) continuation.resume(Unit) }
-            player.setOnErrorListener { _, _, _ ->
+            clip.setOnPreparedListener { if (continuation.isActive) it.start() }
+            clip.setOnCompletionListener { if (continuation.isActive) continuation.resume(Unit) }
+            clip.setOnErrorListener { _, _, _ ->
                 if (continuation.isActive) continuation.resumeWithException(java.io.IOException())
                 true
             }
-            player.setDataSource(file.absolutePath)
-            player.prepareAsync()
+            clip.setDataSource(file.absolutePath)
+            clip.prepareAsync()
         }
     } finally {
-        player.release()
-        file.delete()
+        try { player?.release() } finally { file.delete() }
     }
 }

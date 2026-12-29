@@ -70,7 +70,7 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
         withContext(Dispatchers.IO) {
             appDb.rssReadRecordDao.migrateUnambiguousLinks()
             val days = prefs.getInt("expire", 0)
-            if (days > 0) appDb.rssArticleDao.trimRead(System.currentTimeMillis() - days * 86400000L)
+            rssCacheCutoff(days, System.currentTimeMillis())?.let { appDb.rssArticleDao.trimRead(it) }
         }
         if (old != null) {
             val added = enabled.filterNot { it.sourceUrl in old }

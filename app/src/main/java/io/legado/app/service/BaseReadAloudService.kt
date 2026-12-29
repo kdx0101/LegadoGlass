@@ -77,11 +77,27 @@ abstract class BaseReadAloudService : BaseService(),
         private val player = kotlinx.coroutines.flow.MutableStateFlow<PlayerState?>(null)
         val nowPlaying: kotlinx.coroutines.flow.StateFlow<PlayerState?> = player
 
-        @Volatile var chaptersLeft = 0
-            private set
+        @Volatile private var activeService: BaseReadAloudService? = null
+
+        // Called on the main thread before RSS takes the shared speech lease.
+        // Explicit pause clears pending automatic resumes; no resume is issued on RSS exit.
+        internal fun pauseForArticle() {
+            activeService?.let { service ->
+                service.needResumeOnAudioFocusGain = false
+                service.needResumeOnCallStateIdle = false
+                if (!pause || service.ownsSpeechPlayback()) service.pauseReadAloud()
+                else {
+                    service.pendingStartGeneration.incrementAndGet()
+                    service.abandonFocus()
+                }
+            }
+        }
+
+        private val chapterSleepTimer = ChapterSleepTimer()
+        val chaptersLeft: Int get() = chapterSleepTimer.remaining
 
         fun chapterTimer(count: Int) {
-            chaptersLeft = count.coerceIn(0, 3)
+            chapterSleepTimer.set(count)
         }
 
         @JvmStatic
@@ -145,6 +161,8 @@ abstract class BaseReadAloudService : BaseService(),
     var readAloudByPage = false
         private set
     private var waitNewReadAloud = true
+    @Volatile private var chapterTimerStopping = false
+    private val pendingStartGeneration = java.util.concurrent.atomic.AtomicLong()
 
     private val broadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -157,6 +175,7 @@ abstract class BaseReadAloudService : BaseService(),
     @SuppressLint("WakelockTimeout")
     override fun onCreate() {
         super.onCreate()
+        activeService = this
         isRun = true
         pause = false
         observeLiveBus()
@@ -203,13 +222,15 @@ abstract class BaseReadAloudService : BaseService(),
 
     override fun onDestroy() {
         super.onDestroy()
+        if (activeService === this) activeService = null
+        pendingStartGeneration.incrementAndGet()
         if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
+            if (wakeLock.isHeld) wakeLock.release()
+            if (wifiLock?.isHeld == true) wifiLock?.release()
         }
         isRun = false
         player.value = null
-        chaptersLeft = 0
+        chapterTimer(0)
         pause = true
         abandonFocus()
         unregisterReceiver(broadcastReceiver)
@@ -247,6 +268,7 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun newReadAloud(play: Boolean, pageIndex: Int, startPos: Int) {
+        val generation = pendingStartGeneration.incrementAndGet()
         execute(executeContext = IO) {
             this@BaseReadAloudService.pageIndex = pageIndex
             textChapter = ReadBook.curTextChapter
@@ -293,6 +315,7 @@ abstract class BaseReadAloudService : BaseService(),
             paragraphStartPos = pos
             waitNewReadAloud = false
             launch(Main) {
+                if (generation != pendingStartGeneration.get()) return@launch
                 if (play) play() else pageChanged = true
             }
         }.onError {
@@ -319,12 +342,14 @@ abstract class BaseReadAloudService : BaseService(),
 
     @CallSuper
     open fun pauseReadAloud(abandonFocus: Boolean = true) {
+        pendingStartGeneration.incrementAndGet()
         if (useWakeLock) {
-            wakeLock.release()
-            wifiLock?.release()
+            if (wakeLock.isHeld) wakeLock.release()
+            if (wifiLock?.isHeld == true) wifiLock?.release()
         }
         pause = true
         if (abandonFocus) {
+            needResumeOnAudioFocusGain = false
             abandonFocus()
         }
         upReadAloudNotification()
@@ -378,7 +403,8 @@ abstract class BaseReadAloudService : BaseService(),
             }
             upTtsProgress(readAloudNumber + 1)
             play()
-        } else {
+        } else if (ReadBook.durChapterIndex > 0) {
+            playStop()
             toLast = true
             waitNewReadAloud = true
             ReadBook.moveToPrevChapter(true)
@@ -421,7 +447,7 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun addTimer() {
-        chaptersLeft = 0
+        chapterTimer(0)
         if (timeMinute == 180) {
             timeMinute = 0
         } else {
@@ -460,6 +486,14 @@ abstract class BaseReadAloudService : BaseService(),
      * @return 音频焦点
      */
     fun requestFocus(): Boolean {
+        // The in-process gate is independent of Android's (optional) audio focus handling.
+        if (!SpeechPlayback.gate.tryAcquire(this)) {
+            needResumeOnAudioFocusGain = false
+            needResumeOnCallStateIdle = false
+            pauseReadAloud()
+            toastOnUi("请先暂停 RSS 文章朗读")
+            return false
+        }
         if (AppConfig.ignoreAudioFocus) {
             return true
         }
@@ -474,6 +508,10 @@ abstract class BaseReadAloudService : BaseService(),
     /**
      * 放弃音频焦点
      */
+    // Release only after the concrete engine has stopped or paused, including pending TTS.
+    protected fun releaseSpeechPlayback() = SpeechPlayback.gate.release(this)
+    protected fun ownsSpeechPlayback() = SpeechPlayback.gate.isOwner(this)
+
     private fun abandonFocus() {
         AudioManagerCompat.abandonAudioFocusRequest(audioManager, mFocusRequest)
     }
@@ -718,14 +756,33 @@ abstract class BaseReadAloudService : BaseService(),
     abstract fun aloudServicePendingIntent(actionStr: String): PendingIntent?
 
     open fun prevChapter() {
+        if (chapterTimerStopping || ReadBook.durChapterIndex <= 0) return
+        playStop()
+        waitNewReadAloud = true
         toLast = false
         resumeReadAloudInternal()
         ReadBook.moveToPrevChapter(true, toLast = false)
     }
 
+    // Notification/headset/paragraph skips are not completed chapters.
     open fun nextChapter() {
+        if (chapterTimerStopping) return
+        playStop()
+        advanceChapter(completed = false)
+    }
+
+    protected fun completeChapter() {
+        if (pause || !ownsSpeechPlayback()) return
+        advanceChapter(completed = true)
+    }
+
+    @Synchronized
+    private fun advanceChapter(completed: Boolean) {
+        if (chapterTimerStopping) return
+        waitNewReadAloud = true
         ReadBook.upReadTime()
-        if (chaptersLeft > 0 && --chaptersLeft == 0) {
+        if (chapterSleepTimer.advance(completed)) {
+            chapterTimerStopping = true
             stopSelf()
             return
         }

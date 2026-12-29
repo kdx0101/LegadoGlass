@@ -371,4 +371,13 @@ object DatabaseMigrations {
     )
     class Migration_64_65 : AutoMigrationSpec
 
+    /** Seed the new category table from the existing article cache without losing reading data. */
+    @Suppress("ClassName")
+    class Migration_76_77 : AutoMigrationSpec {
+        override fun onPostMigrate(db: SupportSQLiteDatabase) {
+            db.execSQL("""insert into rssArticleCategories(origin, link, sort, `order`)
+                select origin, link, sort, `order` from rssArticles""")
+        }
+    }
+
 }

@@ -45,6 +45,7 @@ import io.legado.app.data.entities.KeyboardAssist
 import io.legado.app.data.entities.ReadRecord
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.data.entities.RssArticle
+import io.legado.app.data.entities.RssArticleCategory
 import io.legado.app.data.entities.RssReadRecord
 import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.RssStar
@@ -68,11 +69,11 @@ val appDb by lazy {
 }
 
 @Database(
-    version = 76,
+    version = 77,
     exportSchema = true,
     entities = [Book::class, BookGroup::class, BookSource::class, BookChapter::class,
         ReplaceRule::class, SearchBook::class, SearchKeyword::class, Cookie::class,
-        RssSource::class, Bookmark::class, RssArticle::class, RssReadRecord::class,
+        RssSource::class, Bookmark::class, RssArticle::class, RssArticleCategory::class, RssReadRecord::class,
         RssStar::class, TxtTocRule::class, ReadRecord::class, DailyReading::class, HttpTTS::class, Cache::class,
         RuleSub::class, DictRule::class, KeyboardAssist::class, Server::class],
     views = [BookSourcePart::class],
@@ -110,6 +111,7 @@ val appDb by lazy {
         AutoMigration(from = 73, to = 74),
         AutoMigration(from = 74, to = 75),
         AutoMigration(from = 75, to = 76),
+        AutoMigration(from = 76, to = 77, spec = DatabaseMigrations.Migration_76_77::class),
     ]
 )
 abstract class AppDatabase : RoomDatabase() {

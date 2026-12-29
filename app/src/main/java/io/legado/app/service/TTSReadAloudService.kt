@@ -31,6 +31,25 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
     private var ttsInitFinish = false
     private val ttsUtteranceListener = TTSUtteranceListener()
     private var speakJob: Coroutine<*>? = null
+    private val speakGeneration = java.util.concurrent.atomic.AtomicLong()
+    private val speechQueueLock = Any()
+    private fun makeUtteranceId(generation: Long, index: Int) = "${AppConst.APP_TAG}$generation:$index"
+    private fun currentUtterance(id: String?) =
+        if (!pause && ownsSpeechPlayback()) queuedUtteranceIndex(
+            id, "${AppConst.APP_TAG}${speakGeneration.get()}:", nowSpeak, contentList.size
+        ) else null
+
+    // The first paragraph can be queued starting from a suffix which contains only
+    // punctuation. Align to the actual queued utterance, not just the whole paragraph.
+    private fun alignUtterance(id: String?): Boolean {
+        val index = currentUtterance(id) ?: return false
+        while (nowSpeak < index) {
+            readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
+            paragraphStartPos = 0
+            nowSpeak++
+        }
+        return true
+    }
     private val TAG = "TTSReadAloudService"
 
     override fun onCreate() {
@@ -44,7 +63,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
 
     override fun onDestroy() {
         super.onDestroy()
-        clearTTS()
+        try { playStop(); clearTTS() } finally { releaseSpeechPlayback() }
     }
 
     @Synchronized
@@ -75,9 +94,10 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
             textToSpeech?.let {
                 it.setOnUtteranceProgressListener(ttsUtteranceListener)
                 ttsInitFinish = true
-                play()
+                if (!pause) play()
             }
         } else {
+            pauseReadAloud()
             toastOnUi(R.string.tts_init_failed)
         }
     }
@@ -93,6 +113,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         }
         super.play()
         MediaHelp.playSilentSound(this@TTSReadAloudService)
+        val generation = speakGeneration.incrementAndGet()
         speakJob?.cancel()
         speakJob = execute {
             LogUtils.d(TAG, "朗读列表大小 ${contentList.size}")
@@ -111,7 +132,10 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                 }
                 if (!isAddedText) {
                     val result = tts.runCatching {
-                        speak(text, TextToSpeech.QUEUE_FLUSH, null, AppConst.APP_TAG + i)
+                        synchronized(speechQueueLock) {
+                            if (generation != speakGeneration.get() || pause || !ownsSpeechPlayback()) return@execute
+                            speak(text, TextToSpeech.QUEUE_FLUSH, null, makeUtteranceId(generation, i))
+                        }
                     }.getOrElse {
                         AppLog.put("tts出错\n${it.localizedMessage}", it, true)
                         TextToSpeech.ERROR
@@ -124,7 +148,10 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
                     }
                 } else {
                     val result = tts.runCatching {
-                        speak(text, TextToSpeech.QUEUE_ADD, null, AppConst.APP_TAG + i)
+                        synchronized(speechQueueLock) {
+                            if (generation != speakGeneration.get() || pause || !ownsSpeechPlayback()) return@execute
+                            speak(text, TextToSpeech.QUEUE_ADD, null, makeUtteranceId(generation, i))
+                        }
                     }.getOrElse {
                         AppLog.put("tts出错\n${it.localizedMessage}", it, true)
                         TextToSpeech.ERROR
@@ -137,9 +164,10 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
             }
             LogUtils.d(TAG, "朗读内容添加完成")
             if (!isAddedText) {
-                playStop()
+                // No audible text was completed: advance without consuming the timer.
                 delay(1000)
-                nextChapter()
+                ensureActive()
+                if (generation == speakGeneration.get() && !pause) nextChapter()
             }
         }.onError {
             AppLog.put("tts朗读出错\n${it.localizedMessage}", it, true)
@@ -147,8 +175,10 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
     }
 
     override fun playStop() {
-        textToSpeech?.runCatching {
-            stop()
+        synchronized(speechQueueLock) {
+            speakGeneration.incrementAndGet()
+            speakJob?.cancel()
+            textToSpeech?.runCatching { stop() }
         }
     }
 
@@ -172,16 +202,14 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
      */
     override fun pauseReadAloud(abandonFocus: Boolean) {
         super.pauseReadAloud(abandonFocus)
-        speakJob?.cancel()
-        textToSpeech?.runCatching {
-            stop()
-        }
+        try { playStop() } finally { releaseSpeechPlayback() }
     }
 
     /**
      * 恢复朗读
      */
     override fun resumeReadAloud() {
+        if (!requestFocus()) return
         super.resumeReadAloud()
         play()
     }
@@ -194,11 +222,9 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         private val TAG = "TTSUtteranceListener"
 
         override fun onStart(s: String) {
+            if (!alignUtterance(s)) return
             LogUtils.d(TAG, "onStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$s")
             textChapter?.let {
-                if (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex)) {
-                    nextParagraph()
-                }
                 if (pageIndex + 1 < it.pageSize
                     && readAloudNumber + 1 > it.getReadLength(pageIndex + 1)
                 ) {
@@ -210,12 +236,14 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         }
 
         override fun onDone(s: String) {
+            if (!alignUtterance(s)) return
             LogUtils.d(TAG, "onDone utteranceId:$s")
-            nextParagraph()
+            nextParagraph(completed = true)
         }
 
         override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
             super.onRangeStart(utteranceId, start, end, frame)
+            if (currentUtterance(utteranceId) != nowSpeak) return
             val msg =
                 "onRangeStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId start:$start end:$end frame:$frame"
             LogUtils.d(TAG, msg)
@@ -231,21 +259,22 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         }
 
         override fun onError(utteranceId: String?, errorCode: Int) {
+            if (!alignUtterance(utteranceId)) return
             LogUtils.d(
                 TAG,
                 "onError nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId errorCode:$errorCode"
             )
-            nextParagraph()
+            nextParagraph(completed = false)
         }
 
-        private fun nextParagraph() {
+        private fun nextParagraph(completed: Boolean) {
             //跳过全标点段落
             do {
                 readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
                 paragraphStartPos = 0
                 nowSpeak++
                 if (nowSpeak >= contentList.size) {
-                    nextChapter()
+                    if (completed) completeChapter() else nextChapter()
                     return
                 }
             } while (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
@@ -253,8 +282,9 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
 
         @Deprecated("Deprecated in Java")
         override fun onError(s: String) {
+            if (!alignUtterance(s)) return
             LogUtils.d(TAG, "onError nowSpeak:$nowSpeak pageIndex:$pageIndex s:$s")
-            nextParagraph()
+            nextParagraph(completed = false)
         }
 
     }
