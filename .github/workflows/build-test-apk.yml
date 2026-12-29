@@ -65,6 +65,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
       - name: Install Android SDK packages
         shell: bash
         run: |
@@ -83,7 +87,7 @@ jobs:
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - name: Build slim debug APK
-        run: bash ./gradlew :app:assembleAppDebug -PnovelSlim=true --no-daemon --stacktrace --max-workers=2
+        run: bash ./gradlew :app:assembleAppDebug -PnovelSlim=true --no-daemon --stacktrace --build-cache --parallel --max-workers=4
       - name: Prepare isolated signing input
         run: |
           set -euo pipefail
