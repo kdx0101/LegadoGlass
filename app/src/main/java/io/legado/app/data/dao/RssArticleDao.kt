@@ -4,29 +4,42 @@ import androidx.room.*
 import io.legado.app.data.entities.RssArticle
 import kotlinx.coroutines.flow.Flow
 
+data class RssCount(val origin: String, val unread: Int, val updated: Long)
+
+private const val articleRows = """
+    select a.origin, a.link, a.sort, a.title, a.`order`, null as content, null as description,
+           a.image, a.`group`, a.pubDate, null as variable, coalesce(r.read, 0) as read
+    from rssArticles a
+    join rssSources s on s.sourceUrl = a.origin and s.enabled = 1
+    left join rssReadRecords r on r.record = a.origin || char(10) || a.link
+"""
+
 @Dao
 interface RssArticleDao {
 
     @Query("select * from rssArticles where origin = :origin and link = :link")
     fun get(origin: String, link: String): RssArticle?
 
-    @Query(
-        """select t1.link, t1.sort, t1.origin, t1.`order`, t1.title, t1.content, 
-            t1.description, t1.image, t1.`group`, t1.pubDate, t1.variable, ifNull(t2.read, 0) as read
-        from rssArticles as t1 left join rssReadRecords as t2
-        on t1.link = t2.record  where origin = :origin and sort = :sort
-        order by `order` desc"""
-    )
+    @Query("select origin, sum(1 - read) as unread, max(`order`) as updated from (" + articleRows + ") group by origin")
+    fun counts(): Flow<List<RssCount>>
+
+    @Query(articleRows + " order by a.`order` desc")
+    fun timeline(): Flow<List<RssArticle>>
+
+    @Query(articleRows + " where a.origin = :origin and a.sort = :sort order by a.`order` desc")
     fun flowByOriginSort(origin: String, sort: String): Flow<List<RssArticle>>
+
+    @Query("select coalesce(min(`order`), 0) from rssArticles where origin = :origin and sort = :sort")
+    fun oldestOrder(origin: String, sort: String): Long
+
+    @Query("update rssArticles set content = :body where origin = :origin and link = :link")
+    fun saveBody(origin: String, link: String, body: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg rssArticle: RssArticle)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     fun append(vararg rssArticle: RssArticle)
-
-    @Query("delete from rssArticles where origin = :origin and sort = :sort and `order` < :order")
-    fun clearOld(origin: String, sort: String, order: Long)
 
     @Update
     fun update(vararg rssArticle: RssArticle)

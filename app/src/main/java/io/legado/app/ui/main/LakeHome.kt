@@ -153,6 +153,7 @@ internal fun LakeHome(host: MainActivity) {
                     }
                     composable("appearance") { AppearancePage(host) { nav.popBackStack() } }
                     composable("general") { GeneralSettings(host) { nav.popBackStack() } }
+                    composable("rss") { RssPage(host) { nav.popBackStack() } }
                     composable("readingFootprint") { ReadingFootprint(host, books, all) { nav.popBackStack() } }
                     composable("collection") { CollectionPage(host, books, all) { nav.popBackStack() } }
                     composable("storage") { StoragePage(host) { nav.popBackStack() } }

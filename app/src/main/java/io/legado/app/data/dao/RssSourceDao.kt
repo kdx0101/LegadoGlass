@@ -18,6 +18,12 @@ import kotlinx.coroutines.flow.map
 @Dao
 interface RssSourceDao {
 
+    @Query("select count(*) from rssSources")
+    fun countFlow(): Flow<Int>
+
+    @Query("update rssSources set customOrder = :position where sourceUrl = :url")
+    fun setOrder(url: String, position: Int)
+
     @Query("select * from rssSources where sourceUrl = :key")
     fun getByKey(key: String): RssSource?
 

@@ -67,6 +67,7 @@ object Backup {
             "bookSource.json",
             "rssSources.json",
             "rssStar.json",
+            "rssReadRecords.json",
             "replaceRule.json",
             "readRecord.json",
             "dailyReading.json",
@@ -141,6 +142,7 @@ object Backup {
         writeListToJson(appDb.bookSourceDao.all, "bookSource.json", backupPath)
         writeListToJson(appDb.rssSourceDao.all, "rssSources.json", backupPath)
         writeListToJson(appDb.rssStarDao.all, "rssStar.json", backupPath)
+        writeListToJson(appDb.rssReadRecordDao.getRecords(), "rssReadRecords.json", backupPath)
         writeListToJson(appDb.replaceRuleDao.all, "replaceRule.json", backupPath)
         val (records, days) = appDb.readRecordDao.readingSnapshot()
         writeListToJson(records, "readRecord.json", backupPath)

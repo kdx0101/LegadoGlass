@@ -407,6 +407,8 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
     var themeMode by remember { mutableStateOf(AppConfig.themeMode) }
     var discoveryVisible by remember { mutableStateOf(AppConfig.showDiscovery) }
     val stats = readingStats()
+    val rssCount by remember { appDb.rssSourceDao.countFlow() }.collectAsStateWithLifecycle(0)
+    val rssStats by remember { appDb.rssArticleDao.counts() }.collectAsStateWithLifecycle(emptyList())
     val marks by remember { appDb.bookmarkDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
     var revision by remember { mutableIntStateOf(0) }
     var usage by remember { mutableStateOf<Usage?>(null) }
@@ -445,6 +447,9 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     ) { open("appearance") }
                     SettingsLine()
                     SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
+                    SettingsLine()
+                    SettingsLink("RSS 订阅", R.drawable.ic_bottom_rss_feed_e,
+                        "$rssCount 个订阅 · ${rssStats.sumOf { it.unread }} 篇未读") { open("rss") }
                     if (!discoveryVisible) {
                         SettingsLine()
                         SettingsLink("书源管理", R.drawable.ic_cfg_source, "发现页已隐藏") { host.sourceManagerVisible = true }

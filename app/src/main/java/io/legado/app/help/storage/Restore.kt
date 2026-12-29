@@ -20,6 +20,7 @@ import io.legado.app.data.entities.DailyReading
 import io.legado.app.data.entities.ReadRecord
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.data.entities.RssSource
+import io.legado.app.data.entities.RssReadRecord
 import io.legado.app.data.entities.RssStar
 import io.legado.app.data.entities.RuleSub
 import io.legado.app.data.entities.SearchKeyword
@@ -145,6 +146,9 @@ object Restore {
         }
         fileToListT<RssStar>(path, "rssStar.json")?.let {
             appDb.rssStarDao.insert(*it.toTypedArray())
+        }
+        fileToListT<RssReadRecord>(path, "rssReadRecords.json")?.let {
+            appDb.rssReadRecordDao.insertRecord(*it.toTypedArray())
         }
         fileToListT<ReplaceRule>(path, "replaceRule.json")?.let {
             appDb.replaceRuleDao.insert(*it.toTypedArray())
