@@ -99,7 +99,12 @@ internal fun LakeDetail(book: Book?, saved: Boolean, shelf: () -> Unit, read: ()
                     val stats = listOfNotNull(
                         book.wordCount?.trim()?.takeIf { it.any(Char::isDigit) }?.let { if (it.endsWith("字")) it else "${it}字" },
                         book.totalChapterNum.takeIf { it > 0 }?.let { "$it 章" })
+                    if (book.latestChapterTime > 0 && !book.isLocal) Text("更新于 " + android.text.format.DateUtils.getRelativeTimeSpanString(book.latestChapterTime), color = Ink.copy(.70f), fontSize = 13.sp)
                     if (stats.isNotEmpty()) Text(stats.joinToString("  ·  "),color = Ink.copy(.68f),fontSize = 14.sp)
+                    if (started && book.totalChapterNum > 0) {
+                        val fraction = ((book.durChapterIndex + 1f) / book.totalChapterNum).coerceIn(0f, 1f)
+                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(4.dp), color = Jade, trackColor = Jade.copy(.12f))
+                    }
                     if (started) book.durChapterTitle?.takeIf { it.isNotBlank() }?.let {
                         Text("读至 · $it",color = Jade,fontSize = 13.sp,maxLines = 2,overflow = TextOverflow.Ellipsis)
                     }
@@ -182,17 +187,25 @@ internal fun LakeDetail(book: Book?, saved: Boolean, shelf: () -> Unit, read: ()
 internal fun BookActions(saved: Boolean, shelf: () -> Unit, read: () -> Unit,
                          modifier: Modifier = Modifier, started: Boolean = false) {
     val dark = isSystemInDarkTheme()
+    var confirmRemoval by remember(saved) { mutableStateOf(false) }
+    if (confirmRemoval) InkConfirm("移出书架", "确定将这本书移出书架？", "移出", { confirmRemoval = false }) {
+        confirmRemoval = false
+        shelf()
+    }
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp,vertical = 10.dp),
         contentAlignment = Alignment.Center) {
         GlassPane(Modifier.widthIn(max = 480.dp).fillMaxWidth(),36.dp,dark = dark,navigation = true) {
             Row(Modifier.fillMaxWidth().padding(7.dp),verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).clip(CircleShape).clickable(role = Role.Button,onClick = shelf)
+                Row(Modifier.weight(1f).clip(CircleShape).clickable(role = Role.Button) {
+                    if (saved && !io.legado.app.help.config.LocalConfig.bookInfoDeleteAlert) confirmRemoval = true
+                    else shelf()
+                }
                     .heightIn(min = 50.dp),horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(if (saved) R.drawable.ic_check else R.drawable.ic_add),
                         null,Modifier.size(21.dp),tint = Jade)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (saved) "移出书架" else "加入书架",fontSize = 16.sp,color = Ink)
+                    Text(if (saved) "已在书架" else "加入书架",fontSize = 16.sp,color = Ink)
                 }
                 Spacer(Modifier.width(5.dp))
                 Row(Modifier.weight(1.14f).clip(CircleShape)

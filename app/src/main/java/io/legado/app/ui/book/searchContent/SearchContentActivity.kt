@@ -65,6 +65,7 @@ class SearchContentActivity :
         binding.llSearchBaseInfo.frost(26, io.legado.app.help.config.AppConfig.isNightTheme)
         binding.llSearchBaseInfo.applyNavigationBarMargin(withInitialMargin = true)
         binding.tvCurrentSearchInfo.setTextColor(InkPalette.accent)
+        binding.fbStop.setColorFilter(InkPalette.accent)
         binding.ivSearchContentTop.setColorFilter(InkPalette.text)
         binding.ivSearchContentBottom.setColorFilter(InkPalette.text)
         val searchResultList = IntentData.get<List<SearchResult>>("searchResultList")
@@ -151,6 +152,9 @@ class SearchContentActivity :
         }
         binding.fbStop.setOnClickListener {
             searchJob?.cancel()
+            binding.fbStop.visibility = android.view.View.GONE
+            binding.refreshProgressBar.isAutoLoading = false
+            binding.tvCurrentSearchInfo.text = "已停止 · ${viewModel.searchResultCounts} 处"
         }
     }
 
@@ -193,6 +197,7 @@ class SearchContentActivity :
         if (query.isBlank()) return
         searchJob?.cancel()
         adapter.clearItems()
+        binding.tvCurrentSearchInfo.text = if (isLocalBook) "正在搜索全文" else "正在搜索已缓存章节"
         viewModel.searchResultList.clear()
         viewModel.searchResultCounts = 0
         viewModel.lastQuery = query
@@ -228,10 +233,12 @@ class SearchContentActivity :
                     }
                 }
             }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) return@launch
                 AppLog.put("全文搜索出错\n${it.localizedMessage}", it)
             }
             binding.tvCurrentSearchInfo.post {
-                binding.fbStop.invisible()
+                if (viewModel.lastQuery != query) return@post
+                binding.fbStop.visibility = android.view.View.GONE
                 binding.refreshProgressBar.isAutoLoading = false
             }
         }

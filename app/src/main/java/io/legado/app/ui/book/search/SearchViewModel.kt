@@ -64,15 +64,15 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
         }
 
         override fun onSearchUpdate(
-            runId: Long, completed: Int, failed: Int, searchBooks: List<SearchBook>
+            runId: Long, completed: Int, failed: Set<String>, searchBooks: List<SearchBook>
         ) = forActiveRun(runId) { state ->
-            mutableProgress.value = state.copy(completed = completed, failed = failed, results = searchBooks)
+            mutableProgress.value = state.copy(completed = completed, failed = failed.size, failedUrls = failed, results = searchBooks)
             searchBookLiveData.postValue(searchBooks)
         }
 
         override fun onSearchFinish(runId: Long, isEmpty: Boolean, hasMore: Boolean) =
             forActiveRun(runId) { state ->
-                val allFailed = state.total > 0 && state.failed == state.total
+                val allFailed = state.total > 0 && state.failed == state.total && state.results.isEmpty()
                 this@SearchViewModel.hasMore = hasMore && !allFailed
                 mutableProgress.value = state.copy(
                     status = if (allFailed) SearchRunStatus.FAILED else SearchRunStatus.FINISHED,
@@ -130,14 +130,16 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
     /**
      * 开始搜索
      */
-    fun search(key: String, sourceUrls: Set<String>? = null) {
+    fun search(key: String, sourceUrls: Set<String>? = null, retryFailed: Boolean = false) {
         val requestedSourceUrls = sourceUrls?.toSet()
         val command = synchronized(commandLock) {
             val previous = mutableProgress.value
             // An empty keyword is pagination only. Do not start a second worker while
             // the current page runs, or load stale pages after stopping or a scope change.
             val firstPage = key.isNotEmpty()
-            if (!firstPage && (searchKey.isEmpty() ||
+            if (retryFailed && (firstPage || previous.failedUrls.isEmpty() || previous.isRunning ||
+                    previous.status == SearchRunStatus.STOPPED || previous.query != searchKey)) return
+            if (!firstPage && !retryFailed && (searchKey.isEmpty() ||
                     previous.status != SearchRunStatus.FINISHED || !previous.hasMore)) return
             val id = ++runId
             if (firstPage) {
@@ -154,17 +156,19 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
                 page = 1,
                 total = activeSourceUrls?.size ?: 0
             ) else previous.copy(
-                status = SearchRunStatus.SEARCHING, page = previous.page + 1,
+                status = SearchRunStatus.SEARCHING, page = if (retryFailed) previous.page else previous.page + 1,
+                failedUrls = emptySet(),
                 completed = 0, failed = 0, hasMore = false, error = null
             )
             isSearchLiveData.postValue(true)
-            SearchCommand(id, searchID, searchKey, activeSourceUrls)
+            SearchCommand(id, searchID, searchKey, activeSourceUrls,
+                if (retryFailed) previous.failedUrls else emptySet(), retryFailed && previous.hasMore)
         }
         viewModelScope.launch(Dispatchers.IO) {
             commandMutex.withLock {
                 if (synchronized(commandLock) { command.runId != runId }) return@withLock
                 try {
-                    searchModel.search(command.searchId, command.query, command.sourceUrls, command.runId)
+                    searchModel.search(command.searchId, command.query, command.sourceUrls, command.runId, command.retry, command.keepMore)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -183,7 +187,8 @@ class SearchViewModel(application: Application) : BaseViewModel(application) {
     }
 
     private data class SearchCommand(
-        val runId: Long, val searchId: Long, val query: String, val sourceUrls: Set<String>?
+        val runId: Long, val searchId: Long, val query: String, val sourceUrls: Set<String>?,
+        val retry: Set<String>, val keepMore: Boolean
     )
 
     /**

@@ -9,7 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -143,9 +143,8 @@ internal fun ShelfImport(close: () -> Unit, local: () -> Unit, scan: () -> Unit,
             } else {
                 Text("通过网址添加", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text("需要已导入且启用的对应网站书源。", color = Ink.copy(.7f), fontSize = 13.sp)
-                OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), label = { Text("小说详情网址") },
-                    placeholder = { Text("https://…") }, shape = RoundedCornerShape(18.dp), singleLine = false,
-                    maxLines = 3, isError = input.isNotBlank() && !valid)
+                InkInput(input, "小说详情网址", lines = 3) { input = it }
+                if (input.isNotBlank() && !valid) Text("请填写完整的 HTTP 或 HTTPS 网址", color = MaterialTheme.colorScheme.error)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton({ showUrl = false }) { Text("返回") }
                     Button({ close(); addUrl(link) }, enabled = valid) { Text("匹配书源") }

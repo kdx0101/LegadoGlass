@@ -78,7 +78,7 @@ internal fun GridBook(entry: ShelfEntry, current: Boolean, modifier: Modifier) {
         if (!LocalShelf.current.show(ShelfOption.Progress)) return@Column
         ReadTrack(entry,Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp))
         val read = entry.read
-        Text(if (read == 0) "待读" else "第${read}章 · ${entry.percent}",
+        Text(if (read == 0) "待读" else if (entry.total == read) "已读至最新" else "第${read}章 · ${entry.percent}",
             Modifier.padding(top = 2.dp),color = if (current) Jade else Ink.copy(.76f),fontSize = 12.sp,
             lineHeight = 15.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
     }
@@ -99,7 +99,9 @@ private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, 
                 }
             }))
             Column(Modifier.weight(1f).padding(horizontal = 10.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("最近阅读  $position",color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
+                val last = book.durChapterTime.takeIf { it > 0 }?.let { android.text.format.DateUtils.getRelativeTimeSpanString(it) }
+                Text(listOfNotNull(last?.toString() ?: "最近阅读", position.takeIf { it.isNotEmpty() }).joinToString(" · "),
+                    color = Jade, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ShelfTitle(book.name, 16.sp, 21.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) Text(chapter,Modifier.weight(1f,fill = false).combinedClickable(onLongClick = { tools.open(entry) },onClick = { tools.toc(book) }),color = Ink.copy(.78f),

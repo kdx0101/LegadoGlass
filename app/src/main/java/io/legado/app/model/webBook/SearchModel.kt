@@ -50,9 +50,14 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
     }
 
     /** The view model serializes commands, and each old worker is joined before state is reused. */
-    suspend fun search(searchId: Long, key: String, sourceUrls: Set<String>?, runId: Long) {
+    suspend fun search(searchId: Long, key: String, sourceUrls: Set<String>?, runId: Long, retry: Set<String> = emptySet(), keepMore: Boolean = false) {
         searchJob?.cancelAndJoin()
         searchJob = null
+        if (retry.isNotEmpty()) {
+            check(searchId == mSearchId && key == searchKey)
+            startSearch(runId, retry, keepMore)
+            return
+        }
         if (searchId != mSearchId) {
             if (key.isEmpty()) return
             searchKey = key
@@ -79,13 +84,13 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
         startSearch(runId)
     }
 
-    private fun startSearch(runId: Long) {
+    private fun startSearch(runId: Long, retry: Set<String> = emptySet(), keepMore: Boolean = false) {
         val precision = appCtx.getPrefBoolean(PreferKey.precisionSearch)
-        val parts = bookSourceParts.toList()
+        val parts = bookSourceParts.filter { retry.isEmpty() || it.bookSourceUrl in retry }
         val total = parts.size
         var completed = 0
-        var failed = 0
-        var hasMore = false
+        val failures = mutableSetOf<String>()
+        var hasMore = keepMore
         var aborted = false
         searchJob = scope.launch(searchPool!!) {
             callBack.onSearchStart(runId, total)
@@ -97,7 +102,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
             }.mapParallel(threadCount) { part ->
                 // Each attempted source contributes exactly once, even when it fails or times out.
                 // A canceled job still throws, rather than counting canceled sources as failures.
-                try {
+                part.bookSourceUrl to try {
                     val source = part.getBookSource()?.takeIf { it.bookSourceType !in 1..2 }
                         ?: throw NoStackTraceException("书源不可用")
                     withTimeout(30000L) {
@@ -112,9 +117,9 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
                     currentCoroutineContext().ensureActive()
                     null
                 }
-            }.onEach { items ->
+            }.onEach { (url, items) ->
                 if (items == null) {
-                    failed++
+                    failures.add(url)
                 } else {
                     for (book in items) book.releaseHtmlData()
                     hasMore = hasMore || items.isNotEmpty()
@@ -127,7 +132,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
                 val snapshot = searchBooks.map { book ->
                     book.copy().also { it.origins.addAll(book.origins) }
                 }
-                callBack.onSearchUpdate(runId, completed, failed, snapshot)
+                callBack.onSearchUpdate(runId, completed, failures.toSet(), snapshot)
             }.catch { error ->
                 currentCoroutineContext().ensureActive()
                 AppLog.put("书源搜索出错\n${error.localizedMessage}", error)
@@ -232,7 +237,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
     interface CallBack {
         fun getSearchScope(): SearchScope
         fun onSearchStart(runId: Long, total: Int)
-        fun onSearchUpdate(runId: Long, completed: Int, failed: Int, searchBooks: List<SearchBook>)
+        fun onSearchUpdate(runId: Long, completed: Int, failed: Set<String>, searchBooks: List<SearchBook>)
         fun onSearchFinish(runId: Long, isEmpty: Boolean, hasMore: Boolean)
         fun onSearchCancel(runId: Long, exception: Throwable? = null)
     }

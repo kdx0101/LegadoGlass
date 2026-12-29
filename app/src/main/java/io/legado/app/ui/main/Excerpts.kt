@@ -60,7 +60,7 @@ internal fun CollectionPage(host: MainActivity, books: List<Book>, libraryKey: A
     }
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val tabState = rememberSaveableStateHolder()
-    PageFrame("我的收藏", back) {
+    PageFrame("书签与书摘", back) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             PersonalTabs(listOf("全部书签", "书摘"), tab, { tab = it }, Modifier.weight(1f))

@@ -1,6 +1,11 @@
 package io.legado.app.ui.book.read
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.input.pointer.pointerInput
+import io.legado.app.ui.main.InkSheet
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -43,7 +48,7 @@ internal fun HighlightPanel() {
         styles = ReaderHighlight.styles
     }
     val ink = MaterialTheme.colorScheme.onSurface
-    val normal = if (androidx.compose.foundation.isSystemInDarkTheme()) 0xffe4f2ef.toInt() else 0xff172828.toInt()
+    val normal = io.legado.app.help.config.ReadBookConfig.durConfig.curTextColor()
     val palette = ReaderHighlight.palette(normal)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ReaderTabs(listOf("“对话”", "【提示】", "自定义"), rule, Modifier.fillMaxWidth()) { rule = it }
@@ -52,17 +57,16 @@ internal fun HighlightPanel() {
             var editing by remember { mutableStateOf(false) }
             if (editing) {
                 var draft by remember { mutableStateOf(input) }
-                AlertDialog(onDismissRequest = { editing = false },
-                    title = { Text("自定义匹配") },
-                    text = {
-                        Column {
+                InkSheet({ editing = false }) {
+                    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("自定义匹配", fontSize = 20.sp)
                             Text("每行一条关键词，或用 … 连接起止标记。清空后保存可移除全部规则。", fontSize = 14.sp)
-                            OutlinedTextField(draft, { draft = it }, minLines = 3, maxLines = 6,
+                            OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 6,
                                 placeholder = { Text("墨舟\n《…》\n（…）") },
                                 shape = RoundedCornerShape(16.dp))
-                        }
-                    },
-                    confirmButton = {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton({ editing = false }) { Text("取消") }
                         TextButton(onClick = {
                             val firstEntry = input.isBlank()
                             input = draft.trim()
@@ -70,8 +74,9 @@ internal fun HighlightPanel() {
                             if (firstEntry && input.isNotBlank() && style.mode == 0) save(style.copy(mode = 1))
                             editing = false
                         }) { Text("保存") }
-                    },
-                    dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } })
+                    }
+                    }
+                }
             }
             OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(if (input.isBlank()) "添加匹配规则" else "编辑匹配规则 · " + HighlightRanges.parse(input).size + " 条")
@@ -82,6 +87,13 @@ internal fun HighlightPanel() {
             1 -> "【获得一封来自远方的信】"
             else -> HighlightRanges.parse(input).firstOrNull()?.example() ?: "《墨舟》"
         }
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) {
+        androidx.compose.ui.viewinterop.AndroidView({ context -> android.view.View(context).apply {
+            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                if (view.background == null && view.width > 0 && view.height > 0)
+                    view.background = io.legado.app.help.config.ReadBookConfig.durConfig.curBgDrawable(view.width, view.height)
+            }
+        } }, Modifier.matchParentSize())
         Text(buildAnnotatedString {
             append(when (rule) { 0 -> "她轻声说：" ; 1 -> "眼前浮现一行字：" ; else -> "示例：" })
             sample.forEachIndexed { index, ch ->
@@ -90,6 +102,8 @@ internal fun HighlightPanel() {
             }
         }, Modifier.fillMaxWidth().background(Color(normal).copy(.05f), RoundedCornerShape(16.dp))
             .padding(14.dp), color = Color(normal), fontSize = 17.sp, lineHeight = 26.sp)
+        }
+        HighlightPresets(style, ::save)
         ReaderTabs(listOf("关闭", "单色", "渐变"), style.mode, Modifier.fillMaxWidth()) {
             save(style.copy(mode = it))
         }
@@ -183,7 +197,10 @@ internal fun ColorStopEditor(rule: Int, style: HighlightStyle, palette: IntArray
     if (style.mode == 1) colors("文字", style.solid) { save(style.copy(solid = it)) }
     if (custom) key(rule) {
         val stops = style.custom
-        var selected by remember { mutableIntStateOf(0) }
+        var selected by remember(rule) { mutableIntStateOf(0) }
+        if (selected !in stops.indices) selected = 0
+        val latestStops by rememberUpdatedState(stops)
+        val reorder by rememberUpdatedState(save)
         val strip = rememberLazyListState()
         LaunchedEffect(stops.size) {
             if (selected > 0) strip.animateScrollToItem(selected)
@@ -205,9 +222,25 @@ internal fun ColorStopEditor(rule: Int, style: HighlightStyle, palette: IntArray
         }
         Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape)
             .background(Brush.horizontalGradient(stops.map { Color(palette.resolveInk(it)) })))
+        Text("长按色点左右拖动排序", fontSize = 12.sp, color = ink.copy(.65f))
         LazyRow(state = strip, modifier = Modifier.fillMaxWidth()) {
             items(stops.size) { i ->
-                Box(Modifier.size(44.dp).clip(CircleShape)
+                Box(Modifier.size(48.dp).clip(CircleShape)
+                    .pointerInput(rule, i) {
+                        var delta = 0f
+                        detectDragGesturesAfterLongPress(onDragStart = { selected = i; delta = 0f }) { event, drag ->
+                            event.consume()
+                            delta += drag.x
+                            val next = selected + if (delta > 0) 1 else -1
+                            if (kotlin.math.abs(delta) >= size.width * .7f && next in latestStops.indices) {
+                                val moved = latestStops.toMutableList()
+                                moved.add(next, moved.removeAt(selected))
+                                selected = next
+                                reorder(style.copy(custom = moved))
+                                delta = 0f
+                            }
+                        }
+                    }
                     .semantics { contentDescription = "色点${i + 1} " + (ReaderHighlight.names.getOrNull(stops[i]) ?: "#${stops[i].hexRgb()}") }
                     .selectable(i == selected, role = Role.RadioButton) { selected = i },
                     contentAlignment = Alignment.Center) {

@@ -114,10 +114,10 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
                 Text("订阅规则可能包含脚本，请仅导入可信配置。", color = Ink.copy(.65f), fontSize = 13.sp)
             } else {
                 val network = mode == "网络导入"
-                FeedInput(url, if (network) "配置链接" else "订阅地址") { url = it }
+                InkInput(url, if (network) "配置链接" else "订阅地址") { url = it }
                 if (!network) {
-                    FeedInput(name, "名称（留空自动识别）") { name = it }
-                    FeedInput(group, "分组（选填）") { group = it }
+                    InkInput(name, "名称（留空自动识别）") { name = it }
+                    InkInput(group, "分组（选填）") { group = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("启用订阅", Modifier.weight(1f), color = Ink)
                         InkToggle(enabled) { enabled = it }
@@ -171,11 +171,22 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
 }
 
 @Composable
-private fun FeedInput(value: String, label: String, update: (String) -> Unit) {
+internal fun InkInput(value: String, label: String, lines: Int = 1, update: (String) -> Unit) {
     GlassPane(Modifier.fillMaxWidth(), 18.dp) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text(label, color = Jade, fontSize = 12.sp)
-            BasicTextField(value, update, Modifier.fillMaxWidth().padding(vertical = 6.dp), singleLine = true,
+            val focus = androidx.compose.ui.platform.LocalFocusManager.current
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), color = Jade, fontSize = 12.sp)
+                if (lines > 1 || label.contains("链接") || label.contains("地址")) {
+                    androidx.compose.material3.TextButton(onClick = {
+                        clipboard.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(update)
+                    }) { Text("粘贴", color = Jade) }
+                }
+            }
+            BasicTextField(value, update, Modifier.fillMaxWidth().padding(vertical = 6.dp), singleLine = lines == 1, maxLines = lines,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (lines == 1) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Default),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus() }),
                 textStyle = LocalTextStyle.current.copy(color = Ink), cursorBrush = SolidColor(Jade))
         }
     }

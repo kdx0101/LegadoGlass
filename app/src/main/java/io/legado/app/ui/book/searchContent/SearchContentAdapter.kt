@@ -30,7 +30,9 @@ class SearchContentAdapter(context: Context, val callback: Callback) :
         binding.run {
             val isDur = callback.durChapterIndex() == item.chapterIndex
             if (payloads.isEmpty()) {
-                tvSearchResult.text = item.getHtmlCompat(textColor, accentColor)
+                val position = holder.layoutPosition
+                val heading = position <= 0 || getItem(position - 1)?.chapterIndex != item.chapterIndex
+                tvSearchResult.text = item.getHtmlCompat(textColor, accentColor, heading)
                 tvSearchResult.paint.isFakeBoldText = isDur
             }
         }

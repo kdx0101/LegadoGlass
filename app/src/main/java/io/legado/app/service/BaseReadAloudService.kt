@@ -71,7 +71,19 @@ import splitties.systemservices.wifiManager
 abstract class BaseReadAloudService : BaseService(),
     AudioManager.OnAudioFocusChangeListener {
 
+    data class PlayerState(val title: String, val chapter: String, val playing: Boolean, val bookUrl: String)
+
     companion object {
+        private val player = kotlinx.coroutines.flow.MutableStateFlow<PlayerState?>(null)
+        val nowPlaying: kotlinx.coroutines.flow.StateFlow<PlayerState?> = player
+
+        @Volatile var chaptersLeft = 0
+            private set
+
+        fun chapterTimer(count: Int) {
+            chaptersLeft = count.coerceIn(0, 3)
+        }
+
         @JvmStatic
         var isRun = false
             private set
@@ -152,8 +164,11 @@ abstract class BaseReadAloudService : BaseService(),
         initBroadcastReceiver()
         initPhoneStateListener()
         upMediaSessionPlaybackState(PlaybackStateCompat.STATE_PLAYING)
-        setTimer(AppConfig.ttsTimer)
-        if (AppConfig.ttsTimer > 0) {
+        if (chaptersLeft > 0) {
+            timeMinute = 0
+            doDs()
+        } else setTimer(AppConfig.ttsTimer)
+        if (timeMinute > 0) {
             toastOnUi("朗读定时 ${AppConfig.ttsTimer} 分钟")
         }
         execute {
@@ -193,6 +208,8 @@ abstract class BaseReadAloudService : BaseService(),
             wifiLock?.release()
         }
         isRun = false
+        player.value = null
+        chaptersLeft = 0
         pause = true
         abandonFocus()
         unregisterReceiver(broadcastReceiver)
@@ -398,11 +415,13 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun setTimer(minute: Int) {
-        timeMinute = minute
+        chapterTimer(if (minute < 0) -minute else 0)
+        timeMinute = minute.coerceAtLeast(0)
         doDs()
     }
 
     private fun addTimer() {
+        chaptersLeft = 0
         if (timeMinute == 180) {
             timeMinute = 0
         } else {
@@ -424,10 +443,7 @@ abstract class BaseReadAloudService : BaseService(),
             while (isActive) {
                 delay(60000)
                 if (!pause) {
-                    if (timeMinute >= 0) {
-                        timeMinute--
-                    }
-                    if (timeMinute == 0) {
+                    if (timeMinute > 0 && --timeMinute == 0) {
                         ReadAloud.stop(this@BaseReadAloudService)
                         postEvent(EventBus.READ_ALOUD_DS, timeMinute)
                         break
@@ -589,6 +605,9 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun upReadAloudNotification() {
+        if (isRun) player.value = ReadBook.book?.let {
+            PlayerState(it.name, ReadBook.curTextChapter?.title.orEmpty(), !pause, it.bookUrl)
+        }
         upNotificationJob = execute {
             try {
                 val notification = createNotification()
@@ -612,6 +631,7 @@ abstract class BaseReadAloudService : BaseService(),
     private fun createNotification(): NotificationCompat.Builder {
         var nTitle: String = when {
             pause -> getString(R.string.read_aloud_pause)
+            chaptersLeft > 0 -> "剩余 $chaptersLeft 章"
             timeMinute > 0 -> getString(
                 R.string.read_aloud_timer,
                 timeMinute
@@ -705,6 +725,10 @@ abstract class BaseReadAloudService : BaseService(),
 
     open fun nextChapter() {
         ReadBook.upReadTime()
+        if (chaptersLeft > 0 && --chaptersLeft == 0) {
+            stopSelf()
+            return
+        }
         AppLog.putDebug("${ReadBook.curTextChapter?.chapter?.title} 朗读结束跳转下一章并朗读")
         resumeReadAloudInternal()
         if (!ReadBook.moveToNextChapter(true)) {

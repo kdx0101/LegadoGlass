@@ -96,11 +96,11 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                     book.wordCount?.trim()?.takeIf { it.any(Char::isDigit) }?.let { if (it.endsWith("字")) it else "${it}字" },
                     if (entry.total > 0) "共${entry.total}章" else null
                 )
-                if (info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
+                if (densityIndex > 0 && info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
                     fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 if (style.show(ShelfOption.Progress) && entry.read > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (reading) ListTag("在读", true)
-                    Text("读至第${entry.read}章",Modifier.padding(start = if (reading) 6.dp else 0.dp),color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
+                    Text(if (entry.read == entry.total) "已读至最新" else "读至第${entry.read}章",Modifier.padding(start = if (reading) 6.dp else 0.dp),color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
                     ReadTrack(entry,Modifier.padding(start = 9.dp).weight(1f).height(3.dp))
                     Text(entry.percent, Modifier.padding(start = 7.dp), color = Jade, fontSize = 12.sp)
                 }

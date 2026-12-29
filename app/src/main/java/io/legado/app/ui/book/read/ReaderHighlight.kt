@@ -47,18 +47,23 @@ internal object ReaderHighlight {
         return colors
     }
 
-    private fun read(rule: Int): HighlightStyle {
+    private fun read(rule: Int, night: Boolean): HighlightStyle {
         val legacy = appCtx.getPrefInt("inkHighlight$rule", if (rule == 0) 2 else 45)
-        return HighlightStyle.decode(appCtx.getPrefString("inkHighlightStops$rule"), legacy, light.indices)
+        val saved = appCtx.getPrefString("inkHighlightStops${rule}_$night")
+            ?: appCtx.getPrefString("inkHighlightStops$rule")
+        return HighlightStyle.decode(saved, legacy, light.indices)
     }
 
-    @Volatile var styles = listOf(read(0), read(1), read(2))
-        private set
+    @Volatile private var dayStyles = List(3) { read(it, false) }
+    @Volatile private var nightStyles = List(3) { read(it, true) }
+    val styles get() = if (io.legado.app.help.config.AppConfig.isNightTheme) nightStyles else dayStyles
     fun update(rule: Int, style: HighlightStyle) {
         if (styles[rule] == style) return
-        appCtx.putPrefString("inkHighlightStops$rule", style.encode())
+        val night = io.legado.app.help.config.AppConfig.isNightTheme
+        appCtx.putPrefString("inkHighlightStops${rule}_$night", style.encode())
         val reparse = rule == 2 && (styles[rule].mode == 0) != (style.mode == 0)
-        styles = styles.toMutableList().apply { set(rule, style) }
+        val updated = styles.toMutableList().apply { set(rule, style) }
+        if (night) nightStyles = updated else dayStyles = updated
         if (reparse) {
             postEvent(EventBus.UP_CONFIG, arrayListOf(5))
             return

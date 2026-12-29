@@ -379,7 +379,11 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                 GlassPane(Modifier.padding(16.dp).fillMaxWidth(),24.dp,dark = dark) {
                     Column(Modifier.padding(18.dp)) {
                         Text(if (sources.isEmpty()) "暂无已启用书源" else "暂无已开启发现的书源",color = Ink)
-                        Text("点击右上角「＋」导入或启用书源",color = Ink.copy(.7f),fontSize = 13.sp)
+                        Text("点右上角叠纸管理书源，长按可直接导入", color = Ink.copy(.7f), fontSize = 13.sp)
+                        Row {
+                            TextButton({ importing = true }) { Text("导入书源", color = Jade) }
+                            TextButton({ host.sourceManagerVisible = true }) { Text("管理书源", color = Jade) }
+                        }
                         sources.take(5).forEach {
                             Text(it.name + if(it.hasRules) " · 发现已关闭" else " · 无发现规则",
                                 Modifier.padding(top = 9.dp),color = Ink.copy(.75f))
@@ -402,7 +406,7 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                         Column(Modifier.weight(1f)) {
                             Text(source.name,color = Ink,fontSize = 15.sp,fontWeight = FontWeight.Medium,
                                 maxLines = 2,overflow = TextOverflow.Ellipsis)
-                            if (subtitle.isNotEmpty()) Text(subtitle,color = Jade,fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                            if (subtitle.isNotEmpty()) Text(subtitle, Modifier.background(Jade.copy(.09f), RoundedCornerShape(14.dp)).padding(horizontal = 8.dp, vertical = 2.dp), color = Jade,fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                         }
                         Icon(painterResource(R.drawable.ic_arrow_drop_down),"切换书源",Modifier.size(22.dp),tint = Ink)
                     }
@@ -441,7 +445,10 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                         }
                     }
                 }
-                DiscoveryResults(model,saved,bottom,paper,{ details(it) },{ chosen = it })
+                val categoryState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+                categoryState.SaveableStateProvider("${source.id}:${model.category}:${model.grid}") {
+                    DiscoveryResults(model,saved,bottom,paper,{ details(it) },{ chosen = it })
+                }
             }
         }
     }

@@ -205,7 +205,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
     }
     @Composable fun DetailCard(compact: Boolean) {
         if (style.show(ShelfOption.Card)) Box(Modifier.graphicsLayer {
-            alpha = if (!motion) 1f else (1f - abs(pager.currentPageOffsetFraction) * 1.6f).coerceIn(0f, 1f)
+            alpha = if (!motion) 1f else (1f - abs(pager.currentPageOffsetFraction) * .72f).coerceIn(.64f, 1f)
         }) {
             ShelfCard(selected,accent,compact,details = { details(selected.book) },
                 read = { host.startActivityForBook(selected.book) },

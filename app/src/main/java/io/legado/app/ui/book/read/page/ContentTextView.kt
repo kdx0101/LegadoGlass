@@ -258,7 +258,11 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                                 SourceVerificationHelp.startBrowser(source, url, comment.title, readerComment = true, readerHost = activity)
                             }
                         }
-                        dialog.show().applyTint()
+                        dialog.show().applyTint().findViewById<android.widget.TextView>(android.R.id.message)?.apply {
+                            setTextIsSelectable(true)
+                            setLineSpacing(0f, 1.35f)
+                            setTextColor(io.legado.app.ui.main.InkPalette.text)
+                        }
                         handled = true
                     } else if (comment != null && source != null) {
                         if (comment.url != null) {

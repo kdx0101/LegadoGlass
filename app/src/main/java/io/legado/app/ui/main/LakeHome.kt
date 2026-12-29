@@ -114,6 +114,8 @@ internal fun LakeHome(host: MainActivity) {
     LaunchedEffect(page, showDiscovery) {
         if (!showDiscovery && page == "discover") go("shelf")
     }
+    val player by io.legado.app.service.BaseReadAloudService.nowPlaying.collectAsStateWithLifecycle()
+    val showPlayer = player != null && page in pages && !searching && WindowInsets.ime.getBottom(LocalDensity.current) == 0
     val layer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
     val grid = rememberLazyGridState()
@@ -137,7 +139,7 @@ internal fun LakeHome(host: MainActivity) {
                 layer.record { this@drawWithContent.drawContent() }
                 drawLayer(layer)
             }.background(Paper)) {
-                NavHost(nav,"shelf",
+                NavHost(nav,"shelf", modifier = Modifier.padding(bottom = if (showPlayer) 68.dp else 0.dp),
                     enterTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { it / 44 } },
                     exitTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.ExitTransition.None else fadeOut(tween(145)) },
                     popEnterTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { -it / 44 } },
@@ -154,6 +156,7 @@ internal fun LakeHome(host: MainActivity) {
                     composable("appearance") { AppearancePage(host) { nav.popBackStack() } }
                     composable("general") { GeneralSettings(host) { nav.popBackStack() } }
                     composable("rss") { RssPage(host) { nav.popBackStack() } }
+                    composable("readingHistory") { ReadingFootprint(host, books, all, 1) { nav.popBackStack() } }
                     composable("readingFootprint") { ReadingFootprint(host, books, all) { nav.popBackStack() } }
                     composable("collection") { CollectionPage(host, books, all) { nav.popBackStack() } }
                     composable("storage") { StoragePage(host) { nav.popBackStack() } }
@@ -169,6 +172,10 @@ internal fun LakeHome(host: MainActivity) {
             if (searching && page in pages) {
                 ShelfSearch(host,searchModel,books,seed) { searching = false; seed = "" }
             } else if (page in pages && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+                if (showPlayer) player?.let { now ->
+                    MiniPlayer(host, now, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                        .padding(bottom = (PRIMARY_DOCK_OCCUPIED + 4).dp).padding(horizontal = 16.dp))
+                }
                 val height = PRIMARY_DOCK_HEIGHT.dp
                 val tabInset = 4.dp
                 val tabRadius = (height - tabInset * 2) / 2

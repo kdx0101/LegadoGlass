@@ -539,8 +539,12 @@ private fun ColorSchemes(edit: () -> Unit) {
         }
     }
     if (sorting) {
-        AlertDialog(onDismissRequest = { sorting = false }, title = { Text("长按拖动排序") },
-            text = {
+        io.legado.app.ui.main.InkSheet({ sorting = false }) {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("长按拖动排序", Modifier.weight(1f), fontSize = 19.sp)
+                    TextButton({ sorting = false }) { Text("完成", color = jade) }
+                }
                 LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     itemsIndexed(order, key = { _, item -> System.identityHashCode(item) }) { i, item ->
                         val currentIndex by rememberUpdatedState(i)
@@ -565,7 +569,8 @@ private fun ColorSchemes(edit: () -> Unit) {
                         }
                     }
                 }
-            }, confirmButton = { TextButton({ sorting = false }) { Text("完成") } })
+            }
+        }
     }
     val active = ReadBookConfig.durConfig
     if (active.curBgType() != 0) key(choice, effects) {

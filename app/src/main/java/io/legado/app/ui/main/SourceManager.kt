@@ -636,10 +636,9 @@ private fun SourceNetworkImportSheet(back: () -> Unit, preview: (String) -> Unit
     InkSheet(back) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
             SheetTitle("网络导入", "输入链接或粘贴书源 JSON，预览后再导入")
-            OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-                placeholder = { Text("输入或粘贴书源链接") },
-                minLines = 2, maxLines = 4, shape = RoundedCornerShape(20.dp))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                InkInput(input, "输入或粘贴书源链接", lines = 4) { input = it }
+            }
             if (history.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {

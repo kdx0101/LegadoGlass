@@ -77,6 +77,10 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
     val active = remember(rows, state.index) { rows.indexOfFirst { it.index == state.index } }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val volumes = remember(rows) { rows.indices.filter { rows[it].isVolume } }
+    val pinned by remember(rows, list) { derivedStateOf {
+        volumes.lastOrNull { it < list.firstVisibleItemIndex }?.let { rows[it] }
+    } }
     val target = (active - 3).coerceAtLeast(0)
     LaunchedEffect(chapters, reverse, query) {
         if (rows.isNotEmpty()) {
@@ -168,7 +172,13 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                     } else if (rows.isEmpty()) Box(Modifier.align(Alignment.Center).padding(18.dp)) {
                         InkStatus(if (query.isBlank()) "暂无章节" else "暂无匹配章节")
                     }
-                    else LazyColumn(state = list) {
+                    else Column {
+                    if (!reverse && query.isBlank()) pinned?.let { volume ->
+                        Text(titles[volume.index] ?: volume.title, Modifier.fillMaxWidth().background(jade.copy(.08f))
+                            .padding(horizontal = 16.dp, vertical = 9.dp), color = jade, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    LazyColumn(state = list) {
                         items(rows, key = { it.index }) { chapter ->
                             val chosen = chapter.index == state.index
                             val cached = book.isLocal || chapter.isVolume || chapter.getFileName() in cache
@@ -177,7 +187,14 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                                 .padding(end = 15.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.width(4.dp).height(27.dp).background(if (chosen) jade else Color.Transparent, CircleShape))
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(titles[chapter.index] ?: chapter.title, Modifier.padding(end = 10.dp),
+                                    val title = titles[chapter.index] ?: chapter.title
+                                    Text(buildAnnotatedString {
+                                        append(title)
+                                        if (query.isNotBlank()) {
+                                            val start = title.indexOf(query, ignoreCase = true)
+                                            if (start >= 0) addStyle(SpanStyle(color = jade, background = jade.copy(.15f), fontWeight = FontWeight.Bold), start, start + query.length)
+                                        }
+                                    }, Modifier.padding(end = 10.dp),
                                         color = if (chosen) jade else ink, fontSize = 16.sp,
                                         fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -206,15 +223,16 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = jade.copy(.1f))
                         }
                     }
+                    }
                 }
                 if (tab == 0) InkPanel(state.night, Modifier.fillMaxWidth().padding(top = 14.dp)) {
                     Row(Modifier.fillMaxWidth().padding(7.dp), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
                         TextButton({ scope.launch { list.scrollToItem(0) } }) { Text("↑ 顶部") }
                         TextButton({
-                            query = ""
                             search = false
-                            scope.launch { list.scrollToItem(target) }
+                            if (query.isNotEmpty()) query = ""
+                            else scope.launch { list.scrollToItem(target) }
                         }, Modifier.background(jade.copy(.12f), CircleShape)) { Text("定位当前章") }
                         TextButton({ scope.launch { list.scrollToItem(rows.lastIndex.coerceAtLeast(0)) } }) { Text("↓ 底部") }
                     }

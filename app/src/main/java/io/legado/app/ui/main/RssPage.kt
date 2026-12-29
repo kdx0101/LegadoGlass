@@ -42,8 +42,8 @@ private class RssSnapshot<T>(val rows: List<T>)
 internal fun RssPage(host: MainActivity, back: () -> Unit) {
     val dao = appDb.rssSourceDao
     val snapshot by remember { dao.flowAll().map { RssSnapshot(it) } }
-        .collectAsStateWithLifecycle(RssSnapshot(emptyList()))
-    val sources = snapshot.rows
+        .collectAsStateWithLifecycle(null)
+    val sources = snapshot?.rows.orEmpty()
     val counts by remember { appDb.rssArticleDao.counts() }.collectAsStateWithLifecycle(emptyList())
     val totals = remember(counts) { counts.associateBy { it.origin } }
     val stars by remember { appDb.rssStarDao.liveAll() }.collectAsStateWithLifecycle(emptyList())
@@ -59,6 +59,29 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
     val states = rememberSaveableStateHolder()
     var working by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var tools by remember { mutableStateOf(false) }
+    var prior by remember { mutableStateOf<Set<String>?>(null) }
+    val prefs = remember(host) { host.getSharedPreferences("rss_reader", 0) }
+    val enabled = sources.filter { it.enabled && !it.singleUrl }
+    LaunchedEffect(snapshot != null, enabled.map { it.sourceUrl }) {
+        if (snapshot == null) return@LaunchedEffect
+        val old = prior
+        prior = enabled.map { it.sourceUrl }.toSet()
+        withContext(Dispatchers.IO) {
+            appDb.rssReadRecordDao.migrateUnambiguousLinks()
+            val days = prefs.getInt("expire", 0)
+            if (days > 0) appDb.rssArticleDao.trimRead(System.currentTimeMillis() - days * 86400000L)
+        }
+        if (old != null) {
+            val added = enabled.filterNot { it.sourceUrl in old }
+            if (added.isNotEmpty()) {
+                message = "正在获取新订阅…"
+                val failed = refreshSubscriptions(added)
+                message = if (failed == 0) "新订阅已更新" else "$failed 个新订阅加载失败，可下拉重试"
+            }
+        }
+    }
+    if (tools) RssTools(sources, prefs, close = { tools = false }, done = { message = it })
     fun refresh() {
         if (working) return
         if (sources.none { it.enabled && !it.singleUrl }) { message = "暂无可刷新的订阅"; return }
@@ -80,6 +103,7 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
             Text("${sources.size} 个订阅 · ${counts.sumOf { it.unread }} 篇未读",
                 Modifier.weight(1f), color = Jade, fontSize = 14.sp)
             if (working) InkRipple() else Bubble(R.drawable.ic_refresh_black_24dp, "刷新全部订阅") { refresh() }
+            Bubble(R.drawable.ic_more, "订阅管理") { tools = true }
             Bubble(R.drawable.ic_add, "添加订阅") { editing = RssSource() }
         }
         Spacer(Modifier.height(12.dp))
@@ -122,6 +146,7 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
                             when {
                                 query.isNotBlank() -> RssNotice("没有匹配的文章")
                                 tab == 3 -> RssNotice("在文章中点收藏，即可在这里重读")
+                                tab == 2 && counts.isEmpty() -> RssNotice("尚未获取文章", "刷新全部", ::refresh)
                                 tab == 2 -> RssNotice("暂时没有未读文章")
                                 else -> RssNotice("刷新订阅，看看最近的文章", "刷新全部", ::refresh)
                             }
@@ -270,14 +295,33 @@ internal fun FeedImage(url: String?, modifier: Modifier, fit: Boolean = false) {
     if (address == null) {
         Icon(painterResource(R.drawable.ic_bottom_rss_feed_e), null, modifier.padding(4.dp), tint = Jade)
     } else key(address) {
+        var failed by remember { mutableStateOf(false) }
+        var retry by remember { mutableIntStateOf(0) }
+        if (failed) {
+            Box(modifier.background(Jade.copy(.08f), RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = "重新加载图片") { failed = false; retry++ },
+                contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_refresh_black_24dp), "重新加载图片", tint = Jade)
+            }
+        } else key(retry) {
         AndroidView(factory = { context ->
             android.widget.ImageView(context).apply {
                 adjustViewBounds = fit
                 scaleType = if (fit) android.widget.ImageView.ScaleType.FIT_CENTER else android.widget.ImageView.ScaleType.CENTER_CROP
                 com.bumptech.glide.Glide.with(this).load(address).override(if (fit) 1600 else 300)
-                    .error(R.drawable.ic_bottom_rss_feed_e).into(this)
+                                        .listener(object : com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable> {
+                        override fun onLoadFailed(e: com.bumptech.glide.load.engine.GlideException?, model: Any?,
+                            target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>, first: Boolean): Boolean {
+                            post { failed = true }
+                            return false
+                        }
+                        override fun onResourceReady(resource: android.graphics.drawable.Drawable, model: Any,
+                            target: com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable>?,
+                            dataSource: com.bumptech.glide.load.DataSource, first: Boolean) = false
+                    }).into(this)
             }
         }, modifier = modifier.clip(RoundedCornerShape(10.dp)))
+        }
     }
 }
 

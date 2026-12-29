@@ -17,30 +17,31 @@ data class SearchResult(
     val queryIndexInChapter: Int = 0
 ) {
 
-    fun getHtmlCompat(textColor: String, accentColor: String): Spanned {
+    fun getHtmlCompat(textColor: String, accentColor: String, showChapter: Boolean = true): Spanned {
         return if (query.isNotBlank()) {
             val queryIndexInSurrounding = resultText.indexOf(query)
-            val leftString = resultText.substring(0, queryIndexInSurrounding)
+            if (queryIndexInSurrounding < 0) return android.text.SpannedString(resultText)
+            val leftString = android.text.TextUtils.htmlEncode(resultText.substring(0, queryIndexInSurrounding))
             val rightString =
-                resultText.substring(queryIndexInSurrounding + query.length, resultText.length)
+                android.text.TextUtils.htmlEncode(resultText.substring(queryIndexInSurrounding + query.length))
+            val heading = android.text.TextUtils.htmlEncode(chapterTitle)
+            val match = android.text.TextUtils.htmlEncode(query)
             
             // 检查是否为墨水屏模式
             val html = if (AppConfig.isEInkMode) {
                 // 墨水屏模式：使用下划线
                 buildString {
-                    append("<u>${chapterTitle}</u>")
-                    append("<br>")
+                    if (showChapter) append("<u>$heading</u><br>")
                     append(leftString)
-                    append("<u>${query}</u>")
+                    append("<u>$match</u>")
                     append(rightString)
                 }
             } else {
                 // 普通模式：使用颜色
                 buildString {
-                    append(chapterTitle.colorTextForHtml(accentColor))
-                    append("<br>")
+                    if (showChapter) append(heading.colorTextForHtml(accentColor) + "<br>")
                     append(leftString.colorTextForHtml(textColor))
-                    append(query.colorTextForHtml(accentColor))
+                    append(match.colorTextForHtml(accentColor))
                     append(rightString.colorTextForHtml(textColor))
                 }
             }

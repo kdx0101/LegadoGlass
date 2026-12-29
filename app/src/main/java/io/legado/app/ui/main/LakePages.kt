@@ -94,6 +94,7 @@ private fun SearchHistoryPanel(
     onDelete: (SearchKeyword) -> Unit,
     onClear: () -> Unit
 ) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     val eink = AppConfig.isEInkMode
     val tint = if (eink) Paper else Jade.copy(if (isSystemInDarkTheme()) .16f else .12f)
     GlassPane(Modifier.fillMaxWidth(), 22.dp) {
@@ -109,7 +110,7 @@ private fun SearchHistoryPanel(
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                history.forEach { entry ->
+                (if (expanded) history else history.take(12)).forEach { entry ->
                     val word = entry.word
                     key(word) {
                         Box {
@@ -132,8 +133,19 @@ private fun SearchHistoryPanel(
                     }
                 }
             }
+            if (history.size > 12) TextButton({ expanded = !expanded }, Modifier.align(Alignment.CenterHorizontally)) {
+                Text(if (expanded) "收起" else "全部历史 · ${history.size}", color = Jade)
+            }
         }
     }
+}
+
+internal fun searchRank(term: String, name: String, author: String) = when {
+    name.equals(term, true) -> 0
+    author.equals(term, true) -> 1
+    name.startsWith(term, true) -> 2
+    name.contains(term, true) -> 3
+    else -> 4
 }
 
 @Composable
@@ -152,10 +164,13 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         val keyword = query.trim()
         if (keyword.isEmpty()) emptyList() else
             books.filter { it.name.contains(keyword,true) || it.author.contains(keyword,true) }
+                .sortedBy { searchRank(keyword, it.name, it.author) }
     }
     val searched = submitted.isNotEmpty() && query.trim() == submitted &&
         selectedSourceUrls.isNotEmpty() && progress.matches(submitted, selectedSourceUrls)
-    val remote = if (searched) progress.results else emptyList()
+    val remote = remember(searched, progress, submitted) {
+        if (searched) progress.results.sortedBy { searchRank(submitted, it.name, it.author) } else emptyList()
+    }
     val busy = searched && progress.isRunning
     var confirmClear by remember { mutableStateOf(false) }
     val showSearchHistory = remember(host) { host.getPrefBoolean(PreferKey.showSearchHistory, true) }
@@ -272,7 +287,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         if (query.isBlank()) {
             if (history.isNotEmpty()) {
                 SearchHistoryPanel(
-                    history = history.take(12),
+                    history = history,
                     onSearch = { word -> query = word; submit(word) },
                     onDelete = vm::deleteHistory,
                     onClear = {
@@ -281,6 +296,11 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                         confirmClear = true
                     }
                 )
+            } else {
+                val hint = if (selectedSources.isEmpty()) "可搜索本地书架，启用书源后也能在线查找"
+                    else "输入书名或作者，搜索书架和 ${selectedSources.size} 个在线书源"
+                InkStatus(hint, action = if (selectedSources.isEmpty()) "管理书源" else null,
+                    onAction = { focus.clearFocus(); keyboard?.hide(); host.sourceManagerVisible = true })
             }
             return@Column
         }
@@ -305,7 +325,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             Text("$summary · 已搜索 ${progress.completed}/${progress.total} 个书源 · ${remote.size} 本",
                 Modifier.padding(start = 5.dp, bottom = 5.dp), color = Jade, fontSize = 12.sp,
                 lineHeight = 19.sp)
-            if (progress.total > 0) LinearProgressIndicator(
+            if (busy && progress.total > 0) LinearProgressIndicator(
                 progress = { progress.fraction },
                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(CircleShape),
                 color = Jade, trackColor = Jade.copy(.12f)
@@ -317,8 +337,12 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     color = Jade, trackColor = Jade.copy(.12f)
                 )
             }
-            if (progress.failed > 0) Text("${progress.failed} 个书源搜索失败",
-                Modifier.padding(start = 5.dp, bottom = 4.dp), color = Ink.copy(.68f), fontSize = 12.sp)
+            if (progress.failed > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${progress.failed} 个书源搜索失败", Modifier.weight(1f), color = Ink.copy(.72f), fontSize = 13.sp)
+                if (!busy && progress.status != SearchRunStatus.STOPPED && progress.failedUrls.isNotEmpty()) TextButton({ vm.search("", retryFailed = true) }) {
+                    Text("仅重试失败项", color = Jade)
+                }
+            }
         }
         if (searched) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).selectableGroup()
@@ -409,7 +433,6 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
     val stats = readingStats()
     val rssCount by remember { appDb.rssSourceDao.countFlow() }.collectAsStateWithLifecycle(0)
     val rssStats by remember { appDb.rssArticleDao.counts() }.collectAsStateWithLifecycle(emptyList())
-    val marks by remember { appDb.bookmarkDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
     var revision by remember { mutableIntStateOf(0) }
     var usage by remember { mutableStateOf<Usage?>(null) }
     var backup by remember { mutableLongStateOf(0L) }
@@ -438,8 +461,21 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                 .padding(start = 16.dp,end = 16.dp,top = top + 16.dp,bottom = bottom + (PRIMARY_DOCK_OCCUPIED + 20).dp)) {
                 ReadingCard(stats) { open("readingFootprint") }
                 GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
-                    SettingsLink("我的收藏", R.drawable.ic_bookmark,
-                        "${marks.size} 书签 · ${marks.count { it.content.isNotBlank() }} 书摘") { open("collection") }
+                    Row(Modifier.fillMaxWidth()) {
+                        listOf("书签与书摘" to R.drawable.ic_bookmark, "阅读记录" to R.drawable.ic_history,
+                            "离线缓存" to R.drawable.ic_download_line).forEachIndexed { index, (title, icon) ->
+                            Column(Modifier.weight(1f).clickable(role = Role.Button) {
+                                when (index) {
+                                    0 -> open("collection")
+                                    1 -> open("readingHistory")
+                                    else -> host.startActivity<io.legado.app.ui.book.cache.CacheActivity>()
+                                }
+                            }.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(painterResource(icon), null, Modifier.size(23.dp), tint = Jade)
+                                Text(title, Modifier.padding(top = 6.dp), color = Ink, fontSize = 13.sp)
+                            }
+                        }
+                    }
                 }
                 SettingsGroup("常用设置") {
                     SettingsLink("外观设置", R.drawable.ic_image,

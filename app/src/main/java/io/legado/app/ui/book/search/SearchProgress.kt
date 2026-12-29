@@ -13,6 +13,7 @@ internal data class SearchProgress(
     val total: Int = 0,
     val completed: Int = 0,
     val failed: Int = 0,
+    val failedUrls: Set<String> = emptySet(),
     val hasMore: Boolean = false,
     val error: String? = null,
     val results: List<SearchBook> = emptyList()

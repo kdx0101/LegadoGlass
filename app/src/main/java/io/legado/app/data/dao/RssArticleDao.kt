@@ -16,6 +16,12 @@ private const val articleRows = """
 
 @Dao
 interface RssArticleDao {
+    @Query("""delete from rssArticles where exists (select 1 from rssReadRecords r
+        where r.record = rssArticles.origin || char(10) || rssArticles.link and r.read = 1
+        and r.readTime > 0 and r.readTime < :before)
+        and not exists (select 1 from rssStars f where f.origin = rssArticles.origin and f.link = rssArticles.link)""")
+    fun trimRead(before: Long): Int
+
 
     @Query("select * from rssArticles where origin = :origin and link = :link")
     fun get(origin: String, link: String): RssArticle?

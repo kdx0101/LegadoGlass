@@ -61,6 +61,8 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
     var paper by remember { mutableIntStateOf(prefs.getInt("paper", 0)) }
     val state = rememberLazyListState(prefs.getInt("index$id", 0), prefs.getInt("offset$id", 0))
     var speaking by remember { mutableStateOf(false) }
+    var cursor by rememberSaveable(id) { mutableIntStateOf(-1) }
+    var part by rememberSaveable(id) { mutableIntStateOf(0) }
     var audioError by remember { mutableStateOf(false) }
     LifecycleResumeEffect(id) {
         onPauseOrDispose {
@@ -97,13 +99,19 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
         audioError = false
         try {
             val voices = EdgeVoices.parse(ReadAloud.ttsEngine) ?: EdgeVoices()
-            for (block in blocks.drop((state.firstVisibleItemIndex - 1).coerceAtLeast(0))) {
+            if (cursor !in blocks.indices) cursor = (state.firstVisibleItemIndex - 1).coerceAtLeast(0)
+            for (i in cursor until blocks.size) {
+                val block = blocks[i]
+                cursor = i
                 if (block.image || block.value.isBlank()) continue
-                for (chunk in block.value.chunked(400)) {
+                for (chunk in block.value.chunked(180).drop(part)) {
                     val bytes = withContext(Dispatchers.IO) { EdgeSpeech.render(voices, chunk, AppConfig.speechRatePlay + 5) }
                     playClip(host.cacheDir, bytes)
+                    part++
                 }
+                part = 0
             }
+            cursor = -1
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             audioError = true
@@ -125,7 +133,7 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                 }
                 TextButton({ layout = true }) { Text("排版", color = Jade) }
                 if (EdgeSpeech.supported) TextButton({ speaking = !speaking }, enabled = blocks.any { !it.image }) {
-                    Text(if (speaking) "停止" else "朗读", color = Jade)
+                    Text(if (speaking) "暂停" else if (cursor >= 0) "续播" else "朗读", color = Jade)
                 }
                 rssWebUrl(article.link)?.let { url ->
                     TextButton({
@@ -136,7 +144,11 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                     }) { Text("原文", color = Jade) }
                 }
             }
-            if (audioError) Text("Edge 朗读失败，请检查网络后重试", color = Jade)
+            if (cursor >= 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (audioError) "朗读失败，点续播重试" else "朗读位置 · ${cursor + 1} / ${blocks.size}",
+                    Modifier.weight(1f), color = Jade, fontSize = 13.sp)
+                TextButton({ speaking = false; cursor = -1; part = 0; audioError = false }) { Text("停止") }
+            }
             if (loading) InkRipple() else {
                 if (failed) RssNotice("未能获取全文", "重试") { attempt++ }
                 Box(Modifier.fillMaxSize().navigationBarsPadding().background(if (paper == 1) Color(0xfff6f0df) else Paper)) {
@@ -159,10 +171,10 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                                 Modifier.padding(top = 8.dp), color = text.copy(.7f), fontSize = 13.sp)
                         }
                         if (blocks.isEmpty()) item { Text("此订阅未提供正文，请打开原文阅读。", color = text) }
-                        items(blocks) { block ->
+                        itemsIndexed(blocks) { index, block ->
                             if (block.image) FeedImage(block.value, Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 500.dp)
                                 .clickable(onClickLabel = "放大图片") { zoom = block.value }, true)
-                            else Text(block.value, fontSize = size.sp, lineHeight = (size + spacing).sp, color = text,
+                            else Text(block.value, Modifier.background(if (cursor == index) Jade.copy(.14f) else Color.Transparent, RoundedCornerShape(8.dp)), fontSize = size.sp, lineHeight = (size + spacing).sp, color = text,
                                 fontFamily = listOf(FontFamily.Serif, FontFamily.SansSerif, FontFamily.Monospace)[font])
                         }
                     }

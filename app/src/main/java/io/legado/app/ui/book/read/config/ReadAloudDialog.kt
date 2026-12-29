@@ -90,10 +90,12 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
         var position by remember { mutableIntStateOf(ReadBook.durChapterPos) }
         var index by remember { mutableIntStateOf(ReadBook.durChapterIndex) }
         var timer by remember { mutableIntStateOf(AppConfig.ttsTimer) }
+        var left by remember { mutableIntStateOf(BaseReadAloudService.chaptersLeft) }
         var ready by remember { mutableStateOf(false) }
         LaunchedEffect(revision) {
             while (true) {
                 playing = BaseReadAloudService.isPlay()
+                left = BaseReadAloudService.chaptersLeft
                 timer = if (BaseReadAloudService.isRun) BaseReadAloudService.timeMinute else AppConfig.ttsTimer
                 chapter = ReadBook.curTextChapter
                 ready = chapter?.isCompleted == true
@@ -115,7 +117,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
         val jade = Jade
         BoxWithConstraints(Modifier.fillMaxSize().background(Paper)) {
             LakeArt(Modifier.fillMaxWidth().height(280.dp))
-            val height = maxHeight
+            val height = maxHeight / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
             val cover = (height * .19f).coerceIn(88.dp, 176.dp)
             val scroll = if (height < 620.dp) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Column(Modifier.fillMaxSize().safeDrawingPadding().then(scroll).padding(horizontal = 18.dp, vertical = 10.dp),
@@ -160,7 +162,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Tool(R.drawable.ic_timer_black_24dp, "定时关闭", if (timer > 0) "$timer 分钟" else "未设置") { sheet = "定时关闭" }
+                    Tool(R.drawable.ic_timer_black_24dp, "定时关闭", if (left > 0) "剩余 $left 章" else if (timer > 0) "$timer 分钟" else "未设置") { sheet = "定时关闭" }
                     Tool(R.drawable.ic_read_aloud, "朗读音色", EdgeVoices.parse(ReadAloud.ttsEngine)?.title ?: ReadAloud.httpTTS?.name ?: "系统引擎") {
                         sheet = "朗读引擎"
                     }
@@ -222,12 +224,12 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
     }
 
     @Composable
-    private fun Action(icon: Int, name: String, enabled: Boolean = true, click: () -> Unit) {
+    private fun RowScope.Action(icon: Int, name: String, enabled: Boolean = true, click: () -> Unit) {
         val color = Ink.copy(if (enabled) .94f else .3f)
-        Column(Modifier.size(54.dp).then(if (enabled) Modifier.inkClick(true, click) else Modifier),
+        Column(Modifier.weight(1f).heightIn(min = 54.dp).then(if (enabled) Modifier.inkClick(true, click) else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(painterResource(icon), null, Modifier.size(24.dp), tint = color)
-            Text(name, color = color, fontSize = 12.sp)
+            Text(name, color = color, fontSize = 12.sp, textAlign = TextAlign.Center)
         }
     }
 
@@ -240,10 +242,21 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                 Caption(sheet, 19, true)
                 when (sheet) {
                     "朗读引擎" -> VoicePanel(close)
-                    "定时关闭" -> listOf(0, 10, 15, 30, 45, 60, 90, 120, 180).forEach { minute ->
-                        Choice(if (minute == 0) "关闭定时" else "$minute 分钟",
-                            minute == (if (BaseReadAloudService.isRun) BaseReadAloudService.timeMinute else AppConfig.ttsTimer)) {
-                            if (BaseReadAloudService.isRun) ReadAloud.setTimer(ctx, minute) else AppConfig.ttsTimer = minute
+                    "定时关闭" -> listOf(0, -1, -3, 10, 15, 30, 45, 60, 90, 120, 180).forEach { minute ->
+                        Choice(when (minute) {
+                            -1 -> "读完本章"
+                            -3 -> "读完三章（含本章）"
+                            0 -> "关闭定时"
+                            else -> "$minute 分钟"
+                        }, minute == when {
+                            BaseReadAloudService.chaptersLeft > 0 -> -BaseReadAloudService.chaptersLeft
+                            BaseReadAloudService.isRun -> BaseReadAloudService.timeMinute
+                            else -> AppConfig.ttsTimer
+                        }) {
+                            if (BaseReadAloudService.isRun) ReadAloud.setTimer(ctx, minute) else {
+                                BaseReadAloudService.chapterTimer(-minute)
+                                AppConfig.ttsTimer = minute.coerceAtLeast(0)
+                            }
                             close()
                         }
                     }

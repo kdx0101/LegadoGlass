@@ -42,10 +42,10 @@ internal fun PersonalTabs(labels: List<String>, selected: Int, onSelect: (Int) -
 }
 
 @Composable
-internal fun ReadingFootprint(host: MainActivity, books: List<Book>, libraryKey: Any, back: () -> Unit) {
+internal fun ReadingFootprint(host: MainActivity, books: List<Book>, libraryKey: Any, initialTab: Int = 0, back: () -> Unit) {
     val stats = readingStats()
     val today = currentDay()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
     var manage by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(AppConfig.enableReadRecord) }
