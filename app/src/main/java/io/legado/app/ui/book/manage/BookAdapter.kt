@@ -10,15 +10,19 @@ import io.legado.app.base.adapter.RecyclerAdapter
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.databinding.ItemArrangeBookBinding
-import io.legado.app.help.config.AppConfig
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
-import io.legado.app.ui.widget.recycler.ItemTouchCallback
 import java.util.Collections
 
 class BookAdapter(context: Context, val callBack: CallBack) :
-    RecyclerAdapter<Book, ItemArrangeBookBinding>(context),
-
-    ItemTouchCallback.Callback {
+    RecyclerAdapter<Book, ItemArrangeBookBinding>(context) {
+    internal var mode by mutableStateOf(ManageMode.Browse)
+    internal var revealed by mutableStateOf<String?>(null)
+    internal var sliding = false
+        private set
     val groupRequestCode = 12
     private val selectedBooks: HashSet<Book> = hashSetOf()
     var actionItem: Book? = null
@@ -50,24 +54,27 @@ class BookAdapter(context: Context, val callBack: CallBack) :
     ) {
         val selected = selectedBooks.contains(item)
         val groups = getGroupName(item.group)
-        val openTitle = AppConfig.openBookInfoByClickTitle
         binding.root.setContent {
-            ManageBookRow(item, groups, selected, openTitle,
-                toggle = {
-                    val position = holder.bindingAdapterPosition
-                    if (position != RecyclerView.NO_POSITION && getItem(position) == item) {
-                        if (!selectedBooks.add(item)) selectedBooks.remove(item)
-                        notifyItemChanged(position, "selection")
-                        callBack.upSelectCount()
-                    }
-                },
-                open = { callBack.openBook(item) },
-                group = {
-                    actionItem = item
-                    callBack.selectGroup(groupRequestCode, item.group)
-                },
-                delete = { callBack.deleteBook(item) }
-            )
+            key(item.bookUrl) {
+                ManageBookRow(item, groups, selected, mode, revealed == item.bookUrl,
+                    reveal = { revealed = if (it) item.bookUrl else null },
+                    toggle = {
+                        val position = holder.bindingAdapterPosition
+                        if (position != RecyclerView.NO_POSITION && getItem(position) == item) {
+                            if (mode == ManageMode.Browse) callBack.startSelection()
+                            if (!selectedBooks.add(item)) selectedBooks.remove(item)
+                            notifyItemChanged(position, "selection")
+                            callBack.upSelectCount()
+                        }
+                    },
+                    open = { callBack.openBook(item) },
+                    group = {
+                        actionItem = item
+                        callBack.selectGroup(groupRequestCode, item.group)
+                    },
+                    delete = { callBack.deleteBook(item) }
+                )
+            }
         }
     }
 
@@ -137,23 +144,30 @@ class BookAdapter(context: Context, val callBack: CallBack) :
         return groupNames.joinToString(",")
     }
 
-    private var isMoved = false
-
-    override fun swap(srcPosition: Int, targetPosition: Int): Boolean {
-        swapItem(srcPosition, targetPosition)
-        isMoved = true
-        return true
-    }
-
-    override fun onClearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
-        if (isMoved) {
-            callBack.updateBook(*getItems().toTypedArray())
+    fun move(from: Int, to: Int): Boolean {
+        if (mode != ManageMode.Sort || from !in 0 until itemCount || to !in 0 until itemCount) return false
+        val step = if (from < to) 1 else -1
+        var index = from
+        while (index != to) {
+            swapItem(index, index + step)
+            index += step
         }
-        isMoved = false
+        return true
     }
 
     val dragSelectCallback: DragSelectTouchHelper.Callback =
         object : DragSelectTouchHelper.AdvanceCallback<Book>(Mode.ToggleAndReverse) {
+            override fun onSelectStart(start: Int) {
+                sliding = true
+                super.onSelectStart(start)
+            }
+
+            override fun onSelectEnd(end: Int) {
+                super.onSelectEnd(end)
+                sliding = false
+                callBack.upSelectCount()
+            }
+
             override fun currentSelectedId(): MutableSet<Book> {
                 return selectedBooks
             }
@@ -182,7 +196,7 @@ class BookAdapter(context: Context, val callBack: CallBack) :
 
         fun upSelectCount()
 
-        fun updateBook(vararg book: Book)
+        fun startSelection()
 
         fun deleteBook(book: Book)
 

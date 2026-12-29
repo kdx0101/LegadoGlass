@@ -7,6 +7,7 @@ import io.legado.app.ui.book.read.HighlightCache
 import io.legado.app.ui.book.read.HighlightRanges
 import io.legado.app.ui.main.acceptDirectory
 import org.junit.Assert.*
+import io.legado.app.ui.book.manage.mergeShelfOrder
 import org.junit.Test
 import io.legado.app.model.DialogueContext
 import io.legado.app.model.EdgeVoices
@@ -54,5 +55,18 @@ class MozhouRegressionTest {
         val book = Book(name = "同名", author = "甲")
         assertTrue(listOf(book, book.copy(bookUrl = "new")).ambiguousTitles().isEmpty())
         assertEquals(setOf("同名"), listOf(book, book.copy(author = "乙")).ambiguousTitles())
+    }
+
+    @Test fun sortingPreservesLiveShelfChanges() {
+        val first = Book(bookUrl = "1")
+        val second = Book(bookUrl = "2")
+        val added = Book(bookUrl = "3")
+        val removed = Book(bookUrl = "4")
+        val updated = first.copy(name = "新书名")
+        val latest = listOf(updated, added, second)
+        val ordered = mergeShelfOrder(latest, listOf(second, removed, first))
+        assertEquals(listOf("2", "3", "1"), ordered.map { it.bookUrl })
+        assertSame(updated, ordered.last())
+        assertEquals(latest, mergeShelfOrder(latest, emptyList()))
     }
 }

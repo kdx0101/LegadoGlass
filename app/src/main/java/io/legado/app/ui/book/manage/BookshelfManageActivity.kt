@@ -50,7 +50,12 @@ import io.legado.app.ui.book.group.GroupSelectDialog
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.widget.dialog.WaitDialog
 import io.legado.app.ui.widget.recycler.DragSelectTouchHelper
-import io.legado.app.ui.widget.recycler.ItemTouchCallback
+import androidx.activity.addCallback
+import androidx.recyclerview.widget.RecyclerView
+import android.view.MotionEvent
+import io.legado.app.utils.dpToPx
+import io.legado.app.ui.main.inkTick
+import io.legado.app.ui.main.InkAppearance
 import io.legado.app.utils.cnCompare
 import io.legado.app.utils.setEdgeEffectColor
 import io.legado.app.utils.showDialogFragment
@@ -83,7 +88,11 @@ class BookshelfManageActivity :
     private val groupRequestCode = 22
     private val addToGroupRequestCode = 34
     private val adapter by lazy { BookAdapter(this, this) }
-    private val itemTouchCallback by lazy { ItemTouchCallback(adapter) }
+    private val slide by lazy { DragSelectTouchHelper(adapter.dragSelectCallback).setSlideArea(16, 54) }
+    private val shelf by lazy { getSharedPreferences("lake_shelf", 0) }
+    private val directSort by lazy { intent.getBooleanExtra("startSorting", false) }
+    private var hadSelection = false
+    private var sortingLoaded = false
     private var booksFlowJob: Job? = null
     private var pendingDelete by mutableStateOf<List<Book>>(emptyList())
     private var confirmation by mutableStateOf<ManageConfirmation?>(null)
@@ -163,6 +172,9 @@ class BookshelfManageActivity :
         viewModel.groupId = currentGroup
         initPanels()
         initRecyclerView()
+        if (cacheMode) startSelection()
+        if (directSort) adapter.mode = ManageMode.Sort
+        onBackPressedDispatcher.addCallback(this@BookshelfManageActivity) { leaveMode() }
         initOtherView()
         initGroupData()
         upBookDataByGroupId()
@@ -184,15 +196,17 @@ class BookshelfManageActivity :
 
     private fun initPanels() {
         binding.manageHeader.setContent {
-            ManageHeader(cacheMode, total, currentGroup, filters, query,
-                back = { finish() },
+            ManageHeader(cacheMode, total, currentGroup, filters, query, adapter.mode, selected,
+                back = ::leaveMode,
                 search = {
+                    adapter.revealed = null
                     query = it
                     upBookData()
                     binding.recyclerView.scrollToPosition(0)
                 },
                 choose = { id ->
                     if (id != currentGroup) {
+                        adapter.revealed = null
                         currentGroup = id
                         viewModel.groupId = id
                         adapter.selectAll(false)
@@ -202,10 +216,9 @@ class BookshelfManageActivity :
                         upBookDataByGroupId()
                     }
                 },
-                changeTitleAction = {
-                    AppConfig.openBookInfoByClickTitle = it
-                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
-                },
+                select = ::startSelection,
+                sort = ::startSorting,
+                done = ::saveOrder,
                 markAll = ::markAllRead
             )
         }
@@ -233,7 +246,7 @@ class BookshelfManageActivity :
         val items = List(actions.size()) { actions.getItem(it) }
             .filterNot { cacheMode && it.itemId == R.id.shelf_cache_selection }
         binding.manageFooter.setContent {
-            ManageFooter(cacheMode, selected, total, items,
+            if (adapter.mode == ManageMode.Select) ManageFooter(cacheMode, selected, total, items,
                 all = adapter::selectAll, invert = adapter::revertSelection,
                 primary = {
                     if (cacheMode) downloadSelection() else selectGroup(groupRequestCode, 0)
@@ -247,14 +260,87 @@ class BookshelfManageActivity :
         binding.recyclerView.setEdgeEffectColor(primaryColor)
         binding.recyclerView.layoutManager = LinearLayoutManager(this)
         binding.recyclerView.adapter = adapter
-        itemTouchCallback.isCanDrag = AppConfig.bookshelfSort == 3
-        val dragSelectTouchHelper: DragSelectTouchHelper =
-            DragSelectTouchHelper(adapter.dragSelectCallback).setSlideArea(16, 50)
-        dragSelectTouchHelper.attachToRecyclerView(binding.recyclerView)
-        // When this page is opened, it is in selection mode
-        dragSelectTouchHelper.activeSlideSelect()
-        // Note: need judge selection first, so add ItemTouchHelper after it.
-        ItemTouchHelper(itemTouchCallback).attachToRecyclerView(binding.recyclerView)
+        slide.attachToRecyclerView(binding.recyclerView)
+        val helper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
+            override fun isLongPressDragEnabled() = false
+            override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) = Unit
+            override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder) =
+                adapter.move(from.bindingAdapterPosition, to.bindingAdapterPosition)
+
+            override fun onSelectedChanged(holder: RecyclerView.ViewHolder?, state: Int) {
+                super.onSelectedChanged(holder, state)
+                if (state == ItemTouchHelper.ACTION_STATE_DRAG) holder?.itemView?.apply {
+                    inkTick()
+                    if (InkAppearance.motion && !AppConfig.isEInkMode) {
+                        animate().scaleX(1.025f).scaleY(1.025f).setDuration(120).start()
+                    }
+                }
+            }
+
+            override fun clearView(rv: RecyclerView, holder: RecyclerView.ViewHolder) {
+                super.clearView(rv, holder)
+                holder.itemView.apply {
+                    animate().cancel()
+                    scaleX = 1f
+                    scaleY = 1f
+                }
+            }
+        })
+        helper.attachToRecyclerView(binding.recyclerView)
+        binding.recyclerView.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, event: MotionEvent): Boolean {
+                if (adapter.mode == ManageMode.Sort && event.actionMasked == MotionEvent.ACTION_DOWN &&
+                    event.x >= rv.width - 68.dpToPx()) {
+                    val row = rv.findChildViewUnder(event.x, event.y) ?: return false
+                    helper.startDrag(rv.getChildViewHolder(row))
+                }
+                return false
+            }
+        })
+    }
+
+    override fun startSelection() {
+        adapter.revealed = null
+        adapter.mode = ManageMode.Select
+        slide.activeSlideSelect()
+    }
+
+    private fun leaveMode() {
+        when {
+            adapter.revealed != null -> adapter.revealed = null
+            cacheMode || directSort || adapter.mode == ManageMode.Browse -> finish()
+            adapter.mode == ManageMode.Select -> {
+                adapter.mode = ManageMode.Browse
+                slide.inactiveSelect()
+                adapter.selectAll(false)
+            }
+            else -> {
+                adapter.mode = ManageMode.Browse
+                sortingLoaded = false
+                upBookData()
+            }
+        }
+    }
+
+    private fun startSorting() {
+        adapter.revealed = null
+        query = ""
+        upBookData()
+        sortingLoaded = !books.isNullOrEmpty()
+        adapter.mode = ManageMode.Sort
+        binding.recyclerView.scrollToPosition(0)
+    }
+
+    private fun saveOrder() {
+        if (!sortingLoaded || adapter.mode != ManageMode.Sort) return
+        val arranged = mergeShelfOrder(books.orEmpty(), adapter.getItems())
+        shelf.edit().putInt("order_$currentGroup", 4).apply()
+        ManualShelfOrder.save(currentGroup, arranged)
+        if (directSort) finish() else {
+            books = arranged
+            leaveMode()
+            upBookDataByGroupId()
+        }
     }
 
     private fun initOtherView() {
@@ -282,8 +368,8 @@ class BookshelfManageActivity :
     private fun upBookDataByGroupId() {
         booksFlowJob?.cancel()
         booksFlowJob = lifecycleScope.launch {
-            val bookSort = if (intent.getBooleanExtra("manualOrder",false) &&
-                intent.getLongExtra("groupId",-1) == viewModel.groupId) 3 else AppConfig.getBookSortByGroupId(viewModel.groupId)
+            val bookSort = if (shelf.getInt("order_${viewModel.groupId}", -1) == 4) 3
+                else AppConfig.getBookSortByGroupId(viewModel.groupId)
             val source = if (viewModel.groupId == 0L) {
                 appDb.bookDao.flowByGroup(BookGroup.IdAll).combine(appDb.bookGroupDao.flowSelect()) { rows, groups ->
                     val mask = groups.fold(0L) { acc, group -> acc or group.groupId }
@@ -330,8 +416,10 @@ class BookshelfManageActivity :
             }.flowOn(IO)
                 .conflate().collect {
                     books = it
-                    upBookData()
-                    itemTouchCallback.isCanDrag = bookSort == 3
+                    if (adapter.mode != ManageMode.Sort || !sortingLoaded) {
+                        upBookData()
+                        sortingLoaded = adapter.mode == ManageMode.Sort && it.isNotEmpty()
+                    }
                 }
         }
     }
@@ -415,14 +503,13 @@ class BookshelfManageActivity :
     override fun upSelectCount() {
         selected = adapter.selectionCount
         total = adapter.itemCount
-    }
-
-    override fun updateBook(vararg book: Book) {
-        val order = book.iterator()
-        val changed = book.map { it.bookUrl }.toSet()
-        val arranged = books.orEmpty().map { if (it.bookUrl in changed && order.hasNext()) order.next() else it }
-        books = arranged
-        ManualShelfOrder.save(viewModel.groupId,arranged)
+        if (selected > 0) hadSelection = true
+        if (!cacheMode && hadSelection && selected == 0 && !adapter.sliding) {
+            hadSelection = false
+            binding.recyclerView.post {
+                if (adapter.mode == ManageMode.Select && adapter.selectionCount == 0) leaveMode()
+            }
+        }
     }
 
     override fun deleteBook(book: Book) {

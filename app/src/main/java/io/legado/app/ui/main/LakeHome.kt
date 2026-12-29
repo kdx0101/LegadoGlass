@@ -328,11 +328,11 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
             updates.checkSelection(books.filter { it.bookUrl in urls })
         }
     }
-    fun manage(cache: Boolean) = batch.launch(android.content.Intent(host,
+    fun manage(cache: Boolean, sortingBooks: Boolean = false) = batch.launch(android.content.Intent(host,
         io.legado.app.ui.book.manage.BookshelfManageActivity::class.java).apply {
         putExtra("cacheMode",cache)
         putExtra("groupId",groupId)
-        putExtra("manualOrder",prefs.getInt("order_$groupId",-1) == 4)
+        putExtra("startSorting", sortingBooks)
     })
     val marks = remember(host) { host.getSharedPreferences("shelf_read_marks",0) }
     var revision by remember { mutableIntStateOf(0) }
@@ -373,9 +373,11 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     }
     var sort by remember(groupId,inherited) { mutableIntStateOf(prefs.getInt("order_$groupId",inherited).coerceIn(0,5)) }
     val sortShelf: (Int) -> Unit = {
-        sort = it
-        prefs.edit().putInt("order_$groupId",it).apply()
-        if (it == 4) manage(false)
+        if (it == 4) manage(false, sortingBooks = true)
+        else {
+            sort = it
+            prefs.edit().putInt("order_$groupId",it).apply()
+        }
     }
     val history by remember { appDb.readRecordDao.watchedTitles().map { it.toSet() } }
         .collectAsStateWithLifecycle(emptySet())
@@ -392,6 +394,9 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
             ManualShelfOrder.prefs.unregisterOnSharedPreferenceChangeListener(listener)
             ShelfPins.prefs.unregisterOnSharedPreferenceChangeListener(listener)
         }
+    }
+    LaunchedEffect(revision, groupId) {
+        sort = prefs.getInt("order_$groupId", inherited).coerceIn(0, 5)
     }
     val allEntries = remember(library,history,lastUrl,revision) {
         val ambiguous = books.ambiguousTitles()

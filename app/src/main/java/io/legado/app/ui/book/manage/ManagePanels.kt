@@ -1,6 +1,21 @@
 package io.legado.app.ui.book.manage
 
 import android.view.MenuItem
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.help.book.isLocal
-import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.main.*
 
 @Composable
@@ -48,8 +62,8 @@ private fun SheetTitle(title: String) {
 @Composable
 internal fun ManageHeader(
     cache: Boolean, total: Int, group: Long, filters: List<Pair<Long, String>>, query: String,
-    back: () -> Unit, search: (String) -> Unit, choose: (Long) -> Unit,
-    changeTitleAction: (Boolean) -> Unit, markAll: () -> Unit
+    mode: ManageMode, selected: Int, back: () -> Unit, search: (String) -> Unit, choose: (Long) -> Unit,
+    select: () -> Unit, sort: () -> Unit, done: () -> Unit, markAll: () -> Unit
 ) {
     var groups by remember { mutableStateOf(false) }
     var options by remember { mutableStateOf(false) }
@@ -60,7 +74,13 @@ internal fun ManageHeader(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Tool(R.drawable.ic_arrow_back, "返回", back)
             Column(Modifier.weight(1f)) {
-                Text(if (cache) "批量缓存" else "书籍管理", color = Ink, fontSize = 21.sp,
+                val title = when {
+                    cache -> "批量缓存"
+                    mode == ManageMode.Sort -> "调整书籍顺序"
+                    mode == ManageMode.Select -> "已选 $selected 本"
+                    else -> "书籍管理"
+                }
+                Text(title, color = Ink, fontSize = 21.sp,
                     fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, Modifier.weight(1f, false), color = Ink.copy(.72f), fontSize = 12.sp,
@@ -68,8 +88,22 @@ internal fun ManageHeader(
                     if (total >= 0) Text(" · ${total} 本", color = Jade, fontSize = 12.sp)
                 }
             }
-            Tool(R.drawable.ic_folder_outline, "筛选分组") { focus.clearFocus(); groups = true }
-            Tool(R.drawable.ic_more, "管理选项") { focus.clearFocus(); options = true }
+            when {
+                mode == ManageMode.Sort -> TextButton(done, enabled = total > 0) {
+                    Text("完成", color = Jade, fontWeight = FontWeight.Bold)
+                }
+                mode == ManageMode.Select && !cache -> TextButton(back) { Text("取消", color = Jade) }
+                else -> {
+                    Tool(R.drawable.ic_folder_outline, "筛选分组") { focus.clearFocus(); groups = true }
+                    if (!cache) Tool(R.drawable.ic_sort, "调整书籍顺序") { focus.clearFocus(); sort() }
+                    Tool(R.drawable.ic_more, "管理选项") { focus.clearFocus(); options = true }
+                }
+            }
+        }
+        if (mode == ManageMode.Sort) {
+            Text("拖动右侧手柄排序，返回可放弃调整", Modifier.padding(top = 10.dp),
+                color = Ink.copy(.7f), fontSize = 13.sp)
+            return@Column
         }
         Spacer(Modifier.height(if (compact) 4.dp else 12.dp))
         GlassPane(Modifier.fillMaxWidth(), 23.dp, dark = isSystemInDarkTheme()) {
@@ -107,21 +141,10 @@ internal fun ManageHeader(
         }
     }
     if (options) InkSheet({ options = false }) {
-        var open by remember { mutableStateOf(AppConfig.openBookInfoByClickTitle) }
         SheetTitle("管理选项")
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            SettingsGroup("点按偏好") {
-                Row(Modifier.fillMaxWidth().toggleable(open, role = Role.Switch) {
-                    open = it
-                    changeTitleAction(it)
-                }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("点击书名打开详情", color = Ink)
-                        Text(if (open) "点按卡片其他区域可多选" else "点按书名也可多选",
-                            color = Ink.copy(.62f), fontSize = 12.sp)
-                    }
-                    InkToggle(open)
-                }
+            if (!cache) SettingsGroup("当前分组") {
+                SettingRow("批量选择", R.drawable.ic_check) { options = false; select() }
             }
             SettingsGroup("整个书架") {
                 SettingRow("全部标为已读", R.drawable.ic_check) { options = false; markAll() }
@@ -141,37 +164,82 @@ internal fun ManageEmpty(loading: Boolean, searching: Boolean) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ManageBookRow(
-    book: Book, groups: String, selected: Boolean, openTitle: Boolean,
-    toggle: () -> Unit, open: () -> Unit, group: () -> Unit, delete: () -> Unit
+    book: Book, groups: String, selected: Boolean, mode: ManageMode, revealed: Boolean,
+    reveal: (Boolean) -> Unit, toggle: () -> Unit, open: () -> Unit, group: () -> Unit, delete: () -> Unit
 ) {
-    GlassPane(Modifier.padding(horizontal = 14.dp, vertical = 5.dp).fillMaxWidth(),
-        21.dp, dark = isSystemInDarkTheme()) {
-        Row(Modifier.fillMaxWidth().background(Jade.copy(if (selected) .12f else 0f))
-            .toggleable(selected, role = Role.Checkbox) { toggle() }
-            .padding(start = 12.dp, end = 3.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            InkCheck(selected)
-            Spacer(Modifier.width(10.dp))
-            Jacket(book.name, book.author, book.getDisplayCover(), book.origin, Modifier.width(50.dp))
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text(book.name, if (openTitle) Modifier.inkClick(action = open) else Modifier,
-                    color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
-                    lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val source = if (book.isLocal) "本地书籍" else book.originName
-                Text(listOf(book.author, source).filter { it.isNotBlank() }.joinToString(" · "),
-                    color = Ink.copy(.66f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(Modifier.inkClick(true, group).heightIn(min = 34.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_folder_outline), "修改分组", Modifier.size(16.dp), tint = Jade)
-                    Text(groups.ifBlank { "未分组" }, Modifier.padding(start = 5.dp), color = Jade,
-                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val browsing = mode == ManageMode.Browse
+    val distance = with(LocalDensity.current) { 82.dp.toPx() }
+    var delta by remember(mode) { mutableFloatStateOf(0f) }
+    val resting by animateFloatAsState(if (revealed) -distance else 0f, label = "删除操作")
+    val offset = if (browsing) (resting + delta).coerceIn(-distance, 0f) else 0f
+    val swipe = rememberDraggableState { dx ->
+        delta = (resting + delta + dx).coerceIn(-distance, 0f) - resting
+    }
+    val input = when (mode) {
+        ManageMode.Browse -> Modifier
+            .draggable(swipe, Orientation.Horizontal, onDragStopped = { speed ->
+                reveal(when {
+                    speed < -650 -> true
+                    speed > 650 -> false
+                    else -> resting + delta < -distance * .45f
+                })
+                delta = 0f
+            })
+            .semantics { customActions = listOf(CustomAccessibilityAction("删除书籍") { delete(); true }) }
+            .combinedClickable(onLongClickLabel = "批量选择", onLongClick = toggle,
+                onClick = { if (revealed) reveal(false) else open() })
+        ManageMode.Select -> Modifier.toggleable(selected, role = Role.Checkbox) { toggle() }
+        ManageMode.Sort -> Modifier
+    }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp)
+        .then(if (offset == 0f) Modifier else Modifier.clip(RoundedCornerShape(21.dp)))) {
+        if (offset < 0f) {
+            val red = if (isSystemInDarkTheme()) Color(0xffffb2a8) else Color(0xffa43e35)
+            Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+                Column(Modifier.fillMaxHeight().width(74.dp).clip(RoundedCornerShape(20.dp))
+                    .background(red.copy(.14f)).inkClick(true) { reveal(false); delete() },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(painterResource(R.drawable.ic_outline_delete), null, Modifier.size(22.dp), tint = red)
+                    Text("删除", color = red, fontSize = 13.sp)
                 }
             }
-            IconButton(delete) {
-                Icon(painterResource(R.drawable.ic_outline_delete), "删除《${book.name}》",
-                    Modifier.size(19.dp), tint = Ink.copy(.58f))
+        }
+        GlassPane(Modifier.fillMaxWidth().offset { IntOffset(offset.roundToInt(), 0) },
+            21.dp, dark = isSystemInDarkTheme()) {
+            Row(Modifier.fillMaxWidth().background(Jade.copy(if (selected) .12f else 0f))
+                .then(input).padding(start = 12.dp, end = 10.dp, top = 9.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(mode == ManageMode.Select) {
+                    Box(Modifier.padding(end = 10.dp)) { InkCheck(selected) }
+                }
+                Jacket(book.name, book.author, book.getDisplayCover(), book.origin, Modifier.width(54.dp))
+                Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                    Text(book.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+                        lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    val source = if (book.isLocal) "本地书籍" else book.originName
+                    Text(listOf(book.author, source).filter { it.isNotBlank() }.joinToString(" · "),
+                        color = Ink.copy(.66f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val tag = if (browsing) Modifier.inkClick(true) {
+                        if (revealed) reveal(false) else group()
+                    } else Modifier
+                    Row(tag.heightIn(min = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_folder_outline), if (browsing) "修改分组" else null,
+                            Modifier.size(16.dp), tint = Jade)
+                        Text(groups.ifBlank { "未分组" }, Modifier.padding(start = 5.dp), color = Jade,
+                            fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (mode == ManageMode.Sort) {
+                    Column(Modifier.width(42.dp).semantics {
+                        contentDescription = "拖动调整顺序"
+                    }, horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        repeat(3) { Spacer(Modifier.size(19.dp, 2.dp).background(Jade.copy(.75f), CircleShape)) }
+                    }
+                }
             }
         }
     }
