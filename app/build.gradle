@@ -16,13 +16,30 @@ plugins {
 }
 apply from: 'download.gradle'
 
-static def releaseTime() {
-    return new Date().format("yy.MMddHH", TimeZone.getTimeZone("GMT+8"))
+def name = "Mozhou"
+def versionFile = file("mozhou-version.properties")
+def mozhouVersion = new Properties()
+versionFile.withInputStream { mozhouVersion.load(it) }
+def version = mozhouVersion.getProperty("version")
+def glassVersionCode = mozhouVersion.getProperty("code").toInteger()
+if (!(version ==~ /V[0-9]+[.][0-9]+[.][0-9]+/)) {
+    throw new GradleException("Expected a Mozhou version such as V1.0.0")
 }
 
-def name = "LegadoGlass"
-def version = "3." + releaseTime()
-def glassVersionCode = 10001
+// Run :app:bumpMozhouPatch once before the next release, then build in a new invocation.
+// Rebuilding the same release must never consume another version number.
+tasks.register("bumpMozhouPatch") {
+    group = "versioning"
+    description = "Prepare the next Mozhou patch version and Android version code"
+    doLast {
+        def base = version.substring(0, version.lastIndexOf('.') + 1)
+        def patch = version.substring(base.length()).toInteger()
+        def next = base + Math.addExact(patch, 1)
+        def code = Math.addExact(glassVersionCode, 1)
+        versionFile.setText("version=${next}\ncode=${code}\n", "UTF-8")
+        logger.lifecycle("Prepared ${next} (${code})")
+    }
+}
 // -PnovelSlim=true keeps the installed application ID and signing certificate.
 def novelSlim = providers.gradleProperty("novelSlim").getOrElse("false").toBoolean()
 
@@ -96,7 +113,7 @@ android {
             manifestPlaceholders.put("app_name", "墨舟")
 
             applicationIdSuffix '.debug'
-            versionNameSuffix 'debug'
+            if (!novelSlim) versionNameSuffix 'debug'
             debuggable !novelSlim
             minifyEnabled novelSlim
             shrinkResources = novelSlim
