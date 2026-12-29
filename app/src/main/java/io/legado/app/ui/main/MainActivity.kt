@@ -62,6 +62,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         if (intent.action == OPEN_SOURCE_MANAGER) sourceManagerVisible = true
     }
 
+    internal val updates by viewModels<UpdateModel>()
     private val shelfSource by viewModels<BookInfoViewModel>()
 
     override val oldBook: Book? get() = shelfSource.bookData.value

@@ -1,0 +1,118 @@
+package io.legado.app.ui.main
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.legado.app.BuildConfig
+import io.legado.app.constant.AppConst
+import io.legado.app.help.update.MozhouRelease
+import io.legado.app.utils.toastOnUi
+
+@Composable
+internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
+    if (!model.visible) return
+    val release = model.release
+    val progress = model.progress
+    val ready = model.apk != null
+    fun permitted() = Build.VERSION.SDK_INT < 26 || host.packageManager.canRequestPackageInstalls()
+    fun install() {
+        val file = model.apk ?: return
+        if (!file.exists()) return model.installError(true)
+        runCatching {
+            val uri = FileProvider.getUriForFile(host, AppConst.authority, file)
+            host.startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        }.onFailure { model.installError() }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (permitted()) install() else model.installError()
+    }
+    LifecycleResumeEffect(model.openInstaller) {
+        if (model.openInstaller) {
+            model.openInstaller = false
+            if (permitted()) install()
+        }
+        onPauseOrDispose { }
+    }
+    InkSheet({ model.dismiss() }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            SheetTitle(when {
+                model.checking -> "正在检查更新"
+                release != null -> "墨舟  ${release.tag}"
+                else -> model.message
+            }, "当前版本 ${BuildConfig.VERSION_NAME}" +
+                if (release != null) "   ·   ${Formatter.formatShortFileSize(host, release.size)}" else "")
+            Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (model.checking) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Jade)
+                } else if (release != null) {
+                    Text(release.notes.ifBlank { "新版本已发布" }, Modifier.fillMaxWidth()
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                        .background(Jade.copy(.08f)).padding(15.dp), color = Ink, fontSize = 15.sp, lineHeight = 23.sp)
+                    if (progress >= 0) {
+                        LinearProgressIndicator(progress = { progress / 100f },
+                            modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                            color = Jade, trackColor = Jade.copy(.14f))
+                        Text(if (progress == 100) "正在校验安装包…" else "正在下载  $progress%", color = Jade)
+                    } else if (model.message.isNotBlank()) Text(model.message, color = Ink.copy(.78f), fontSize = 14.sp)
+                    if (ready && !permitted()) Text("请允许墨舟安装应用，返回后继续安装。",
+                        color = Ink.copy(.75f), fontSize = 14.sp)
+                }
+                if (!model.checking && release != null) {
+                    Button(onClick = {
+                        when {
+                            progress >= 0 -> model.cancelDownload()
+                            !ready -> model.download()
+                            permitted() -> install()
+                            else -> runCatching {
+                                permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:${host.packageName}")))
+                            }.onFailure { model.installError() }
+                        }
+                    }, modifier = Modifier.fillMaxWidth().height(50.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
+                        Text(when {
+                            progress >= 0 -> "取消下载"
+                            !ready -> "下载并安装"
+                            permitted() -> "继续安装"
+                            else -> "允许安装"
+                        }, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    if (release != null && progress < 0) {
+                        TextButton({ model.dismiss(true) }) { Text("忽略此版本", color = Ink.copy(.7f)) }
+                    }
+                    if (!model.checking && progress < 0) TextButton({
+                        runCatching { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MozhouRelease.RELEASES))) }
+                            .onFailure { host.toastOnUi("无法打开 GitHub 发布页") }
+                    }) { Text("发布记录", color = Jade) }
+                    if (progress < 0) TextButton({ model.dismiss() }) {
+                        Text(if (release == null) "关闭" else "稍后", color = Ink)
+                    }
+                }
+            }
+        }
+    }
+}

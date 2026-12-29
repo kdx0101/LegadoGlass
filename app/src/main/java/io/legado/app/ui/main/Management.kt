@@ -1,7 +1,6 @@
 package io.legado.app.ui.main
 
-import android.content.Intent
-import android.net.Uri
+import io.legado.app.help.update.MozhouRelease
 import android.text.format.Formatter
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -189,10 +188,12 @@ internal fun AboutPage(host: MainActivity, back: () -> Unit) {
 
 @Composable
 internal fun ApplicationPage(host: MainActivity, back: () -> Unit) {
-    var releases by remember { mutableStateOf(false) }
     ManagementFrame("应用管理", back) {
         SettingsGroup("版本与更新") {
-            SettingsLink("查看墨舟更新", R.drawable.ic_update, "GitHub") { releases = true }
+            SettingsLink("检查更新", R.drawable.ic_update, BuildConfig.VERSION_NAME) { host.updates.check(true) }
+            SettingsLine()
+            ToggleRow(MozhouRelease.AUTO, true, R.drawable.ic_download_line, "启动时检查更新",
+                "仅检查新版本，确认后才下载安装包")
         }
         SettingsGroup("日志管理") {
             SettingsLink("运行日志", R.drawable.ic_history) { host.showDialogFragment<AppLogDialog>() }
@@ -201,14 +202,5 @@ internal fun ApplicationPage(host: MainActivity, back: () -> Unit) {
             SettingsLine()
             DiagnosticPreferences(host)
         }
-    }
-    if (releases) InkSheet({ releases = false }) {
-        SheetTitle("墨舟版本更新", "当前版本 ${BuildConfig.VERSION_NAME}。请使用有仓库权限的 GitHub 账号查看发布记录。代码提交不会自动生成安装包。")
-        TextButton({
-            releases = false
-            val uri = Uri.parse("https://github.com/kdx0101/LegadoGlass/releases")
-            runCatching { host.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                .onFailure { host.toastOnUi("无法打开 GitHub 发布页") }
-        }, Modifier.padding(horizontal = 14.dp)) { Text("打开 GitHub 发布页", color = Jade) }
     }
 }

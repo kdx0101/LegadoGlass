@@ -221,6 +221,7 @@ internal fun LakeHome(host: MainActivity) {
                 }
             }
         }
+        UpdateSheet(host, host.updates)
         if (host.sourceManagerVisible) SourceManagerSheet(host, host.sourceImports) { host.sourceManagerVisible = false }
     }
 }
