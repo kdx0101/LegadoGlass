@@ -61,6 +61,14 @@ class ShelfRulesTest {
         assertTrue(shelfToolbarCompact(null, 88, 24, true))
     }
 
+    @Test fun carouselCoverFitsMeasuredRemainingHeight() {
+        assertEquals(195.84f, carouselCoverWidth(384f, 400f, 1), .01f)
+        assertEquals(100f, carouselCoverWidth(384f, 140f, 2), .01f)
+        assertEquals(0f, carouselCoverWidth(384f, 0f, 2), .01f)
+        assertTrue(carouselCoverWidth(320f, 180f, 2) * 7f / 5f <= 180.01f)
+        assertTrue(carouselCoverWidth(384f, 400f, 0) < carouselCoverWidth(384f, 400f, 2))
+    }
+
     @Test fun primaryDockRoutesExcludeSecondarySettings() {
         assertEquals(listOf("shelf", "discover", "settings"), primaryShelfRoutes(true))
         assertEquals(listOf("shelf", "settings"), primaryShelfRoutes(false))

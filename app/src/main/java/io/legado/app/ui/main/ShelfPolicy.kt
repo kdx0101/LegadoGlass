@@ -82,6 +82,13 @@ internal fun List<ShelfEntry>.sortedForShelf(order: Int): List<ShelfEntry> = whe
 }
 
 
+/** Fit the 5:7 cover within the measured remaining viewport, even on short screens. */
+internal fun carouselCoverWidth(viewportWidth: Float, availableHeight: Float, size: Int): Float {
+    val safeWidth = viewportWidth.coerceAtLeast(0f)
+    val preferred = minOf(safeWidth * .51f, 272f) * (.88f + .12f * size.coerceIn(0, 2))
+    return minOf(preferred, availableHeight.coerceAtLeast(0f) * (5f / 7f), safeWidth)
+}
+
 // The shelf grid has a pinned toolbar and one scrollable hero before its books.
 internal const val SHELF_HEADER_ITEM_COUNT = 2
 
