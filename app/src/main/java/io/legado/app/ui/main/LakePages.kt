@@ -112,6 +112,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             .collectAsStateWithLifecycle(emptyList()).value
     } else emptyList()
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     var seedPending by rememberSaveable(seed) { mutableStateOf(seed.isNotBlank()) }
     fun submit(keyword: String = query) {
         seedPending = false
@@ -161,7 +162,10 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
             indication = null, onClick = close))
     val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    Spacer(Modifier.fillMaxWidth().height(inset + 112.dp).background(
+    val hasVisibleHistory = query.isBlank() && history.isNotEmpty()
+    // Keep lightweight history chips legible without enclosing them in a heavy glass card.
+    val headerWash = if (hasVisibleHistory) 226.dp else 112.dp
+    Spacer(Modifier.fillMaxWidth().height(inset + headerWash).background(
         androidx.compose.ui.graphics.Brush.verticalGradient(
             0f to Paper, .76f to Paper, 1f to Color.Transparent
         )
@@ -186,7 +190,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     seedPending = false
                     query = ""
                     submitted = ""
-                }) { Icon(painterResource(R.drawable.ic_baseline_close),"清空",tint = Ink) }
+                }) { Icon(painterResource(R.drawable.ic_baseline_close),"清空搜索框",tint = Ink) }
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -195,7 +199,11 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         Spacer(Modifier.height(5.dp))
         SearchSourcePicker(
             sources, selectedRange, pickerExpanded,
-            onExpand = { focus.clearFocus(); pickerExpanded = !pickerExpanded },
+            onExpand = {
+                focus.clearFocus()
+                keyboard?.hide()
+                pickerExpanded = !pickerExpanded
+            },
             onDismiss = { pickerExpanded = false },
             onSelect = { range ->
                 if (selectedRange != range) {
@@ -215,30 +223,42 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             }
         )
         Spacer(Modifier.height(10.dp))
-        // The empty-query state used to return before its history row could ever render.
         if (query.isBlank()) {
-            if (history.isNotEmpty()) GlassPane(Modifier.fillMaxWidth(),24.dp,dark = isSystemInDarkTheme()) {
-                Column(Modifier.background(Paper.copy(.94f)).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            if (history.isNotEmpty()) {
+                val eink = AppConfig.isEInkMode
+                Column(Modifier.fillMaxWidth().padding(horizontal = 2.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("最近搜索", Modifier.weight(1f), color = Ink,
                             fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        TextButton({ confirmClear = true }) {
+                        TextButton({
+                            focus.clearFocus()
+                            keyboard?.hide()
+                            confirmClear = true
+                        }, Modifier.heightIn(min = 48.dp)) {
                             Text("清空", color = Jade, fontSize = 13.sp)
                         }
                     }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = 8.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(history.take(12), key = { it.word }) { key ->
-                            Row(Modifier.clip(CircleShape).background(Jade.copy(.1f)),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(key.word, Modifier.widthIn(max = 170.dp).inkClick {
-                                    query = key.word
-                                    submit(key.word)
-                                }.padding(start = 14.dp, top = 10.dp, bottom = 10.dp),
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = Ink, fontSize = 14.sp)
-                                IconButton({ vm.deleteHistory(key) }, Modifier.size(40.dp)) {
-                                    Icon(painterResource(R.drawable.ic_baseline_close), "删除搜索记录 ${key.word}",
-                                        Modifier.size(16.dp), tint = Jade)
+                            // Separate full-height search and delete targets over one slim pill.
+                            Box {
+                                Spacer(Modifier.matchParentSize().padding(vertical = 7.dp)
+                                    .background(if (eink) Paper else Jade.copy(.10f), CircleShape)
+                                    .then(if (eink) Modifier.border(1.dp, Ink, CircleShape) else Modifier))
+                                Row(Modifier.clip(CircleShape), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.widthIn(min = 48.dp, max = 170.dp)
+                                        .heightIn(min = 48.dp).inkClick {
+                                            query = key.word
+                                            submit(key.word)
+                                        }.padding(start = 12.dp, end = 2.dp),
+                                        contentAlignment = Alignment.CenterStart) {
+                                        Text(key.word, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                            color = Ink, fontSize = 13.sp)
+                                    }
+                                    IconButton({ vm.deleteHistory(key) }, Modifier.size(48.dp)) {
+                                        Icon(painterResource(R.drawable.ic_baseline_close), "删除搜索记录 ${key.word}",
+                                            Modifier.size(14.dp), tint = Jade)
+                                    }
                                 }
                             }
                         }

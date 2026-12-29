@@ -29,6 +29,11 @@ internal object SearchSourceRange {
             else -> emptyList()
         }
 
+    fun labelWithCount(key: String, sources: List<BookSourcePart>): String {
+        val name = label(key, sources)
+        return if (key == ALL || key.startsWith(GROUP)) "$name · ${resolve(key, sources).size}" else name
+    }
+
     fun label(key: String, sources: List<BookSourcePart>): String =
         when {
             key == ALL -> "全部书源"

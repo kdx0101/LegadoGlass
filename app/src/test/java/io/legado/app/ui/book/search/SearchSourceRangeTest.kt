@@ -24,6 +24,16 @@ class SearchSourceRangeTest {
         assertEquals(listOf("其他", "小说", "常用").sorted(), SearchSourceRange.groupNames(sources))
     }
 
+    @Test fun chipLabelUsesEligibleScopeCount() {
+        assertEquals("全部书源 · 2", SearchSourceRange.labelWithCount(SearchSourceRange.ALL, sources))
+        assertEquals("全部书源 · 0", SearchSourceRange.labelWithCount(SearchSourceRange.ALL, emptyList()))
+        assertEquals("小说 · 2", SearchSourceRange.labelWithCount(SearchSourceRange.group("小说"), sources))
+        assertEquals("其他 · 1", SearchSourceRange.labelWithCount(SearchSourceRange.group("其他"), sources))
+        assertEquals("已删除 · 0", SearchSourceRange.labelWithCount(SearchSourceRange.group("已删除"), sources))
+        assertEquals("同名", SearchSourceRange.labelWithCount(SearchSourceRange.source(b.bookSourceUrl), sources))
+        assertEquals("指定书源（不可用）", SearchSourceRange.labelWithCount(SearchSourceRange.source("missing"), sources))
+    }
+
     @Test fun missingScopeNeverFallsBackToAll() {
         assertTrue(SearchSourceRange.resolve(SearchSourceRange.source("https://missing.example"), sources).isEmpty())
         assertTrue(SearchSourceRange.resolve(SearchSourceRange.group("已删除"), sources).isEmpty())
