@@ -460,7 +460,8 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     SettingsLink("高级设置", R.drawable.ic_more, "规则、网络与日志") { open("advancedSettings") }
                     SettingsLine()
                     SettingsLink("版本与更新", R.drawable.ic_update,
-                        io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-', '.')) {
+                        host.updates.downloadStatus
+                            ?: io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-', '.')) {
                         open("versionUpdate")
                     }
                     SettingsLine()

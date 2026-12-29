@@ -81,7 +81,7 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                 if (!model.checking && release != null) {
                     Button(onClick = {
                         when {
-                            progress >= 0 -> model.cancelDownload()
+                            progress >= 0 -> model.hide()
                             !ready -> model.download()
                             permitted() -> install()
                             else -> runCatching {
@@ -92,7 +92,7 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                     }, modifier = Modifier.fillMaxWidth().height(50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
                         Text(when {
-                            progress >= 0 -> "取消下载"
+                            progress >= 0 -> "后台下载"
                             !ready -> "下载并安装"
                             permitted() -> "继续安装"
                             else -> "允许安装"
@@ -101,7 +101,10 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
-                    if (release != null && progress < 0) {
+                    if (progress >= 0) {
+                        Text("收起后继续下载", color = Ink.copy(.75f), fontSize = 13.sp)
+                        TextButton({ model.cancelDownload() }) { Text("取消下载", color = Ink) }
+                    } else if (release != null && !ready) {
                         TextButton({ model.dismiss(true) }) { Text("忽略此版本", color = Ink.copy(.7f)) }
                     }
                     if (!model.checking && progress < 0) TextButton({
@@ -109,7 +112,7 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                             .onFailure { host.toastOnUi("无法打开 GitHub 发布页") }
                     }) { Text("发布记录", color = Jade) }
                     if (progress < 0) TextButton({ model.dismiss() }) {
-                        Text(if (release == null) "关闭" else "稍后", color = Ink)
+                        Text(if (ready) "收起" else if (release == null) "关闭" else "稍后", color = Ink)
                     }
                 }
             }

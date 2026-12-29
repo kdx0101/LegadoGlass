@@ -190,7 +190,9 @@ internal fun AboutPage(host: MainActivity, back: () -> Unit) {
 internal fun VersionUpdatePage(host: MainActivity, back: () -> Unit) {
     ManagementFrame("版本与更新", back) {
         SettingsGroup("应用更新") {
-            SettingsLink("检查更新", R.drawable.ic_update, BuildConfig.VERSION_NAME) { host.updates.check(true) }
+            val status = host.updates.downloadStatus
+            SettingsLink(if (status == null) "检查更新" else "查看更新任务", R.drawable.ic_update,
+                status ?: BuildConfig.VERSION_NAME) { host.updates.check(true) }
             SettingsLine()
             ToggleRow(MozhouRelease.AUTO, true, R.drawable.ic_download_line, "启动时检查更新",
                 "仅检查新版本，确认后才下载安装包")

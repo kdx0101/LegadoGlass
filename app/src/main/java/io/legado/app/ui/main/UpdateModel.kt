@@ -14,6 +14,8 @@ import java.io.IOException
 internal class UpdateModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("mozhou_update", 0)
     private var task: Job? = null
+    private var downloadAttempt = 0L
+    private var downloadStarted by mutableStateOf(false)
     var visible by mutableStateOf(false)
         private set
     var checking by mutableStateOf(false)
@@ -28,6 +30,16 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
         private set
     var openInstaller by mutableStateOf(false)
 
+    // These states belong to MainActivity's ViewModel, not the update sheet.
+    val downloadStatus: String?
+        get() = when {
+            progress == 100 -> "正在校验"
+            progress >= 0 -> "下载中 $progress%"
+            apk != null -> "已下载，待安装"
+            downloadStarted -> "查看下载结果"
+            else -> null
+        }
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             File(app.cacheDir, "mozhou-updates").listFiles()?.filter {
@@ -39,7 +51,7 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
 
     fun check(manual: Boolean) {
         if (manual) visible = true
-        if (checking || progress >= 0 || apk != null) return
+        if (checking || progress >= 0 || apk != null || (manual && downloadStarted && release != null)) return
         checking = true
         message = ""
         release = null
@@ -64,20 +76,33 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun dismiss(ignore: Boolean = false) {
-        if (checking) task?.cancel()
-        if (progress >= 0) cancelDownload()
-        release?.let {
-            if (ignore) prefs.edit().putString("ignored", it.tag).apply()
-            else prefs.edit().putString("later", it.tag)
-                .putLong("until", System.currentTimeMillis() + 86400000L).apply()
-        }
+    fun hide() {
         visible = false
         openInstaller = false
-        apk = null
+    }
+
+    fun dismiss(ignore: Boolean = false) {
+        when (updateDismissAction(checking, progress, apk != null, ignore)) {
+            UpdateDismissAction.HIDE -> {
+                hide()
+                return
+            }
+            UpdateDismissAction.IGNORE -> release?.let {
+                prefs.edit().putString("ignored", it.tag).apply()
+            }
+            UpdateDismissAction.LATER -> release?.let {
+                prefs.edit().putString("later", it.tag)
+                    .putLong("until", System.currentTimeMillis() + 86400000L).apply()
+            }
+        }
+        downloadStarted = false
+        hide()
     }
 
     fun cancelDownload() {
+        if (progress < 0) return
+        // Ignore any progress messages queued by the previous download.
+        downloadAttempt++
         task?.cancel()
         progress = -1
         message = "下载已取消"
@@ -85,24 +110,44 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
 
     fun download() {
         val info = release ?: return
-        if (progress >= 0) return
+        if (checking || progress >= 0 || apk != null) return
+        val attempt = ++downloadAttempt
+        downloadStarted = true
         progress = 0
         message = ""
         task = viewModelScope.launch {
             try {
-                apk = MozhouUpdater.download(getApplication(), info) { value ->
-                    launch(Dispatchers.Main.immediate) { progress = value }
+                val downloaded = MozhouUpdater.download(getApplication(), info) { value ->
+                    launch(Dispatchers.Main.immediate) {
+                        if (attempt == downloadAttempt && progress >= 0) progress = value
+                    }
                 }
+                if (attempt != downloadAttempt) {
+                    downloaded.delete()
+                    return@launch
+                }
+                apk = downloaded
                 progress = -1
                 message = "已通过文件与签名校验"
-                openInstaller = true
+                openInstaller = visible
+                if (!visible) notifyDownload("更新已下载，可在版本与更新中安装")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                progress = -1
-                message = if (e is IllegalArgumentException) "安装包校验失败，已阻止安装"
-                    else "下载失败，请检查网络和存储空间后重试"
+                if (attempt == downloadAttempt) {
+                    progress = -1
+                    message = if (e is IllegalArgumentException) "安装包校验失败，已阻止安装"
+                        else "下载失败，请检查网络和存储空间后重试"
+                    if (!visible) notifyDownload("更新下载失败，请在版本与更新中查看")
+                }
             }
+        }
+    }
+
+    private fun notifyDownload(text: String) {
+        runCatching {
+            android.widget.Toast.makeText(getApplication<Application>(), text,
+                android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
