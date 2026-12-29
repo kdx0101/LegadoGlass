@@ -249,11 +249,22 @@ internal fun LakeTitle(text: String) {
 }
 
 @Composable
-internal fun Bubble(icon: Int, title: String, click: () -> Unit) {
+internal fun Bubble(icon: Int, title: String, click: () -> Unit) =
+    Bubble(icon, title, null, null, click)
+
+@Composable
+internal fun Bubble(icon: Int, title: String, longLabel: String?, longClick: (() -> Unit)?, click: () -> Unit) {
     Box(Modifier.size(48.dp),contentAlignment = Alignment.Center) {
         GlassPane(Modifier.size(42.dp),21.dp,dark = isSystemInDarkTheme()) {}
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-        IconButton(click, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
+        if (longClick != null) {
+            Box(Modifier.fillMaxSize().clip(CircleShape).inkPress(source)
+                .combinedClickable(interactionSource = source, indication = LocalIndication.current,
+                    role = androidx.compose.ui.semantics.Role.Button, onLongClickLabel = longLabel,
+                    onLongClick = longClick, onClick = click), contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), title, Modifier.size(24.dp), tint = Ink)
+            }
+        } else IconButton(click, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
             Icon(painterResource(icon), title, Modifier.size(22.dp), tint = Ink)
         }
     }

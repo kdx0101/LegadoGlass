@@ -24,22 +24,26 @@
 
     <item
         android:id="@+id/menu_clear_cookie"
+        android:icon="@drawable/ic_clear_all"
         android:title="@string/cookie"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_auto_complete"
+        android:icon="@drawable/ic_edit"
         android:checkable="true"
         android:title="@string/auto_complete"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_copy_source"
+        android:icon="@drawable/ic_copy"
         android:title="@string/copy_source"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_paste_source"
+        android:icon="@drawable/ic_download_line"
         android:title="@string/paste_source"
         app:showAsAction="never" />
 
@@ -50,16 +54,19 @@
 
     <item
         android:id="@+id/menu_qr_code_camera"
+        android:icon="@drawable/ic_scan"
         android:title="@string/import_by_qr_code"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_share_qr"
+        android:icon="@drawable/ic_scan"
         android:title="@string/qr_share"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_share_str"
+        android:icon="@drawable/ic_share"
         android:title="@string/str_share"
         app:showAsAction="never" />
 

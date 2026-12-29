@@ -235,15 +235,7 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                 }
             }
         }
-        SourcePanel.Import -> InkSheet({ panel = null }) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                SheetTitle("导入书源", "选择导入方式")
-                listOf("网络链接" to R.id.menu_import_onLine, "本地文件" to R.id.menu_import_local,
-                    "扫描二维码" to R.id.menu_import_qr).forEach { (label, id) ->
-                    SettingRow(label) { manage(id) }
-                }
-            }
-        }
+        SourcePanel.Import -> SourceImportSheet(host) { panel = null }
         SourcePanel.Actions -> if (current != null) InkSheet({ panel = null }) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SheetTitle(current.title, current.group.orEmpty().ifBlank { "未分组" })
@@ -276,6 +268,22 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
             }
         }
         null -> Unit
+    }
+}
+
+@Composable
+internal fun SourceImportSheet(host: MainActivity, close: () -> Unit) {
+    InkSheet(close) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SheetTitle("导入书源", "选择导入方式")
+            fun launch(id: Int) {
+                close()
+                host.startActivity<BookSourceActivity> { putExtra("sourceAction", id) }
+            }
+            SettingRow("网络链接", R.drawable.ic_web_outline) { launch(R.id.menu_import_onLine) }
+            SettingRow("本地文件", R.drawable.ic_folder_outline) { launch(R.id.menu_import_local) }
+            SettingRow("扫描二维码", R.drawable.ic_scan) { launch(R.id.menu_import_qr) }
+        }
     }
 }
 

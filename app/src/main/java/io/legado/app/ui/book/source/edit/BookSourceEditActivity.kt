@@ -7,6 +7,7 @@ import io.legado.app.ui.main.inkRows
 import android.content.Intent
 import android.os.Bundle
 import android.view.Menu
+import io.legado.app.ui.main.inkMenu
 import android.view.MenuItem
 import android.widget.EditText
 import androidx.activity.viewModels
@@ -110,14 +111,26 @@ class BookSourceEditActivity :
     }
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.source_edit, menu)
+        val actions = androidx.appcompat.widget.PopupMenu(this, binding.root).menu
+        menuInflater.inflate(R.menu.source_edit, actions)
+        val save = actions.findItem(R.id.menu_save)
+        menu.add(0, save.itemId, 0, save.title).setIcon(save.icon)
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        menu.add(0, R.id.menu_ink_tools, 1, "书源工具").setIcon(R.drawable.ic_more)
+            .setOnMenuItemClickListener { showSourceTools(actions); true }
+            .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         return super.onCompatCreateOptionsMenu(menu)
     }
 
-    override fun onMenuOpened(featureId: Int, menu: Menu): Boolean {
-        menu.findItem(R.id.menu_login)?.isVisible = !getSource().loginUrl.isNullOrBlank()
-        menu.findItem(R.id.menu_auto_complete)?.isChecked = viewModel.autoComplete
-        return super.onMenuOpened(featureId, menu)
+    private fun showSourceTools(actions: Menu) {
+        actions.findItem(R.id.menu_login).isVisible = !getSource().loginUrl.isNullOrBlank()
+        actions.findItem(R.id.menu_auto_complete).isChecked = viewModel.autoComplete
+        fun group(vararg ids: Int) = ids.map { actions.findItem(it) }.filter { it.isVisible }
+        inkMenu("书源工具", linkedMapOf(
+            "书源操作" to group(R.id.menu_search, R.id.menu_login, R.id.menu_set_source_variable, R.id.menu_clear_cookie),
+            "编辑与导入" to group(R.id.menu_auto_complete, R.id.menu_copy_source, R.id.menu_paste_source, R.id.menu_qr_code_camera),
+            "分享" to group(R.id.menu_share_qr, R.id.menu_share_str)
+        )) { onCompatOptionsItemSelected(it) }
     }
 
     override fun onCompatOptionsItemSelected(item: MenuItem): Boolean {

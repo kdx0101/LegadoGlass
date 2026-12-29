@@ -311,6 +311,8 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
         }
     }
     var managing by rememberSaveable { mutableStateOf(false) }
+    var importing by rememberSaveable { mutableStateOf(false) }
+    if (importing) SourceImportSheet(host) { importing = false }
     if (managing) SourceManagerSheet(host) { managing = false }
     val model: DiscoveryModel = viewModel()
     chosen?.let { b ->
@@ -369,7 +371,9 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                     model.showDirectory(!model.directory)
                 }
                 Spacer(Modifier.width(9.dp))
-                Bubble(R.drawable.ic_add,"书源管理") { managing = true }
+                Bubble(R.drawable.ic_ink_source_layers, "书源管理", "导入书源", { importing = true }) {
+                    managing = true
+                }
             }
             if (model.directory && sources.isNotEmpty()) {
                 SourceDirectory(model,sources) { actionId = it.id }
