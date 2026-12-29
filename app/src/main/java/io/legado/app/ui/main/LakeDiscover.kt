@@ -241,6 +241,8 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
                 if (refresh) rules.clearExploreKindsCache()
                 rules.exploreKinds().filterNot { it.title.startsWith("ERROR:") }
             }
+            currentCoroutineContext().ensureActive()
+            if (selected != source) return@request
             if (filter != null && found.none { it.title == filter.first.title && it.default == filter.second }) {
                 getApplication<Application>().toastOnUi("书源未确认筛选结果，请检查当前选项")
             }
@@ -275,7 +277,8 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun fetch() {
         val source = selected ?: return
-        val link = kinds[category].url ?: return
+        val kind = kinds.getOrNull(category) ?: return
+        val link = kind.url ?: return
         val next = page
         val result = withContext(Dispatchers.IO) {
             val rule = requireNotNull(appDb.bookSourceDao.getBookSource(source.id))
@@ -284,8 +287,10 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
             if (items.isNotEmpty()) appDb.searchBookDao.insert(*items.toTypedArray())
             items
         }
+        currentCoroutineContext().ensureActive()
+        if (selected != source || kinds.getOrNull(category) !== kind || page != next) return
         val combined = (books + result).distinctBy { it.bookUrl }
-        end = combined.size == books.size || discoveryService(kinds[category].title)
+        end = combined.size == books.size || discoveryService(kind.title)
         books = combined
         page++
     }
@@ -332,6 +337,9 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
     var sourceSheet by remember { mutableStateOf(false) }
     var kindSheet by remember { mutableStateOf(false) }
     val source = model.selected
+    // Lazy layouts may still compose the previous items after a source is disabled.
+    val kinds = model.kinds
+    LaunchedEffect(kinds) { if (kinds.isEmpty()) kindSheet = false }
     val dark = isSystemInDarkTheme()
     LaunchedEffect(sources) {
         model.choose(sources.find { it.id == model.preferredSource && it.available }
@@ -399,35 +407,26 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                 }
                 val tabs = rememberLazyListState()
                 // Keep the source's original indices for the directory, filters and requests.
-                val tabOrder = remember(model.kinds,model.favorites) {
-                    val preferred = listOf("推荐榜","新书榜","完本榜","追更榜")
-                    model.kinds.indices.sortedBy { index ->
-                        val title = model.kinds[index].title
-                        when {
-                            title in model.favorites -> -1
-                            discoveryService(title) -> preferred.size + 2
-                            else -> preferred.indexOf(title.trim()).takeIf { it >= 0 } ?: preferred.size
-                        }
-                    }
+                val tabOrder = remember(kinds,model.favorites) {
+                    discoveryTabs(kinds, model.favorites)
                 }
                 LaunchedEffect(model.category,tabOrder) {
-                    val at = tabOrder.indexOf(model.category)
+                    val at = tabOrder.indexOfFirst { it.index == model.category }
                     if (at >= 0) tabs.scrollToItem(at)
                 }
-                if (model.kinds.isNotEmpty()) GlassPane(Modifier.padding(start = 15.dp,end = 15.dp,top = 10.dp)
+                if (kinds.isNotEmpty()) GlassPane(Modifier.padding(start = 15.dp,end = 15.dp,top = 10.dp)
                     .fillMaxWidth().heightIn(min = 49.dp),25.dp,dark = dark) {
                     Row(Modifier.fillMaxWidth().padding(start = 5.dp),verticalAlignment = Alignment.CenterVertically) {
                         BoxWithConstraints(Modifier.weight(1f)) {
-                            val width = maxWidth / minOf(4,model.kinds.size)
+                            val width = maxWidth / kinds.size.coerceIn(1, 4)
                             LazyRow(Modifier.fillMaxWidth(),state = tabs) {
-                                items(tabOrder) { i ->
-                                    val kind = model.kinds[i]
+                                items(tabOrder) { (i, kind) ->
                                     val active = i == model.category
                                     val fill by androidx.compose.animation.animateColorAsState(
                                         if (active) Jade.copy(.16f) else androidx.compose.ui.graphics.Color.Transparent,
                                         label = "rank")
                                     Text(if (kind.title in model.favorites) "☆ ${kind.title}" else kind.title,Modifier.widthIn(min = width).clip(RoundedCornerShape(19.dp))
-                                        .background(fill).combinedClickable(onLongClick = { model.favorite(kind.title) },onClick = { model.switchTo(i) })
+                                        .background(fill).combinedClickable(onLongClick = { if (model.kinds === kinds) model.favorite(kind.title) },onClick = { if (model.kinds === kinds) model.switchTo(i) })
                                         .padding(horizontal = 8.dp,vertical = 10.dp),
                                         textAlign = TextAlign.Center,fontSize = 15.sp,color = if(active) Jade else Ink,
                                         fontWeight = if(active) FontWeight.Bold else FontWeight.Normal)
@@ -491,8 +490,8 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp),contentPadding = PaddingValues(bottom = 18.dp)) {
                 if (kindSheet) {
                     item { Text("长按分类可置顶或取消置顶",Modifier.padding(horizontal = 22.dp),color = Ink.copy(.6f),fontSize = 13.sp) }
-                    val grouped = model.kinds.indices.groupBy { i ->
-                        val name = model.kinds[i].title
+                    val grouped = kinds.indices.groupBy { i ->
+                        val name = kinds[i].title
                         when {
                             name in model.favorites -> "常用分类"
                             discoveryService(name) -> "个人服务"
@@ -506,10 +505,10 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                             items(indices.chunked(3)) { row ->
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp,vertical = 4.dp),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     row.forEach { i ->
-                                        val name = model.kinds[i].title
+                                        val name = kinds[i].title
                                         Text(name,Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                                             .background(Jade.copy(if (model.category == i) .2f else .07f))
-                                            .combinedClickable(onLongClick = { model.favorite(name) },onClick = { model.switchTo(i); dismiss() })
+                                            .combinedClickable(onLongClick = { if (model.kinds === kinds) model.favorite(name) },onClick = { if (model.kinds === kinds) model.switchTo(i); dismiss() })
                                             .padding(horizontal = 4.dp,vertical = 13.dp),fontSize = 14.sp,textAlign = TextAlign.Center,
                                             color = if (model.category == i) Jade else Ink)
                                     }
@@ -726,7 +725,7 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
 }
 
 @Composable
-private fun SourceSearchField(query: String, onQuery: (String) -> Unit) {
+internal fun SourceSearchField(query: String, hint: String = "输入书源名称", onQuery: (String) -> Unit) {
     GlassPane(Modifier.padding(horizontal = 14.dp).fillMaxWidth(),26.dp,dark = isSystemInDarkTheme()) {
         BasicTextField(query,onQuery,Modifier.fillMaxWidth(),singleLine = true,
             textStyle = LocalTextStyle.current.copy(color = Ink,fontSize = 16.sp),cursorBrush = SolidColor(Jade),
@@ -735,12 +734,24 @@ private fun SourceSearchField(query: String, onQuery: (String) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(painterResource(R.drawable.ic_search),null,Modifier.size(21.dp),tint = Ink)
                     Box(Modifier.weight(1f).padding(start = 10.dp)) {
-                        if (query.isEmpty()) Text("输入书源名称",color = Ink.copy(.6f))
+                        if (query.isEmpty()) Text(hint,color = Ink.copy(.6f))
                         field()
                     }
                     if (query.isNotEmpty()) TextButton({ onQuery("") }) { Text("清除",color = Jade) }
                 }
             })
+    }
+}
+
+internal fun discoveryTabs(kinds: List<ExploreKind>, favorites: Set<String>): List<IndexedValue<ExploreKind>> {
+    val preferred = listOf("推荐榜", "新书榜", "完本榜", "追更榜")
+    return kinds.withIndex().sortedBy { (_, kind) ->
+        val title = kind.title
+        when {
+            title in favorites -> -1
+            discoveryService(title) -> preferred.size + 2
+            else -> preferred.indexOf(title.trim()).takeIf { it >= 0 } ?: preferred.size
+        }
     }
 }
 

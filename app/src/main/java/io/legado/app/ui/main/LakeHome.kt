@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.help.book.visibleOnNovelShelf
@@ -87,7 +88,18 @@ internal fun LakeHome(host: MainActivity) {
     val nav = rememberNavController()
     val route by nav.currentBackStackEntryAsState()
     val page = route?.destination?.route ?: "shelf"
-    val pages = listOf("shelf","discover","settings")
+    var showDiscovery by remember { mutableStateOf(io.legado.app.help.config.AppConfig.showDiscovery) }
+    DisposableEffect(host) {
+        val prefs = host.defaultSharedPreferences
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == io.legado.app.constant.PreferKey.showDiscovery) {
+                showDiscovery = io.legado.app.help.config.AppConfig.showDiscovery
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val pages = if (showDiscovery) listOf("shelf","discover","settings") else listOf("shelf","settings")
     var searching by androidx.compose.runtime.saveable.rememberSaveable(page) { mutableStateOf(false) }
     var seed by remember { mutableStateOf("") }
     val searchModel: SearchViewModel = viewModel()
@@ -98,6 +110,9 @@ internal fun LakeHome(host: MainActivity) {
             popUpTo("shelf") { saveState = page in pages }
             restoreState = true
         }
+    }
+    LaunchedEffect(page, showDiscovery) {
+        if (!showDiscovery && page == "discover") go("shelf")
     }
     val layer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
@@ -130,7 +145,7 @@ internal fun LakeHome(host: MainActivity) {
                     composable("shelf") {
                         Shelf(host, all, grid, searching, updates)
                     }
-                    composable("discover") { LakeDiscover(host,books) { seed = it; searching = true } }
+                    composable("discover") { if (showDiscovery) LakeDiscover(host,books) { seed = it; searching = true } }
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
                     composable("rules") { RuleSettings(host) { nav.popBackStack() } }
                     composable("advancedSettings") {
@@ -155,7 +170,7 @@ internal fun LakeHome(host: MainActivity) {
                     .fillMaxWidth().height(height),verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassPane(Modifier.weight(1f).fillMaxHeight(),height / 2,layer,dark,navigation = true) {
-                        val active = pages.indexOf(page).let { if (it < 0) 2 else it }
+                        val active = pages.indexOf(page).let { if (it < 0) pages.lastIndex else it }
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val width = maxWidth / pages.size
                             val x = animateDpAsState(width * active, if (InkAppearance.motion) spring(.82f, 470f) else androidx.compose.animation.core.snap(), label = "active tab")
@@ -164,15 +179,19 @@ internal fun LakeHome(host: MainActivity) {
                                 .background(Jade.copy(.135f), RoundedCornerShape(29.dp)))
                         }
                         Row(Modifier.fillMaxSize(),verticalAlignment = Alignment.CenterVertically) {
-                            listOf("书架" to R.drawable.ic_lake_tab_books,
-                                "发现" to R.drawable.ic_lake_tab_explore, "我的" to R.drawable.ic_lake_tab_person).forEachIndexed { i, (label,icon) ->
+                            pages.forEachIndexed { i, destination ->
+                                val (label, icon) = when (destination) {
+                                    "shelf" -> "书架" to R.drawable.ic_lake_tab_books
+                                    "discover" -> "发现" to R.drawable.ic_lake_tab_explore
+                                    else -> "我的" to R.drawable.ic_lake_tab_person
+                                }
                                 val selected = i == active
                                 val tint by androidx.compose.animation.animateColorAsState(if (selected) Jade else Ink,label = "ink")
                                 val scale by animateFloatAsState(if (selected) 1.08f else 1f, spring(), label = "tab")
                                 Column(Modifier.weight(1f).fillMaxHeight().padding(5.dp).clip(RoundedCornerShape(29.dp))
                                     .inkClick(tick = !selected) {
                                     if (selected && i == 0) scope.launch { grid.animateScrollToItem(0) }
-                                    else go(pages[i])
+                                    else go(destination)
                                 },horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                     Icon(painterResource(icon), null, Modifier.size(22.dp).scale(scale), tint = tint)
                                     Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)

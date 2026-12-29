@@ -6,6 +6,9 @@ import io.legado.app.help.book.visibleOnNovelShelf
 import io.legado.app.ui.book.read.HighlightCache
 import io.legado.app.ui.book.read.HighlightRanges
 import io.legado.app.ui.main.acceptDirectory
+import io.legado.app.ui.main.mergeSourceOrder
+import io.legado.app.ui.main.discoveryTabs
+import io.legado.app.data.entities.rule.ExploreKind
 import org.junit.Assert.*
 import io.legado.app.ui.book.manage.mergeShelfOrder
 import org.junit.Test
@@ -68,5 +71,24 @@ class MozhouRegressionTest {
         assertEquals(listOf("2", "3", "1"), ordered.map { it.bookUrl })
         assertSame(updated, ordered.last())
         assertEquals(latest, mergeShelfOrder(latest, emptyList()))
+    }
+
+    @Test fun reorderOnlyFilteredSources() {
+        assertEquals(listOf("c","b","a","d"), mergeSourceOrder(listOf("a","b","c","d"), listOf("c","a")))
+    }
+
+    @Test fun reorderKeepsNewSourcesAndSkipsRemovedOnes() {
+        val current = listOf("a","new","c")
+        assertEquals(listOf("c","new","a"), mergeSourceOrder(current, listOf("removed","c","a")))
+        assertEquals(current, mergeSourceOrder(current, emptyList()))
+    }
+
+    @Test fun discoveryTabsKeepTheirItemsWhenLastSourceIsDisabled() {
+        val kinds = mutableListOf(ExploreKind("推荐榜"), ExploreKind("新书榜"))
+        val pending = discoveryTabs(kinds, setOf("新书榜"))
+        kinds.clear()
+        assertTrue(discoveryTabs(kinds, emptySet()).isEmpty())
+        assertEquals(1, pending.first().index)
+        assertEquals("新书榜", pending.first().value.title)
     }
 }

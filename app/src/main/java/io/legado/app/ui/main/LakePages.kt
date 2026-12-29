@@ -42,7 +42,6 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
-import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 
@@ -91,6 +90,8 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val shelfKeys = remember(books) { books.map { it.name to it.author }.toSet() }
     val remote by remember(vm) { vm.searchBookLiveData.asFlow() }.collectAsStateWithLifecycle(emptyList())
     val busy by remember(vm) { vm.isSearchLiveData.asFlow() }.collectAsStateWithLifecycle(false)
+    var managingSources by rememberSaveable { mutableStateOf(false) }
+    if (managingSources) SourceManagerSheet(host) { managingSources = false }
     val sources by remember { appDb.bookSourceDao.flowNovelSources() }.collectAsStateWithLifecycle(emptyList())
     val local = remember(books,query) {
         books.filter { it.name.contains(query.trim(),true) || it.author.contains(query.trim(),true) }
@@ -150,7 +151,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         GlassPane(Modifier.fillMaxWidth().weight(1f,fill = false),24.dp,dark = isSystemInDarkTheme()) {
         Column(Modifier.background(Paper.copy(.94f)).padding(horizontal = 16.dp,vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ host.startActivity<BookSourceActivity>() }) {
+            TextButton({ focus.clearFocus(); managingSources = true }) {
                 Text(if (sources.isEmpty()) "添加书源" else "可用书源 · ${sources.size}",color = Ink)
             }
             Spacer(Modifier.weight(1f))
