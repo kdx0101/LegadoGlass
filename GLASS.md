@@ -23,8 +23,8 @@ macOS 或 Linux 下将 `.\gradlew.bat` 换成 `./gradlew`。成品位于 `app/bu
 ## 维护者发版
 
 1. 在干净的工作区先运行一次 `./gradlew :app:bumpMozhouPatch`，检查 `app/mozhou-version.properties` 中的版本和版本代码。重试同一版本时无需重复递增。
-2. 将版本文件与代码提交到 `main`。涉及应用或构建的变更会触发 **Mozhou signed APK**。在工作流的 **Artifacts** 中选择 `Mozhou-signed-V版本号`，解压后得到 APK。`signing-input` 仅供内部任务传递文件。
-3. 确认测试通过后，进入 **Actions → Mozhou signed APK → Run workflow**，选择 `main`，勾选发布并填写更新说明。发布任务检查版本号和版本代码均高于上一版，已有标签不会覆盖。
+2. 普通代码提交到 `main` 只触发 **Mozhou signed APK** 的构建和签名。确认测试通过后，明确要求发布正式版时，将版本文件与代码提交到 `main`，提交标题必须为 `release: V版本号`（如 `release: V1.0.5`），且与版本文件一致；提交正文填写更新说明。此提交自动触发正式发布。请勿在普通开发提交中使用该标题。
+3. 工作流自动完成构建、签名和发布校验。版本号和版本代码均须高于上一版，已有标签不会被覆盖。**Artifacts** 中的 `Mozhou-signed-V版本号` 是签名测试包，`signing-input` 仅供内部任务传递文件。如果需要手动重试，也可进入 **Actions → Mozhou signed APK → Run workflow**，选择 `main`、勾选发布并填写更新说明。
 4. 确认 Releases 中的稳定版本为最新版本，标签如 `V1.0.3`，附件名如 `Mozhou-V1.0.3.apk`。应用内检查读取最新稳定发布，单独推送代码不会提示用户升级。
 
 ### 签名兼容性

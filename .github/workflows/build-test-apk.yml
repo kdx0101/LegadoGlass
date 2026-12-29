@@ -24,6 +24,35 @@ permissions:
   contents: read
 
 jobs:
+  release_intent:
+    if: github.repository == 'kdx0101/Mozhou-Reader' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      publish: ${{ steps.intent.outputs.publish }}
+    steps:
+      - name: Detect explicit release request
+        id: intent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MANUAL_PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "publish=${MANUAL_PUBLISH:-false}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          subject=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.commit.message | split("\n")[0]')
+          if [[ "$subject" != "release: V"* ]]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          properties=$(gh api "repos/$GH_REPO/contents/app/mozhou-version.properties?ref=$GITHUB_SHA" --jq .content | base64 -d)
+          version=$(printf '%s\n' "$properties" | sed -n 's/^version=//p')
+          [[ "$version" =~ ^V[0-9]+\.[0-9]+\.[0-9]+$ && "$subject" == "release: $version" ]]
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
   build:
     if: github.repository == 'kdx0101/Mozhou-Reader' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -134,8 +163,8 @@ jobs:
           retention-days: 14
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
-    needs: sign
+    if: needs.release_intent.outputs.publish == 'true' && github.repository == 'kdx0101/Mozhou-Reader' && github.ref == 'refs/heads/main'
+    needs: [sign, release_intent]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -163,6 +192,9 @@ jobs:
           old=$(gh api "repos/$GH_REPO/contents/app/mozhou-version.properties?ref=$latest" --jq .content | base64 -d | sed -n 's/^code=//p')
           [[ "$old" =~ ^[0-9]+$ && "$CODE" -gt "$old" ]]
           if gh api "repos/$GH_REPO/git/ref/tags/$VERSION" >/dev/null 2>&1; then exit 1; fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            NOTES=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA" --jq '.commit.message | split("\n") | .[1:] | join("\n")')
+          fi
           gh release create "$VERSION" "$apk" --target "$GITHUB_SHA" --draft \
             --title "墨舟 $VERSION" --notes "${NOTES:-墨舟 $VERSION} · SHA-256 $DIGEST"
           id=$(gh release view "$VERSION" --json databaseId --jq .databaseId)
