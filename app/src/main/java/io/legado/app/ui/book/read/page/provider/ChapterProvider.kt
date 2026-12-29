@@ -199,10 +199,11 @@ object ChapterProvider {
             durY += titleBottomSpacing
         }
         val filterComments = io.legado.app.help.book.CommentImage.displayFilter()
-        contents.forEach { original ->
+        contents.asSequence().mapNotNull { original ->
             val content = filterComments(original)
-            if (content !== original && content.isBlank()) return@forEach
-            val chapterCard = content.contains("showFanqieComment(") && content.contains("qtbzs")
+            content.takeUnless { it !== original && it.isBlank() }
+        }.flatMap { io.legado.app.help.book.CommentImage.splitGodCards(it).asSequence() }.forEach { content ->
+            val chapterCard = io.legado.app.help.book.CommentImage.hasBlockCard(content)
             if (book.getImageStyle().equals(Book.imgStyleText, true) && !chapterCard) {
                 //图片样式为文字嵌入类型
                 var text = content.replace(srcReplaceChar, "▣")
@@ -360,7 +361,10 @@ object ChapterProvider {
     ): Pair<Int, Float> {
         var absStartX = x
         var durY = y
-        val size = ImageProvider.getImageSize(book, src, ReadBook.bookSource)
+        val hasLocalCard = io.legado.app.help.book.CommentImage.parse(src)?.cardText != null
+        val size = if (hasLocalCard) {
+            android.util.Size(visibleWidth.coerceAtLeast(1), (textHeight * 1.65f).toInt().coerceAtLeast(1))
+        } else ImageProvider.getImageSize(book, src, ReadBook.bookSource)
         if (size.width > 0 && size.height > 0) {
             if (durY > visibleHeight) {
                 val textPage = textPages.last()
@@ -374,7 +378,7 @@ object ChapterProvider {
             }
             var height = size.height
             var width = size.width
-            when (imageStyle?.uppercase(Locale.ROOT)) {
+            when ((if (hasLocalCard) null else imageStyle)?.uppercase(Locale.ROOT)) {
                 Book.imgStyleFull -> {
                     width = visibleWidth
                     height = size.height * visibleWidth / size.width

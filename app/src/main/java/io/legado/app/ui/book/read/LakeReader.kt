@@ -420,17 +420,31 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                 4 -> HighlightPanel()
                 3 -> {
                     if (!global) AutoPageSpeed()
-                    var anim by remember { mutableIntStateOf(if (global) ReadBookConfig.pageAnim else ReadBook.book?.getPageAnim() ?: ReadBookConfig.pageAnim) }
-                    listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { i, label ->
+                    val book = ReadBook.book
+                    var anim by remember(global, book?.bookUrl) {
+                        mutableIntStateOf(if (global) ReadBookConfig.pageAnim else book?.config?.pageAnim ?: -1)
+                    }
+                    if (!global) Text("仅设置当前书籍；其他书籍继续使用默认翻页动画。",
+                        color = LocalContentColor.current.copy(.65f), fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                    val choices = buildList {
+                        if (!global) add(-1 to "跟随默认")
+                        addAll(listOf("覆盖", "滑动", "仿真", "滚动", "无动画").mapIndexed { i, label -> i to label })
+                    }
+                    choices.forEach { (value, label) ->
                         Row(Modifier.fillMaxWidth().inkClick {
-                            anim = i
-                            if (!global) ReadBook.book?.setPageAnim(-1)
-                            ReadBookConfig.pageAnim = i
+                            if (global) {
+                                ReadBookConfig.pageAnim = value
+                                ReadBookConfig.save()
+                            } else {
+                                book?.setPageAnim(value)
+                                ReadBook.saveRead()
+                            }
+                            anim = value
                             postEvent(EventBus.UP_CONFIG, arrayListOf(12, 5))
-                            ReadBookConfig.save()
                         }.padding(14.dp)) {
                             Text(label, Modifier.weight(1f))
-                            if (anim == i) Icon(painterResource(R.drawable.ic_check), "已选择", Modifier.size(20.dp), tint = jade)
+                            if (anim == value) Icon(painterResource(R.drawable.ic_check), "已选择", Modifier.size(20.dp), tint = jade)
                         }
                     }
                 }

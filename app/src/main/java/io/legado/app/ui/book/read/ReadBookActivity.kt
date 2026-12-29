@@ -407,6 +407,12 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
         menu.findItem(R.id.menu_same_title_removed)?.isChecked =
             ReadBook.curTextChapter?.sameTitleRemoved == true
         val online = !ReadBook.isLocalBook
+        // WebDAV initializes over the network. Never initialize it from this menu on the UI thread.
+        val webDavReady = ReadBook.inBookshelf && AppConfig.syncBookProgress &&
+            !getPrefString(PreferKey.webDavAccount).isNullOrBlank() &&
+            !getPrefString(PreferKey.webDavPassword).isNullOrBlank()
+        menu.findItem(R.id.menu_get_progress)?.isVisible = webDavReady
+        menu.findItem(R.id.menu_cover_progress)?.isVisible = webDavReady
         val extras = PopupMenu(this, binding.readMenu).menu
         val actions = listOfNotNull(
             toolbarMenu?.findItem(R.id.menu_change_source),
@@ -422,7 +428,14 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
             menu.findItem(R.id.menu_del_ruby_tag),
             menu.findItem(R.id.menu_del_h_tag),
             if (online) extras.add(0, R.id.tv_source_action, 0, "书源操作") else null,
-            menu.findItem(R.id.menu_enable_replace)
+            menu.findItem(R.id.menu_enable_replace),
+            menu.findItem(R.id.menu_reverse_content),
+            menu.findItem(R.id.menu_image_style),
+            menu.findItem(R.id.menu_effective_replaces),
+            menu.findItem(R.id.menu_get_progress),
+            menu.findItem(R.id.menu_cover_progress),
+            menu.findItem(R.id.menu_simulated_reading),
+            menu.findItem(R.id.menu_log)
         ).filter { it.isVisible }
         binding.readMenu.showOptionGrid("阅读选项", actions) { item ->
             when (item.itemId) {
@@ -620,14 +633,28 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
                 }
             }
 
-            R.id.menu_get_progress -> ReadBook.book?.let {
-                viewModel.syncBookProgress(it) { progress ->
+            R.id.menu_get_progress -> lifecycleScope.launch {
+                val book = ReadBook.book ?: return@launch
+                if (!withContext(IO) { AppWebDav.isOk }) {
+                    toastOnUi("请先检查 WebDAV 连接设置")
+                    return@launch
+                }
+                viewModel.syncBookProgress(book) { progress ->
                     sureSyncProgress(progress)
                 }
             }
 
             R.id.menu_cover_progress -> ReadBook.book?.let {
-                ReadBook.uploadProgress(true) { toastOnUi(R.string.upload_book_success) }
+                alert("覆盖云端阅读进度？", "将使用当前书籍的本地阅读位置覆盖云端进度。") {
+                    okButton {
+                        lifecycleScope.launch {
+                            if (!withContext(IO) { AppWebDav.isOk }) {
+                                toastOnUi("请先检查 WebDAV 连接设置")
+                            } else ReadBook.uploadProgress(true) { toastOnUi(R.string.upload_book_success) }
+                        }
+                    }
+                    cancelButton()
+                }
             }
 
             R.id.menu_same_title_removed -> {

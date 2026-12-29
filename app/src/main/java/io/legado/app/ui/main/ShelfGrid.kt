@@ -21,9 +21,9 @@ import io.legado.app.R
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 
-internal val GridPaper = Color(0xfff4f8f7)
+internal val GridPaper get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.White else Color(0xfff4f8f7)
 private val sorts = listOf("更新排序","最近阅读","未读数量","书名排序","手动排序","阅读或更新")
-private val gridTeal @Composable get() = if (isSystemInDarkTheme()) Jade else Color(0xff448a89)
+private val gridTeal @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (isSystemInDarkTheme()) Jade else Color(0xff448a89)
 @Composable
 internal fun ReadTrack(entry: ShelfEntry, modifier: Modifier) {
     val progress = entry.progress

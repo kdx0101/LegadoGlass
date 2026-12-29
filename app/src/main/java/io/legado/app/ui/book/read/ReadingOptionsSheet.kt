@@ -44,6 +44,13 @@ private fun MenuItem.presentation() = when (itemId) {
     R.id.menu_edit_content -> R.drawable.ic_edit to "编辑正文"
     R.id.menu_enable_replace -> R.drawable.ic_find_replace to "替换净化"
     R.id.menu_same_title_removed -> R.drawable.ic_read_dedup to "标题去重"
+    R.id.menu_reverse_content -> R.drawable.ic_read_paragraph to "正文倒序"
+    R.id.menu_image_style -> R.drawable.ic_image to "图片样式"
+    R.id.menu_effective_replaces -> R.drawable.ic_find_replace to "生效规则"
+    R.id.menu_get_progress -> R.drawable.ic_outline_cloud_24 to "获取进度"
+    R.id.menu_cover_progress -> R.drawable.ic_update to "覆盖云端进度"
+    R.id.menu_simulated_reading -> R.drawable.ic_lake_open_book to "模拟阅读"
+    R.id.menu_log -> R.drawable.ic_history to "阅读日志"
     R.id.menu_re_segment -> R.drawable.ic_read_paragraph to "重新分段"
     R.id.menu_toc_regex -> R.drawable.ic_chapter_list to "目录规则"
     R.id.menu_set_charset -> R.drawable.ic_translate to "字符编码"
@@ -61,17 +68,17 @@ private fun MenuItem.presentation() = when (itemId) {
 internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, rules: () -> Unit, close: () -> Unit) {
     val ink = if (night) Color(0xffebf6f4) else Color(0xff16292a)
     val jade = if (night) Color(0xff80daca) else Color(0xff276e68)
-    var processing by remember(grid) { mutableStateOf(false) }
-    fun back() { if (processing) processing = false else close() }
+    var section by remember(grid) { mutableIntStateOf(0) }
+    fun back() { if (section != 0) section = 0 else close() }
     androidx.activity.compose.BackHandler { back() }
     InkPanel(night, Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (processing) "正文处理" else grid.title, Modifier.weight(1f).padding(start = 9.dp), fontSize = 20.sp,
+                Text(when (section) { 1 -> "正文处理"; 2 -> "更多工具"; else -> grid.title }, Modifier.weight(1f).padding(start = 9.dp), fontSize = 20.sp,
                     fontWeight = FontWeight.Bold, color = ink)
                 IconButton({ back() }) {
-                    if (processing) Text("返回", color = jade)
+                    if (section != 0) Text("返回", color = jade)
                     else Icon(painterResource(R.drawable.ic_baseline_close), "关闭", Modifier.size(21.dp), tint = ink)
                 }
             }
@@ -87,14 +94,24 @@ internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, rules:
             }
             val (editing, other) = main.partition {
                 it.itemId in listOf(R.id.menu_edit_content, R.id.menu_same_title_removed, R.id.menu_re_segment,
-                    R.id.menu_del_ruby_tag, R.id.menu_del_h_tag)
+                    R.id.menu_del_ruby_tag, R.id.menu_del_h_tag, R.id.menu_reverse_content,
+                    R.id.menu_image_style, R.id.menu_effective_replaces)
             }
-            val tools = if (processing) editing.map(::action) else buildList {
-                addAll(other.map(::action))
-                if (editing.isNotEmpty()) add(Tool(R.drawable.ic_edit, "正文处理") { processing = true })
+            val (advanced, common) = other.partition {
+                it.itemId in listOf(R.id.menu_get_progress, R.id.menu_cover_progress,
+                    R.id.menu_simulated_reading, R.id.menu_log)
+            }
+            val tools = when (section) {
+                1 -> editing.map(::action)
+                2 -> advanced.map(::action)
+                else -> buildList {
+                    addAll(common.map(::action))
+                    if (editing.isNotEmpty()) add(Tool(R.drawable.ic_edit, "正文处理") { section = 1 })
+                    if (advanced.isNotEmpty()) add(Tool(R.drawable.ic_more, "更多工具") { section = 2 })
+                }
             }
             if (tools.isNotEmpty()) ToolGrid(tools, jade, ink)
-            if (!processing && footer.isNotEmpty()) {
+            if (section == 0 && footer.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = jade.copy(.13f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     footer.forEach { item ->

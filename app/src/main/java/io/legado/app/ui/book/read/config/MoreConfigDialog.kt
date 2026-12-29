@@ -140,8 +140,9 @@ class MoreConfigDialog : ReaderPagePanel() {
                     }
                     Toggle("避开屏幕开孔", PreferKey.paddingDisplayCutouts) { update(2) }
                 }
-                if (CanvasRecorderFactory.isSupport) Group("性能") {
-                    Toggle("优化正文绘制", PreferKey.optimizeRender) {
+                Group("性能") {
+                    Toggle("插图抗锯齿", PreferKey.antiAlias) { update(8, 5) }
+                    if (CanvasRecorderFactory.isSupport) Toggle("优化正文绘制", PreferKey.optimizeRender) {
                         if (reader != null) {
                             ReadBook.callBack?.upPageAnim(true)
                             update(8, 5)

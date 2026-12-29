@@ -51,9 +51,10 @@ import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 
 internal data class SourceRow(val url: String, val title: String, val enabled: Boolean,
-    val latency: Long, val group: String?, val login: Boolean, val hasRules: Boolean, val explore: Boolean)
+    val latency: Long, val group: String?, val login: Boolean, val hasRules: Boolean, val explore: Boolean,
+    val updated: Long = 0, val weight: Int = 0)
 
-private enum class SourcePanel { Tools, Import, NetworkImport, Actions, Delete, Groups, GroupName, GroupDelete, Batch, BatchDelete, Check }
+private enum class SourcePanel { Tools, Import, NetworkImport, Actions, Delete, Groups, GroupName, GroupDelete, Batch, BatchDelete, Check, Sort, Filters }
 private enum class GroupEdit { Create, Rename, Add, Remove }
 
 @Composable
@@ -62,7 +63,7 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
     val dao = appDb.bookSourceDao
     val rows by remember { dao.flowAll().map { all ->
         all.map { SourceRow(it.bookSourceUrl, it.bookSourceName, it.enabled, it.respondTime,
-            it.bookSourceGroup, it.hasLoginUrl, it.hasExploreUrl, it.enabledExplore) }
+            it.bookSourceGroup, it.hasLoginUrl, it.hasExploreUrl, it.enabledExplore, it.lastUpdateTime, it.weight) }
     } }.collectAsStateWithLifecycle(emptyList())
     val exporter: BookshelfManageViewModel = viewModel()
     val sourceExporter: BookSourceViewModel = viewModel()
@@ -75,9 +76,14 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
     var filter by rememberSaveable { mutableStateOf("") }
     var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var status by rememberSaveable { mutableIntStateOf(0) }
+    var sortIndex by rememberSaveable { mutableIntStateOf(0) }
+    var reverseSort by rememberSaveable { mutableStateOf(false) }
+    var specialIndex by rememberSaveable { mutableIntStateOf(0) }
+    val sortMode = SourceListSort.entries.getOrElse(sortIndex) { SourceListSort.Manual }
+    val special = SourceListFilter.entries.getOrElse(specialIndex) { SourceListFilter.All }
     var panel by remember { mutableStateOf<SourcePanel?>(null) }
     var target by remember { mutableStateOf<SourceRow?>(null) }
-    var revealed by remember(filter, status, groupFilter) { mutableStateOf<String?>(null) }
+    var revealed by remember(filter, status, groupFilter, specialIndex, sortIndex, reverseSort) { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<List<SourceRow>?>(null) }
     var saving by remember { mutableStateOf(false) }
     var batch by remember { mutableStateOf(false) }
@@ -90,17 +96,18 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
     val validSelected = remember(rows, selected) { rows.map { it.url }.filter { it in selected }.toSet() }
     val list = rememberLazyListState()
     val enabled = remember(rows) { rows.count { it.enabled } }
-    val shown = remember(rows, filter, status, groupFilter) {
+    val visibleRows = remember(rows, filter, status, groupFilter, special) {
         val q = filter.trim()
         val group = groupFilter
         rows.filter {
-            (status == 0 || it.enabled == (status == 1)) &&
+            (status == 0 || it.enabled == (status == 1)) && special.matches(it) &&
                 (group == null || group in sourceGroupNames(it.group)) &&
                 (it.title.contains(q, true) || it.group.orEmpty().contains(q, true) || it.url.contains(q, true))
         }
     }
+    val shown = remember(visibleRows, sortMode, reverseSort) { sortSourceRows(visibleRows, sortMode, reverseSort) }
     LaunchedEffect(rows) { selected = selected.intersect(rows.map { it.url }.toSet()) }
-    LaunchedEffect(filter, status, groupFilter) { list.scrollToItem(0) }
+    LaunchedEffect(filter, status, groupFilter, specialIndex, sortIndex, reverseSort) { list.scrollToItem(0) }
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) revealed = null }
     fun finishBatch() {
         batch = false
@@ -114,7 +121,7 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
         selected = emptySet()
         pendingGroup = group
         batch = true
-        if (group != null) { filter = ""; status = 0; groupFilter = null }
+        if (group != null) { filter = ""; status = 0; groupFilter = null; specialIndex = 0 }
     }
     fun back() {
         when {
@@ -323,15 +330,25 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                                     fontSize = 13.sp, color = if (status == i) Paper else Ink)
                             }
                         }
+                        TextButton({ focus.clearFocus(); panel = SourcePanel.Filters }) {
+                            Text(if (specialIndex == 0) "筛选" else "筛选 ·", color = if (specialIndex == 0) Ink else Jade, fontSize = 13.sp)
+                        }
                         if (!batch) TextButton({
                             focus.clearFocus()
                             revealed = null
-                            draft = shown
-                        }, enabled = shown.size > 1 && !checkProgress.running) {
-                            val tint = Ink.copy(if (shown.size > 1) .86f else .42f)
-                            Icon(painterResource(R.drawable.ic_sort), null, Modifier.size(17.dp), tint = tint)
-                            Text("排序", Modifier.padding(start = 4.dp), color = tint, fontSize = 13.sp)
+                            panel = SourcePanel.Sort
+                        }, enabled = rows.size > 1) {
+                            Icon(painterResource(R.drawable.ic_sort), null, Modifier.size(17.dp), tint = Jade)
+                            Text("排序", Modifier.padding(start = 4.dp), color = Jade, fontSize = 13.sp)
                         }
+                    }
+                }
+                if (!sorting && (specialIndex != 0 || sortIndex != 0 || reverseSort)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(listOfNotNull(special.label.takeIf { specialIndex != 0 },
+                            if (sortIndex != 0 || reverseSort) sortMode.label + (if (reverseSort) " ↓" else " ↑") else null)
+                            .joinToString(" · "), Modifier.weight(1f), color = Jade, fontSize = 12.sp)
+                        TextButton({ specialIndex = 0; sortIndex = 0; reverseSort = false }) { Text("重置", color = Jade) }
                     }
                 }
                 if (checkProgress.message.isNotBlank()) {
@@ -373,7 +390,7 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                         if (shown.isEmpty()) item {
                             InkStatus(if (rows.isEmpty()) "还没有书源" else "没有匹配的书源",
                                 action = if (rows.isEmpty()) "导入书源" else "清除筛选") {
-                                if (rows.isEmpty()) panel = SourcePanel.Import else { filter = ""; status = 0; groupFilter = null }
+                                if (rows.isEmpty()) panel = SourcePanel.Import else { filter = ""; status = 0; groupFilter = null; specialIndex = 0 }
                             }
                         }
                         items(shown, key = { it.url }) { source ->
@@ -437,9 +454,24 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                 }
             }
         }
+        SourcePanel.Sort -> SourceSortPanel(sortMode, reverseSort,
+            canDrag = visibleRows.size > 1 && !checkProgress.running,
+            close = { panel = null },
+            choose = { mode -> sortIndex = mode.ordinal; panel = null },
+            changeDirection = { reverseSort = it },
+            drag = {
+                sortIndex = 0
+                reverseSort = false
+                draft = visibleRows
+                panel = null
+            })
+        SourcePanel.Filters -> SourceFilterPanel(special, { panel = null }) {
+            specialIndex = it.ordinal
+            panel = null
+        }
         SourcePanel.Groups -> SourceGroupPanel(rows, { panel = null },
             create = { groupEdit = GroupEdit.Create; groupTarget = ""; panel = SourcePanel.GroupName },
-            choose = { groupFilter = it; filter = ""; status = 0; panel = null },
+            choose = { groupFilter = it; filter = ""; status = 0; specialIndex = 0; panel = null },
             rename = { groupEdit = GroupEdit.Rename; groupTarget = it; panel = SourcePanel.GroupName },
             delete = { groupTarget = it; panel = SourcePanel.GroupDelete })
         SourcePanel.GroupName -> SourceGroupNamePanel(
@@ -668,7 +700,7 @@ private fun SourceSwipeCard(source: SourceRow, revealed: Boolean, reveal: (Boole
     var drag by remember { mutableStateOf<Float?>(null) }
     val settled by androidx.compose.animation.core.animateFloatAsState(
         drag ?: if (revealed) -width else 0f,
-        if (drag != null || !InkAppearance.motion) androidx.compose.animation.core.snap()
+        if (drag != null || !InkAppearance.motionEnabled) androidx.compose.animation.core.snap()
         else androidx.compose.animation.core.spring(.95f, 540f), label = "source swipe")
     val x = drag ?: settled
     val shape = RoundedCornerShape(21.dp)

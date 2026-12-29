@@ -25,6 +25,7 @@ import io.legado.app.ui.book.read.page.provider.ChapterProvider
 import io.legado.app.ui.book.read.page.provider.TextPageFactory
 import io.legado.app.ui.widget.dialog.PhotoDialog
 import io.legado.app.utils.activity
+import io.legado.app.utils.applyTint
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getCompatColor
 import io.legado.app.utils.showDialogFragment
@@ -64,11 +65,8 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
     private val renderRunnable by lazy { Runnable { preRenderPage() } }
 
     //绘制图片的paint
-    val imagePaint by lazy {
-        Paint().apply {
-            isAntiAlias = AppConfig.useAntiAlias
-        }
-    }
+    private val cachedImagePaint by lazy { Paint() }
+    val imagePaint get() = cachedImagePaint.apply { isAntiAlias = AppConfig.useAntiAlias }
 
     init {
         callBack = activity as CallBack
@@ -249,7 +247,20 @@ class ContentTextView(context: Context, attrs: AttributeSet?) : View(context, at
                 is ImageColumn -> {
                     val comment = CommentImage.parse(column.src)
                     val source = ReadBook.bookSource
-                    if (comment != null && source != null) {
+                    if (comment?.cardText != null) {
+                        val dialog = androidx.appcompat.app.AlertDialog.Builder(context)
+                            .setTitle(CommentImage.GOD_TITLE)
+                            .setMessage(comment.cardText)
+                            .setPositiveButton(android.R.string.ok, null)
+                        val url = comment.url
+                        if (url != null && source != null) {
+                            dialog.setNeutralButton("查看原评论") { _, _ ->
+                                SourceVerificationHelp.startBrowser(source, url, comment.title, readerComment = true)
+                            }
+                        }
+                        dialog.show().applyTint()
+                        handled = true
+                    } else if (comment != null && source != null) {
                         if (comment.url != null) {
                             SourceVerificationHelp.startBrowser(source, comment.url, comment.title, readerComment = true)
                         } else {

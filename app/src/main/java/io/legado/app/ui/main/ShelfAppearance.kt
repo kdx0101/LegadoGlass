@@ -8,6 +8,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -120,14 +123,34 @@ internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
 }
 
 @Composable
-internal fun ShelfImport(close: () -> Unit, local: () -> Unit, scan: () -> Unit, remote: () -> Unit) {
-    InkSheet(close) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+internal fun ShelfImport(close: () -> Unit, local: () -> Unit, scan: () -> Unit, remote: () -> Unit,
+    addUrl: (String) -> Unit) {
+    var showUrl by remember { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+    val link = input.trim()
+    val uri = remember(link) { runCatching { android.net.Uri.parse(link.substringBefore(",{")) }.getOrNull() }
+    val scheme = uri?.scheme
+    val valid = (scheme.equals("http", true) || scheme.equals("https", true)) && !uri?.host.isNullOrBlank()
+    InkSheet({ if (showUrl) showUrl = false else close() }) {
+        Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("书籍导入",Modifier.padding(bottom = 6.dp),color = Ink,fontSize = 20.sp,fontWeight = FontWeight.Bold)
-            ShelfCardRow("本地书籍",R.drawable.ic_folder_outline,"浏览文件，选择一本或多本书") { close(); local() }
-            ShelfCardRow("扫描文件夹",R.drawable.ic_search,"选择目录，查找其中及子目录中的书籍") { close(); scan() }
-            ShelfCardRow("远程书籍",R.drawable.ic_outline_cloud_24,"从远程服务器浏览并导入") { close(); remote() }
+            if (!showUrl) {
+                Text("书籍导入",Modifier.padding(bottom = 6.dp),color = Ink,fontSize = 20.sp,fontWeight = FontWeight.Bold)
+                ShelfCardRow("本地书籍",R.drawable.ic_folder_outline,"浏览文件，选择一本或多本书") { close(); local() }
+                ShelfCardRow("扫描文件夹",R.drawable.ic_search,"选择目录，查找其中及子目录中的书籍") { close(); scan() }
+                ShelfCardRow("远程书籍",R.drawable.ic_outline_cloud_24,"从远程服务器浏览并导入") { close(); remote() }
+                ShelfCardRow("小说网址",R.drawable.ic_web_outline,"粘贴详情页网址，自动匹配已导入的书源") { showUrl = true }
+            } else {
+                Text("通过网址添加", color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("需要已导入且启用的对应网站书源。", color = Ink.copy(.7f), fontSize = 13.sp)
+                OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(), label = { Text("小说详情网址") },
+                    placeholder = { Text("https://…") }, shape = RoundedCornerShape(18.dp), singleLine = false,
+                    maxLines = 3, isError = input.isNotBlank() && !valid)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton({ showUrl = false }) { Text("返回") }
+                    Button({ close(); addUrl(link) }, enabled = valid) { Text("匹配书源") }
+                }
+            }
         }
     }
 }
@@ -137,7 +160,7 @@ internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, groups: () -> Uni
     importFile: () -> Unit, cache: () -> Unit, appearance: () -> Unit) {
     Popup(Alignment.TopEnd, IntOffset(0,with(LocalDensity.current) { 48.dp.roundToPx() }),
         onDismissRequest = close, properties = PopupProperties(focusable = true)) {
-        val reveal = remember { Animatable(if (InkAppearance.motion) 0f else 1f) }
+        val reveal = remember { Animatable(if (InkAppearance.motionEnabled) 0f else 1f) }
         LaunchedEffect(Unit) { reveal.animateTo(1f,tween(170)) }
         InkPanel(isSystemInDarkTheme(), Modifier.width(254.dp).padding(6.dp).graphicsLayer {
             transformOrigin = TransformOrigin(1f,0f)

@@ -21,7 +21,9 @@ data class ImageColumn(
     var src: String
 ) : BaseColumn {
 
-    val paragraphComment by lazy { io.legado.app.help.book.CommentImage.parse(src)?.title == "段评" }
+    private val comment by lazy { io.legado.app.help.book.CommentImage.parse(src) }
+    val paragraphComment get() = comment?.title == "段评"
+    private val godCard by lazy { GodCommentCard() }
     private val bubble by lazy { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     private companion object {
         val nightFilter by lazy { tint(true) }
@@ -42,6 +44,10 @@ data class ImageColumn(
         val book = ReadBook.book ?: return
 
         val height = textLine.height
+        comment?.cardText?.let { text ->
+            godCard.draw(canvas, RectF(start, 0f, end, height), text)
+            return
+        }
 
         val bitmap = ImageProvider.getImage(
             book,

@@ -47,6 +47,7 @@ internal object InkAppearance {
     var transparency by mutableIntStateOf(appCtx.getPrefInt("inkTransparency", 10))
     var blur by mutableIntStateOf(appCtx.getPrefInt("inkBlur", 100))
     var motion by mutableStateOf(appCtx.getPrefBoolean("inkMotion", true))
+    val motionEnabled get() = motion && !io.legado.app.help.config.AppConfig.isEInkMode
     var haptic by mutableStateOf(appCtx.getPrefBoolean("inkHaptic", true))
 
     fun save() {

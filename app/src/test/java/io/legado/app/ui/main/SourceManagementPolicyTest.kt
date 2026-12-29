@@ -34,4 +34,31 @@ class SourceManagementPolicyTest {
         assertEquals(listOf("b", "d", "a", "c"), moveSelectedSources(rows, selected, true))
         assertEquals(listOf("a", "c", "b", "d"), moveSelectedSources(rows, selected, false))
     }
+    private fun row(id: String, enabled: Boolean = true, login: Boolean = false,
+        group: String? = null, rule: Boolean = false, explore: Boolean = false,
+        latency: Long = 10, updated: Long = 0, weight: Int = 0) =
+        SourceRow(id, id, enabled, latency, group, login, rule, explore, updated, weight)
+
+    @Test fun sourceFiltersOnlyMatchTheirOwnCondition() {
+        val rows = listOf(row("a", login = true, group = "小说", rule = true, explore = true),
+            row("b", rule = true, explore = false), row("c", explore = true))
+        assertEquals(listOf("b", "c"), rows.filter(SourceListFilter.Ungrouped::matches).map { it.url })
+        assertEquals(listOf("a"), rows.filter(SourceListFilter.Login::matches).map { it.url })
+        assertEquals(listOf("a"), rows.filter(SourceListFilter.ExploreOn::matches).map { it.url })
+        assertEquals(listOf("b"), rows.filter(SourceListFilter.ExploreOff::matches).map { it.url })
+    }
+
+    @Test fun displaySortingDoesNotMutateOriginalOrder() {
+        val rows = listOf(row("b", latency = 20, updated = 100, weight = 3),
+            row("a", latency = 4, updated = 200, weight = 2), row("c", latency = 10, weight = 1))
+        fun sorted(mode: SourceListSort, reverse: Boolean = false) =
+            sortSourceRows(rows, mode, reverse).map { it.url }
+        assertEquals(listOf("b", "a", "c"), sorted(SourceListSort.Manual))
+        assertEquals(listOf("a", "b", "c"), sorted(SourceListSort.Url))
+        assertEquals(listOf("a", "c", "b"), sorted(SourceListSort.Respond))
+        assertEquals(listOf("b", "c", "a"), sorted(SourceListSort.Respond, true))
+        assertEquals(listOf("a", "b", "c"), sorted(SourceListSort.Update, true))
+        assertEquals(listOf("c", "a", "b"), sorted(SourceListSort.Weight))
+        assertEquals(listOf("b", "a", "c"), rows.map { it.url })
+    }
 }

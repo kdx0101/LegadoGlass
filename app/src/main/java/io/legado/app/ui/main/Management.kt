@@ -126,6 +126,7 @@ internal fun StoragePage(host: MainActivity, back: () -> Unit) {
             SettingsLine()
             SettingsLink("管理离线书籍", R.drawable.ic_download_line) { host.startActivity<CacheActivity>() }
         }
+        StorageAdvanced(host)
         Text("仅统计上述三类数据，不含应用安装包、导入的原文件和备份。图片清理后会按需重新加载。",
             Modifier.padding(horizontal = 8.dp), color = Ink.copy(.65f), fontSize = 13.sp, lineHeight = 20.sp)
     }
@@ -197,6 +198,8 @@ internal fun ApplicationPage(host: MainActivity, back: () -> Unit) {
             SettingsLink("运行日志", R.drawable.ic_history) { host.showDialogFragment<AppLogDialog>() }
             SettingsLine()
             SettingsLink("崩溃日志", R.drawable.ic_toc) { host.showDialogFragment<CrashLogsDialog>() }
+            SettingsLine()
+            DiagnosticPreferences(host)
         }
     }
     if (releases) InkSheet({ releases = false }) {

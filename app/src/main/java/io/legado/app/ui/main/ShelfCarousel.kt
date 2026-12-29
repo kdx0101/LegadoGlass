@@ -56,7 +56,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, room: Dp, ac
     // Start at a multiple of the real count. A singleton never scrolls.
     val tools = LocalShelfTools.current
     val style = LocalShelf.current
-    val motion = InkAppearance.motion && style.show(ShelfOption.Motion)
+    val motion = InkAppearance.motionEnabled && style.show(ShelfOption.Motion)
     val angle = listOf(25f,42f,55f)[style[ShelfOption.Angle]]
     val depthEnabled = style.show(ShelfOption.Depth)
     val count = items.size

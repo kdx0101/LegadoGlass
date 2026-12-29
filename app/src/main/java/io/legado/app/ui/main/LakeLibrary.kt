@@ -293,6 +293,8 @@ internal fun LakeBackup(host: MainActivity) {
                     "检查新备份", "启动墨舟时检查，发现新备份后提示")
                 SettingsLine()
                 SettingsLink("恢复时忽略的内容", R.drawable.ic_toc) { open("ignore") }
+                SettingsLine()
+                BackupPasswordPreference(host)
             }
         }
     }

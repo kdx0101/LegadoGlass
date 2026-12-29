@@ -63,9 +63,9 @@ import io.legado.app.model.localBook.LocalBook
 import android.net.Uri
 import java.io.File
 
-internal val Ink @Composable get() = if (isSystemInDarkTheme()) Color(InkPalette.moonWhite) else Color(0xff142629)
-internal val Jade @Composable get() = if (isSystemInDarkTheme()) Color(InkPalette.mint) else Color(InkPalette.jade)
-internal val Paper @Composable get() = if (isSystemInDarkTheme()) Color(InkPalette.midnight) else Color(0xfff7faf9)
+internal val Ink @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (isSystemInDarkTheme()) Color(InkPalette.moonWhite) else Color(0xff142629)
+internal val Jade @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (isSystemInDarkTheme()) Color(InkPalette.mint) else Color(InkPalette.jade)
+internal val Paper @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.White else if (isSystemInDarkTheme()) Color(InkPalette.midnight) else Color(0xfff7faf9)
 
 internal suspend fun android.content.Context.lastReadableBook(): Book? = withContext(Dispatchers.IO) {
     val url = getSharedPreferences("lake_shelf", android.content.Context.MODE_PRIVATE)
@@ -138,10 +138,10 @@ internal fun LakeHome(host: MainActivity) {
                 drawLayer(layer)
             }.background(Paper)) {
                 NavHost(nav,"shelf",
-                    enterTransition = { if (!InkAppearance.motion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { it / 44 } },
-                    exitTransition = { if (!InkAppearance.motion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(145)) },
-                    popEnterTransition = { if (!InkAppearance.motion) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { -it / 44 } },
-                    popExitTransition = { if (!InkAppearance.motion) androidx.compose.animation.ExitTransition.None else fadeOut(tween(145)) + androidx.compose.animation.slideOutVertically(tween(180)) { it / 44 } }) {
+                    enterTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { it / 44 } },
+                    exitTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.ExitTransition.None else fadeOut(tween(145)) },
+                    popEnterTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { -it / 44 } },
+                    popExitTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.ExitTransition.None else fadeOut(tween(145)) + androidx.compose.animation.slideOutVertically(tween(180)) { it / 44 } }) {
                     composable("shelf") {
                         Shelf(host, all, grid, searching, updates)
                     }
@@ -158,6 +158,7 @@ internal fun LakeHome(host: MainActivity) {
                     composable("storage") { StoragePage(host) { nav.popBackStack() } }
                     composable("about") { AboutPage(host) { nav.popBackStack() } }
                     composable("application") { ApplicationPage(host) { nav.popBackStack() } }
+                    composable("networkTools") { NetworkToolsPage(host) { nav.popBackStack() } }
                     composable("backup") { LakeBackup(host) }
                 }
             }
@@ -173,7 +174,7 @@ internal fun LakeHome(host: MainActivity) {
                         val active = pages.indexOf(page).let { if (it < 0) pages.lastIndex else it }
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val width = maxWidth / pages.size
-                            val x = animateDpAsState(width * active, if (InkAppearance.motion) spring(.82f, 470f) else androidx.compose.animation.core.snap(), label = "active tab")
+                            val x = animateDpAsState(width * active, if (InkAppearance.motionEnabled) spring(.82f, 470f) else androidx.compose.animation.core.snap(), label = "active tab")
                             Spacer(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.roundToPx(), 0) }
                                 .width(width).fillMaxHeight().padding(5.dp)
                                 .background(Jade.copy(.135f), RoundedCornerShape(29.dp)))
@@ -214,6 +215,10 @@ internal fun LakeHome(host: MainActivity) {
 
 @Composable
 internal fun LakeArt(modifier: Modifier, carousel: Boolean = false, grid: Boolean = false) {
+    if (io.legado.app.help.config.AppConfig.isEInkMode) {
+        Box(modifier.background(Color.White))
+        return
+    }
     val night = isSystemInDarkTheme()
     val base = if (grid && !night) GridPaper else Paper
     Image(painterResource(R.drawable.glass_lake),null,modifier.drawWithCache {
@@ -463,7 +468,10 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         close = { importing = false },
         local = { host.startActivity<ImportBookActivity>() },
         scan = { host.startActivity<ImportBookActivity> { putExtra("scanFolder",true) } },
-        remote = { host.startActivity<io.legado.app.ui.book.import.remote.RemoteBookActivity>() }
+        remote = { host.startActivity<io.legado.app.ui.book.import.remote.RemoteBookActivity>() },
+        addUrl = { url ->
+            io.legado.app.ui.association.AddToBookshelfDialog(url).show(host.supportFragmentManager, "addBookUrl")
+        }
     )
     val refresh by updates.shelfRefresh.collectAsStateWithLifecycle()
     val lastReport by updates.shelfReport.collectAsStateWithLifecycle()

@@ -291,6 +291,7 @@ internal fun SettingRow(label: String, icon: Int? = null, action: () -> Unit) {
 @Composable
 internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
     var themeMode by remember { mutableStateOf(AppConfig.themeMode) }
+    var discoveryVisible by remember { mutableStateOf(AppConfig.showDiscovery) }
     val stats = readingStats()
     val marks by remember { appDb.bookmarkDao.flowAll() }.collectAsStateWithLifecycle(emptyList())
     var revision by remember { mutableIntStateOf(0) }
@@ -307,6 +308,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
         revision++
         backup = host.getSharedPreferences("lake_backup_status",0).getLong("localSuccess",0L)
         themeMode = AppConfig.themeMode
+        discoveryVisible = AppConfig.showDiscovery
         hasDirectory = !AppConfig.backupPath.isNullOrBlank()
         onPauseOrDispose {}
     }
@@ -329,6 +331,10 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     ) { open("appearance") }
                     SettingsLine()
                     SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
+                    if (!discoveryVisible) {
+                        SettingsLine()
+                        SettingsLink("书源管理", R.drawable.ic_cfg_source, "发现页已隐藏") { host.sourceManagerVisible = true }
+                    }
                 }
                 SettingsGroup("数据与同步") {
                     SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
@@ -389,14 +395,14 @@ internal fun SettingsLink(label: String, icon: Int, detail: String? = null, acti
     }
 }
 
-private val themeLabels = listOf("跟随系统", "浅色", "深色")
+private val themeLabels = listOf("跟随系统", "浅色", "深色", "墨水屏")
 
 @Composable
 internal fun ThemeSelector(host: MainActivity) {
     var mode by remember { mutableStateOf(AppConfig.themeMode) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val stack = maxWidth < 60.dp + 248.dp * scale
+        val stack = maxWidth < 60.dp + 328.dp * scale
         val choices: @Composable (Modifier) -> Unit = { modifier ->
             Row(modifier.selectableGroup().clip(CircleShape).background(Ink.copy(.035f))
                 .border(1.dp,Ink.copy(.065f),CircleShape).padding(2.dp),
@@ -426,7 +432,7 @@ internal fun ThemeSelector(host: MainActivity) {
                 Text("主题",Modifier.padding(start = 14.dp),color = Ink,fontSize = 16.sp,fontWeight = FontWeight.Medium)
                 if (!stack) {
                     Spacer(Modifier.weight(1f))
-                    choices(Modifier.width(208.dp * scale))
+                    choices(Modifier.width(288.dp * scale))
                 }
             }
             if (stack) choices(Modifier.fillMaxWidth().padding(bottom = 12.dp))

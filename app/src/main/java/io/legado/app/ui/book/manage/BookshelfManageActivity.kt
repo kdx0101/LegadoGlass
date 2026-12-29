@@ -271,7 +271,7 @@ class BookshelfManageActivity :
                 super.onSelectedChanged(holder, state)
                 if (state == ItemTouchHelper.ACTION_STATE_DRAG) holder?.itemView?.apply {
                     inkTick()
-                    if (InkAppearance.motion && !AppConfig.isEInkMode) {
+                    if (InkAppearance.motionEnabled && !AppConfig.isEInkMode) {
                         animate().scaleX(1.025f).scaleY(1.025f).setDuration(120).start()
                     }
                 }

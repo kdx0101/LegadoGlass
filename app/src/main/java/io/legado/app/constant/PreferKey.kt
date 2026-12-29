@@ -84,6 +84,7 @@ object PreferKey {
     const val defaultCoverDark = "defaultCoverDark"
     const val showChapterComments = "showChapterComments"
     const val showParagraphComments = "showParagraphComments"
+    const val showGodComments = "showGodComments"
     const val replaceEnableDefault = "replaceEnableDefault"
     const val showBrightnessView = "showBrightnessView"
     const val autoClearExpired = "autoClearExpired"

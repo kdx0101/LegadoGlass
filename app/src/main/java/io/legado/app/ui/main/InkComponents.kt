@@ -237,7 +237,7 @@ internal fun Activity.inkMenu(title: String, groups: Map<String, List<MenuItem>>
     body.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
     sheet.setContentView(body)
     sheet.show()
-    if (InkAppearance.motion && !AppConfig.isEInkMode) {
+    if (InkAppearance.motionEnabled && !AppConfig.isEInkMode) {
         body.translationY = dp(22).toFloat()
         body.alpha = 0f
         body.animate().translationY(0f).alpha(1f).setDuration(InkGlass.motion.toLong()).start()

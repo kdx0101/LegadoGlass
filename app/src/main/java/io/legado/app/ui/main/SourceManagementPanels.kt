@@ -188,3 +188,43 @@ private fun SourceCheckToggle(label: String, checked: Boolean, enabled: Boolean 
         InkToggle(checked, if (enabled) change else null)
     }
 }
+
+@Composable
+internal fun SourceSortPanel(sort: SourceListSort, reverse: Boolean, canDrag: Boolean,
+    close: () -> Unit, choose: (SourceListSort) -> Unit, changeDirection: (Boolean) -> Unit,
+    drag: () -> Unit) {
+    InkSheet(close) {
+        Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState())) {
+            SheetTitle("书源排序", "列表排序仅改变显示顺序；拖动排序才会修改书源优先级。")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (reverse) "降序排列" else "升序排列", Modifier.weight(1f), color = Ink)
+                InkToggle(reverse, changeDirection)
+            }
+            SourceListSort.entries.forEach { mode ->
+                Row(Modifier.fillMaxWidth().inkClick(true) { choose(mode) }
+                    .padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(mode.label, Modifier.weight(1f), color = if (sort == mode) Jade else Ink)
+                    InkCheck(sort == mode)
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = Ink.copy(.12f))
+            TextButton(drag, Modifier.fillMaxWidth().padding(horizontal = 16.dp), enabled = canDrag) {
+                Text("拖动调整实际顺序", color = if (canDrag) Jade else Ink.copy(.4f))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SourceFilterPanel(filter: SourceListFilter, close: () -> Unit, choose: (SourceListFilter) -> Unit) {
+    InkSheet(close) {
+        SheetTitle("筛选书源", "与顶部启停状态及选中分组共同生效。")
+        SourceListFilter.entries.forEach { option ->
+            Row(Modifier.fillMaxWidth().inkClick(true) { choose(option) }
+                .padding(horizontal = 22.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(option.label, Modifier.weight(1f), color = if (filter == option) Jade else Ink)
+                InkCheck(filter == option)
+            }
+        }
+    }
+}

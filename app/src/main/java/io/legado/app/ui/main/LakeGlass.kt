@@ -66,6 +66,10 @@ internal fun GlassPane(
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(radius)
+    if (io.legado.app.help.config.AppConfig.isEInkMode) {
+        Box(modifier.clip(shape).background(Color.White).border(1.dp, Color.Black, shape), content = content)
+        return
+    }
     val live = source != null && Build.VERSION.SDK_INT >= 31
     val tint = if (dark) Color(0xff1a353b) else if (navigation) Color.White else Color(0xfff3fbfc)
     val alpha = InkGlass.opacity(if (live && !navigation) .76f else InkGlass.surfaceAlpha,
@@ -108,6 +112,10 @@ internal fun GlassPane(
 
 @Composable
 internal fun InkPanel(night: Boolean, modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    if (io.legado.app.help.config.AppConfig.isEInkMode) {
+        GlassPane(modifier, 26.dp, content = content)
+        return
+    }
     val lake = rememberGraphicsLayer()
     val paper = if (night) Color(0xff122526) else Color(0xfff7fbfa)
     Box(modifier,propagateMinConstraints = true) {
@@ -165,7 +173,7 @@ internal fun InkConfirm(title: String, message: String, label: String, close: ()
 internal fun InkToggle(checked: Boolean, change: ((Boolean) -> Unit)? = null) {
     val tint by animateColorAsState(if (checked) Color(InkPalette.jade) else
         MaterialTheme.colorScheme.onSurface.copy(.2f), label = "track")
-    val position by animateDpAsState(if (checked) 19.dp else 3.dp, if (InkAppearance.motion) androidx.compose.animation.core.spring(.76f, 650f) else androidx.compose.animation.core.snap(), label = "thumb")
+    val position by animateDpAsState(if (checked) 19.dp else 3.dp, if (InkAppearance.motionEnabled) androidx.compose.animation.core.spring(.76f, 650f) else androidx.compose.animation.core.snap(), label = "thumb")
     val view = androidx.compose.ui.platform.LocalView.current
     val input = if (change == null) Modifier else Modifier.toggleable(checked, role = Role.Switch) {
         view.inkTick()

@@ -77,6 +77,10 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
                 ToggleRow(PreferKey.autoRefresh, false, R.drawable.ic_update,
                     "自动检查章节更新", "启动时检查允许更新的网络书籍")
             }
+            SettingsGroup("首页") {
+                ToggleRow(PreferKey.showDiscovery, true, R.drawable.ic_web_outline,
+                    "显示发现页", "在底部导航中显示书源发现")
+            }
             SettingsGroup("阅读习惯") {
                 ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,
                     "试读结束时询问加入书架", "关闭后退出试读不会自动收藏")
@@ -120,6 +124,9 @@ internal fun AdvancedSettings(open: (String) -> Unit, back: () -> Unit) {
                 SettingsLink("规则管理", R.drawable.ic_toc, "替换规则 ${rules.count { it.isEnabled }} 条启用") {
                     open("rules")
                 }
+            }
+            SettingsGroup("网络与书源") {
+                SettingsLink("网络与书源工具", R.drawable.ic_network_check, "并发、网络引擎、规则调试") { open("networkTools") }
             }
             SettingsGroup("应用") {
                 SettingsLink("应用管理", R.drawable.ic_update, "日志与更新") { open("application") }

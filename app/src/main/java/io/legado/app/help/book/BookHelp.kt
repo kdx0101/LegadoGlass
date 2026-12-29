@@ -198,6 +198,7 @@ object BookHelp {
             val matcher = AppPattern.imgPattern.matcher(content)
             while (matcher.find()) {
                 val src = matcher.group(1) ?: continue
+                if (CommentImage.parse(src)?.cardText != null) continue
                 val mSrc = NetworkUtils.getAbsoluteURL(bookChapter.url, src)
                 emit(mSrc)
             }
@@ -222,7 +223,8 @@ object BookHelp {
         src: String,
         chapter: BookChapter? = null
     ) {
-        if (isImageExist(book, src)) {
+        val comment = CommentImage.parse(src)
+        if (comment?.cardText != null || isImageExist(book, src)) {
             return
         }
         val mutex = synchronized(this) {
@@ -233,7 +235,7 @@ object BookHelp {
             if (isImageExist(book, src)) {
                 return
             }
-            val imageUrl = CommentImage.parse(src)?.image ?: src
+            val imageUrl = comment?.image ?: src
             val analyzeUrl = AnalyzeUrl(
                 imageUrl, source = bookSource, coroutineContext = coroutineContext
             )
@@ -381,6 +383,7 @@ object BookHelp {
             val matcher = AppPattern.imgPattern.matcher(it)
             while (matcher.find()) {
                 val src = matcher.group(1)!!
+                if (CommentImage.parse(src)?.cardText != null) continue
                 val image = getImage(book, src)
                 if (!image.exists()) {
                     ret = false

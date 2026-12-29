@@ -28,7 +28,7 @@ internal fun View.inkTick() {
 }
 
 internal fun Modifier.inkPress(source: MutableInteractionSource): Modifier = composed {
-    if (!InkAppearance.motion || AppConfig.isEInkMode) return@composed this
+    if (!InkAppearance.motionEnabled || AppConfig.isEInkMode) return@composed this
     val pressed by source.collectIsPressedAsState()
     val zoom = animateFloatAsState(if (pressed) .955f else 1f,
         spring(dampingRatio = .68f, stiffness = 780f), label = "ink press")
@@ -47,7 +47,7 @@ internal fun Modifier.inkClick(tick: Boolean = false, action: () -> Unit): Modif
 @Composable
 internal fun InkRipple(modifier: Modifier = Modifier.size(26.dp), pull: Float? = null) {
     val tint = Jade
-    val wave = if (pull == null && InkAppearance.motion && !AppConfig.isEInkMode) {
+    val wave = if (pull == null && InkAppearance.motionEnabled && !AppConfig.isEInkMode) {
         rememberInfiniteTransition(label = "ink").animateFloat(0f, 1f,
             infiniteRepeatable(tween(1450, easing = LinearEasing)), label = "diffusion")
     } else null

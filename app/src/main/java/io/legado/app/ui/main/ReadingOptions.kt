@@ -53,6 +53,9 @@ internal fun ReadingDefaults() {
         ToggleRow(PreferKey.showParagraphComments, true, R.drawable.ic_edit,
             "段评", "显示书源提供的段落评论入口")
         SettingsLine()
+        ToggleRow(PreferKey.showGodComments, true, R.drawable.ic_bookmark,
+            "神评论", "显示兼容书源提供的精选评论；无评论数据时不显示")
+        SettingsLine()
         ToggleRow(PreferKey.replaceEnableDefault, true, R.drawable.ic_find_replace,
             "默认正文净化", "已有书籍的单独设置优先")
     }
