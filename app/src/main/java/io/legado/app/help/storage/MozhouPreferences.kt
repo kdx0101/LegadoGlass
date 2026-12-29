@@ -20,8 +20,9 @@ internal object MozhouPreferences {
             }
             data.put(store, values)
         }
-        File(directory).mkdirs()
-        File(directory, FILE).writeText(data.toString())
+        val folder = File(directory)
+        check(folder.isDirectory || folder.mkdirs()) { "无法创建墨舟备份目录" }
+        File(folder, FILE).writeText(data.toString())
     }
 
     fun restore(directory: String) {
