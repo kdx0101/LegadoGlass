@@ -80,6 +80,9 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
             SettingsGroup("首页") {
                 ToggleRow(PreferKey.showDiscovery, true, R.drawable.ic_web_outline,
                     "显示发现页", "在底部导航中显示书源发现")
+                SettingsLine()
+                ToggleRow(PreferKey.showSearchHistory, true, R.drawable.ic_history,
+                    "显示搜索历史", "关闭后隐藏全局搜索历史，不删除已有记录")
             }
             SettingsGroup("阅读习惯") {
                 ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,

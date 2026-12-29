@@ -1,5 +1,6 @@
 package io.legado.app.ui.main
 
+import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefString
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
@@ -105,8 +106,11 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val remote = if (searched) progress.results else emptyList()
     val busy = searched && progress.isRunning
     var confirmClear by remember { mutableStateOf(false) }
-    val history by remember { appDb.searchKeywordDao.flowByTime() }
-        .collectAsStateWithLifecycle(emptyList())
+    val showSearchHistory = remember(host) { host.getPrefBoolean(PreferKey.showSearchHistory, true) }
+    val history = if (showSearchHistory) {
+        remember { appDb.searchKeywordDao.flowByTime() }
+            .collectAsStateWithLifecycle(emptyList()).value
+    } else emptyList()
     val focus = LocalFocusManager.current
     var seedPending by rememberSaveable(seed) { mutableStateOf(seed.isNotBlank()) }
     fun submit(keyword: String = query) {
@@ -148,7 +152,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             submitted = ""
         }
     }
-    if (confirmClear) InkConfirm("清空搜索历史？", "将删除全部搜索记录。", "清空",
+    if (showSearchHistory && confirmClear) InkConfirm("清空搜索历史？", "将删除全部搜索记录。", "清空",
         { confirmClear = false }) {
         vm.clearHistory()
         confirmClear = false
