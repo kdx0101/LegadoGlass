@@ -123,6 +123,15 @@ class BookSourceViewModel(application: Application) : BaseViewModel(application)
         }
     }
 
+    /** Export exactly the URL selection from the new source manager, not the current search query. */
+    fun exportSelectedSources(urls: Set<String>, success: (file: File) -> Unit) {
+        execute {
+            val sources = urls.mapNotNull(appDb.bookSourceDao::getBookSource)
+            if (sources.isEmpty()) context.toastOnUi("没有可导出的书源")
+            else saveToFile(sources, success)
+        }
+    }
+
     private fun saveToFile(sources: List<BookSource>, success: (file: File) -> Unit) {
         execute {
             val path = "${context.filesDir}/shareBookSource.json"

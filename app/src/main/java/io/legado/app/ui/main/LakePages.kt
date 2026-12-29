@@ -91,10 +91,8 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val shelfKeys = remember(books) { books.map { it.name to it.author }.toSet() }
     val remote by remember(vm) { vm.searchBookLiveData.asFlow() }.collectAsStateWithLifecycle(emptyList())
     val busy by remember(vm) { vm.isSearchLiveData.asFlow() }.collectAsStateWithLifecycle(false)
-    var managingSources by rememberSaveable { mutableStateOf(false) }
     var pickerExpanded by remember { mutableStateOf(false) }
     var selectedRange by rememberSaveable { mutableStateOf(SearchSourceRange.ALL) }
-    if (managingSources) SourceManagerSheet(host) { managingSources = false }
     val sources by remember { appDb.bookSourceDao.flowNovelSources() }.collectAsStateWithLifecycle(emptyList())
     val selectedSources = SearchSourceRange.resolve(selectedRange, sources)
     val local = remember(books,query) {
@@ -177,7 +175,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 }
                 pickerExpanded = false
             },
-            onManage = { pickerExpanded = false; focus.clearFocus(); managingSources = true }
+            onManage = { pickerExpanded = false; focus.clearFocus(); host.sourceManagerVisible = true }
         )
         if (query.isBlank()) return@Column
         Spacer(Modifier.height(10.dp))
@@ -185,7 +183,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         Column(Modifier.background(Paper.copy(.94f)).padding(horizontal = 16.dp,vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
             if (sources.isEmpty()) {
-                TextButton({ focus.clearFocus(); managingSources = true }) { Text("添加书源", color = Ink) }
+                TextButton({ focus.clearFocus(); host.sourceManagerVisible = true }) { Text("添加书源", color = Ink) }
             } else {
                 Text("当前书源 · ${selectedSources.size}", Modifier.padding(start = 5.dp), color = Ink, fontSize = 13.sp)
             }

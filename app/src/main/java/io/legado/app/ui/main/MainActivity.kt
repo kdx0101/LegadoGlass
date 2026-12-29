@@ -3,6 +3,10 @@
 package io.legado.app.ui.main
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookSource
@@ -46,6 +50,17 @@ import kotlin.coroutines.resume
 @Suppress("PrivatePropertyName")
 class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     io.legado.app.ui.book.changecover.ChangeCoverDialog.CallBack, ChangeBookSourceDialog.CallBack, io.legado.app.ui.book.read.ReaderAppearanceHost {
+    companion object {
+        const val OPEN_SOURCE_MANAGER = "io.legado.app.action.OPEN_SOURCE_MANAGER"
+    }
+
+    internal var sourceManagerVisible by mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == OPEN_SOURCE_MANAGER) sourceManagerVisible = true
+    }
+
     private val shelfSource by viewModels<BookInfoViewModel>()
 
     override val oldBook: Book? get() = shelfSource.bookData.value
@@ -80,6 +95,8 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     private val EXIT_INTERVAL = 2000L
     override fun onActivityCreated(savedInstanceState: Bundle?) {
         coverBook = savedInstanceState?.getString("coverBook")
+        sourceManagerVisible = savedInstanceState?.getBoolean("sourceManagerVisible")
+            ?: (intent.action == OPEN_SOURCE_MANAGER)
         binding.root.addView(androidx.compose.ui.platform.ComposeView(this).apply { setContent { LakeHome(this@MainActivity) } })
         onBackPressedDispatcher.addCallback(this) {
             if (System.currentTimeMillis() - exitTime > EXIT_INTERVAL) {
@@ -202,6 +219,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("coverBook",coverBook)
+        outState.putBoolean("sourceManagerVisible", sourceManagerVisible)
         super.onSaveInstanceState(outState)
         if (AppConfig.autoRefreshBook) {
             outState.putBoolean("isAutoRefreshedBook", true)

@@ -10,7 +10,6 @@ import androidx.lifecycle.*
 import androidx.recyclerview.widget.*
 import io.legado.app.R
 import io.legado.app.data.entities.Book
-import io.legado.app.ui.book.source.manage.BookSourceActivity
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.utils.startActivity
@@ -23,7 +22,8 @@ internal fun showGlassSettings(host: Context) {
             arrayOf("书源管理", "备份与恢复", "封面设置")
         ) { _, index ->
             when (index) {
-                0 -> host.startActivity<BookSourceActivity>()
+                0 -> if (host is MainActivity) host.sourceManagerVisible = true
+                    else host.startActivity<MainActivity> { action = MainActivity.OPEN_SOURCE_MANAGER }
                 else -> host.startActivity<ConfigActivity> {
                     putExtra("configTag", if (index == 1) ConfigTag.BACKUP_CONFIG else ConfigTag.COVER_CONFIG)
                 }

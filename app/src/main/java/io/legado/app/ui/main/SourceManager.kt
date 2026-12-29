@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,9 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.ui.book.manage.BookshelfManageViewModel
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.book.source.manage.BookSourceActivity
+import io.legado.app.ui.book.source.manage.BookSourceViewModel
+import io.legado.app.model.CheckSource
+import io.legado.app.utils.share
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.login.SourceLoginActivity
 import io.legado.app.utils.sendToClip
@@ -42,10 +46,11 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.map
 import kotlin.math.roundToInt
 
-private data class SourceRow(val url: String, val title: String, val enabled: Boolean,
+internal data class SourceRow(val url: String, val title: String, val enabled: Boolean,
     val latency: Long, val group: String?, val login: Boolean, val hasRules: Boolean, val explore: Boolean)
 
-private enum class SourcePanel { Tools, Import, Actions, Delete }
+private enum class SourcePanel { Tools, Import, Actions, Delete, Groups, GroupName, GroupDelete, Batch, BatchDelete, Check }
+private enum class GroupEdit { Create, Rename, Add, Remove }
 
 @Composable
 internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
@@ -55,47 +60,155 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
             it.bookSourceGroup, it.hasLoginUrl, it.hasExploreUrl, it.enabledExplore) }
     } }.collectAsStateWithLifecycle(emptyList())
     val exporter: BookshelfManageViewModel = viewModel()
+    val sourceExporter: BookSourceViewModel = viewModel()
+    val checkProgress by CheckSource.progress.collectAsStateWithLifecycle()
     val destination = rememberLauncherForActivityResult(HandleFileContract()) { result ->
         result.uri?.let { uri ->
             host.alert("导出成功", uri.toString()) { okButton { host.sendToClip(uri.toString()) } }
         }
     }
     var filter by rememberSaveable { mutableStateOf("") }
+    var groupFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var status by rememberSaveable { mutableIntStateOf(0) }
     var panel by remember { mutableStateOf<SourcePanel?>(null) }
     var target by remember { mutableStateOf<SourceRow?>(null) }
-    var revealed by remember(filter, status) { mutableStateOf<String?>(null) }
+    var revealed by remember(filter, status, groupFilter) { mutableStateOf<String?>(null) }
     var draft by remember { mutableStateOf<List<SourceRow>?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var batch by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var pendingGroup by remember { mutableStateOf<String?>(null) }
+    var groupEdit by remember { mutableStateOf(GroupEdit.Create) }
+    var groupTarget by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val groups = remember(rows) { rows.flatMap { sourceGroupNames(it.group) }.distinct().sorted() }
+    val validSelected = remember(rows, selected) { rows.map { it.url }.filter { it in selected }.toSet() }
     val list = rememberLazyListState()
     val enabled = remember(rows) { rows.count { it.enabled } }
-    val shown = remember(rows, filter, status) {
+    val shown = remember(rows, filter, status, groupFilter) {
         val q = filter.trim()
+        val group = groupFilter
         rows.filter {
-            (status == 0 || it.enabled == (status == 1)) && (it.title.contains(q, true) ||
-                it.group.orEmpty().contains(q, true) || it.url.contains(q, true))
+            (status == 0 || it.enabled == (status == 1)) &&
+                (group == null || group in sourceGroupNames(it.group)) &&
+                (it.title.contains(q, true) || it.group.orEmpty().contains(q, true) || it.url.contains(q, true))
         }
     }
-    LaunchedEffect(filter, status) { list.scrollToItem(0) }
+    LaunchedEffect(rows) { selected = selected.intersect(rows.map { it.url }.toSet()) }
+    LaunchedEffect(filter, status, groupFilter) { list.scrollToItem(0) }
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress) revealed = null }
+    fun finishBatch() {
+        batch = false
+        selected = emptySet()
+        pendingGroup = null
+        panel = null
+    }
+    fun beginBatch(group: String? = null) {
+        panel = null
+        revealed = null
+        selected = emptySet()
+        pendingGroup = group
+        batch = true
+        if (group != null) { filter = ""; status = 0; groupFilter = null }
+    }
     fun back() {
         when {
-            saving -> return
+            saving || busy -> return
+            panel != null -> panel = null
             draft != null -> draft = null
+            batch -> finishBatch()
             revealed != null -> revealed = null
             else -> close()
         }
     }
     fun edit(source: SourceRow) {
+        if (CheckSource.progress.value.running) {
+            host.toastOnUi("校验进行中，请稍后编辑")
+            return
+        }
         panel = null
         revealed = null
         host.startActivity<BookSourceEditActivity> { putExtra("sourceUrl", source.url) }
     }
-    fun manage(id: Int? = null) {
+    fun runMutation(message: String, action: () -> Unit, complete: () -> Unit = {}) {
+        if (busy || CheckSource.progress.value.running) {
+            host.toastOnUi("请等待当前操作或校验结束")
+            return
+        }
+        busy = true
+        host.lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { action() }
+                host.toastOnUi(message)
+                complete()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                host.toastOnUi("书源操作失败，请重试")
+            } finally { busy = false }
+        }
+    }
+    fun changeGroups(keys: Set<String>?, old: String?, new: String?, message: String,
+        complete: () -> Unit = {}) {
+        runMutation(message, {
+            appDb.runInTransaction {
+                val latest = if (keys == null) dao.allPart else keys.mapNotNull(dao::getBookSourcePart)
+                latest.forEach { part ->
+                    val updated = replaceSourceGroup(part.bookSourceGroup, old, new)
+                    if (updated != sourceGroupNames(part.bookSourceGroup)) {
+                        dao.upGroup(part.bookSourceUrl, updated.joinToString(","))
+                    }
+                }
+            }
+        }, complete)
+    }
+    fun batchAction(action: SourceBatchAction) {
+        val keys = validSelected
+        if (keys.isEmpty() || busy) return
         panel = null
-        host.startActivity<BookSourceActivity> { if (id != null) putExtra("sourceAction", id) }
+        when (action) {
+            SourceBatchAction.Enable, SourceBatchAction.Disable,
+            SourceBatchAction.EnableExplore, SourceBatchAction.DisableExplore -> runMutation("已更新选中书源", {
+                appDb.runInTransaction {
+                    val parts = keys.mapNotNull(dao::getBookSourcePart)
+                    when (action) {
+                        SourceBatchAction.Enable -> dao.enable(true, parts)
+                        SourceBatchAction.Disable -> dao.enable(false, parts)
+                        SourceBatchAction.EnableExplore -> dao.enableExplore(true, parts)
+                        SourceBatchAction.DisableExplore -> dao.enableExplore(false, parts)
+                        else -> Unit
+                    }
+                }
+            })
+            SourceBatchAction.AddGroup, SourceBatchAction.RemoveGroup -> {
+                groupEdit = if (action == SourceBatchAction.AddGroup) GroupEdit.Add else GroupEdit.Remove
+                groupTarget = ""
+                panel = SourcePanel.GroupName
+            }
+            SourceBatchAction.Top, SourceBatchAction.Bottom -> runMutation("已调整书源顺序", {
+                appDb.runInTransaction {
+                    val latest = dao.allPart
+                    val ordered = moveSelectedSources(latest.map { it.bookSourceUrl }, keys,
+                        action == SourceBatchAction.Top)
+                    ordered.forEachIndexed { index, url -> dao.upOrder(url, index) }
+                }
+            })
+            SourceBatchAction.Export, SourceBatchAction.Share -> sourceExporter.exportSelectedSources(keys) { file ->
+                if (action == SourceBatchAction.Share) host.share(file, "application/json")
+                else destination.launch {
+                    mode = HandleFileContract.EXPORT
+                    fileData = HandleFileContract.FileData("bookSource.json", file, "application/json")
+                }
+            }
+            SourceBatchAction.Check -> panel = SourcePanel.Check
+            SourceBatchAction.Delete -> panel = SourcePanel.BatchDelete
+        }
     }
     fun updateSource(action: () -> Unit) {
+        if (CheckSource.progress.value.running) {
+            host.toastOnUi("校验进行中，请稍后操作")
+            return
+        }
         host.lifecycleScope.launch(Dispatchers.IO) {
             try {
                 action()
@@ -107,7 +220,7 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
         }
     }
     fun saveOrder() {
-        if (saving) return
+        if (saving || CheckSource.progress.value.running) return
         val order = draft?.map { it.url } ?: return
         saving = true
         host.lifecycleScope.launch {
@@ -142,14 +255,17 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = if (compact) 4.dp else 15.dp,
                     bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (sorting) "调整顺序" else "书源管理", color = Ink, fontWeight = FontWeight.Bold,
+                        Text(if (sorting) "调整顺序" else if (batch) "批量与校验" else "书源管理", color = Ink, fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Serif, fontSize = 24.sp)
-                        Text(if (sorting) "拖动右侧手柄 · ${draft?.size} 个书源" else
+                        Text(if (sorting) "拖动右侧手柄 · ${draft?.size} 个书源" else if (batch)
+                            "已选 ${validSelected.size} 个 · 当前列表 ${shown.size} 个" else
                             "共 ${rows.size} 个 · 已启用 $enabled 个", color = Ink.copy(.74f), fontSize = 13.sp)
                     }
                     if (sorting) {
                         TextButton({ draft = null }, enabled = !saving) { Text("取消", color = Ink) }
-                        TextButton(::saveOrder, enabled = !saving) { Text(if (saving) "保存中" else "完成", color = Jade) }
+                        TextButton(::saveOrder, enabled = !saving && !checkProgress.running) { Text(if (saving) "保存中" else "完成", color = Jade) }
+                    } else if (batch) {
+                        TextButton({ focus.clearFocus(); finishBatch() }, enabled = !busy) { Text("完成", color = Jade) }
                     } else {
                         IconButton({ focus.clearFocus(); panel = SourcePanel.Import }) {
                             Box(Modifier.size(36.dp).clip(CircleShape).background(Jade),
@@ -161,13 +277,21 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                         IconButton({ focus.clearFocus(); panel = SourcePanel.Tools }) {
                             Icon(painterResource(R.drawable.ic_more), "书源工具", tint = Ink)
                         }
-                        IconButton(close) {
+                        IconButton(::back, enabled = !busy) {
                             Icon(painterResource(R.drawable.ic_baseline_close), "关闭书源管理", Modifier.size(21.dp), tint = Ink)
                         }
                     }
                 }
                 if (!sorting) {
                     SourceSearchField(filter, "搜索名称、分组或网址") { filter = it }
+                    groupFilter?.let { group ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("分组：$group", Modifier.weight(1f), color = Jade,
+                                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            TextButton({ groupFilter = null }) { Text("清除分组", color = Jade) }
+                        }
+                    }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
@@ -179,16 +303,45 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                                     fontSize = 13.sp, color = if (status == i) Paper else Ink)
                             }
                         }
-                        TextButton({
+                        if (!batch) TextButton({
                             focus.clearFocus()
                             revealed = null
                             draft = shown
-                        }, enabled = shown.size > 1) {
+                        }, enabled = shown.size > 1 && !checkProgress.running) {
                             val tint = Ink.copy(if (shown.size > 1) .86f else .42f)
                             Icon(painterResource(R.drawable.ic_sort), null, Modifier.size(17.dp), tint = tint)
                             Text("排序", Modifier.padding(start = 4.dp), color = tint, fontSize = 13.sp)
                         }
                     }
+                }
+                if (checkProgress.message.isNotBlank()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(checkProgress.message, Modifier.weight(1f), color = Jade, fontSize = 13.sp)
+                        if (checkProgress.running) TextButton({ CheckSource.stop(host) }) {
+                            Text("停止", color = Jade)
+                        } else TextButton({ CheckSource.clearProgress() }) { Text("收起", color = Jade) }
+                    }
+                }
+                if (batch && !sorting) {
+                    val visible = shown.map { it.url }
+                    val visibleSelected = visible.count { it in validSelected }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({
+                            selected = if (visibleSelected == visible.size) validSelected - visible.toSet()
+                            else validSelected + visible
+                        }, enabled = visible.isNotEmpty() && !busy) {
+                            Text(if (visible.isNotEmpty() && visibleSelected == visible.size) "取消全选" else "全选当前", color = Jade)
+                        }
+                        TextButton({ selected = validSelected + selectedSourceInterval(visible, validSelected) },
+                            enabled = visibleSelected > 1 && !busy) { Text("区间选择", color = Jade) }
+                        TextButton({ selected = emptySet() }, enabled = validSelected.isNotEmpty() && !busy) {
+                            Text("清空", color = Jade)
+                        }
+                    }
+                    pendingGroup?.let { Text("新建分组「$it」：请选择要加入的书源",
+                        Modifier.padding(horizontal = 20.dp, vertical = 5.dp), color = Jade, fontSize = 13.sp) }
                 }
                 val order = draft
                 if (order != null) {
@@ -200,11 +353,16 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                         if (shown.isEmpty()) item {
                             InkStatus(if (rows.isEmpty()) "还没有书源" else "没有匹配的书源",
                                 action = if (rows.isEmpty()) "导入书源" else "清除筛选") {
-                                if (rows.isEmpty()) panel = SourcePanel.Import else { filter = ""; status = 0 }
+                                if (rows.isEmpty()) panel = SourcePanel.Import else { filter = ""; status = 0; groupFilter = null }
                             }
                         }
                         items(shown, key = { it.url }) { source ->
-                            SourceSwipeCard(source, revealed == source.url,
+                            if (batch) {
+                                val checked = source.url in validSelected
+                                SourceCard(source, Modifier.selectable(checked, enabled = !busy, role = Role.Checkbox) {
+                                    selected = if (source.url in selected) selected - source.url else selected + source.url
+                                }, checkMessage = checkProgress.results[source.url]) { InkCheck(checked) }
+                            } else SourceSwipeCard(source, revealed == source.url,
                                 reveal = { revealed = if (it) source.url else null },
                                 edit = { focus.clearFocus(); edit(source) },
                                 toggle = { checked -> updateSource { dao.enable(source.url, checked) } },
@@ -213,7 +371,22 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                                     if (revealed != null) revealed = null
                                     else { target = source; panel = SourcePanel.Actions }
                                 },
-                                delete = { revealed = null; target = source; panel = SourcePanel.Delete })
+                                delete = { revealed = null; target = source; panel = SourcePanel.Delete },
+                                checkMessage = checkProgress.results[source.url])
+                        }
+                    }
+                    if (batch) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button({
+                            focus.clearFocus()
+                            val group = pendingGroup
+                            if (group != null) changeGroups(validSelected, null, group, "已新建分组") {
+                                finishBatch()
+                                groupFilter = group
+                            } else panel = SourcePanel.Batch
+                        }, Modifier.fillMaxWidth(), enabled = validSelected.isNotEmpty() && !busy && !checkProgress.running,
+                            colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
+                            Text(if (pendingGroup != null) "加入分组 · ${validSelected.size}" else "批量操作 · ${validSelected.size}")
                         }
                     }
                 }
@@ -226,8 +399,8 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SheetTitle("书源工具", "长按卡片编辑，左滑删除")
                 SettingRow("新建书源", R.drawable.ic_add) { panel = null; host.startActivity<BookSourceEditActivity>() }
-                SettingRow("分组管理", R.drawable.ic_folder_outline) { manage(R.id.menu_group_manage) }
-                SettingRow("批量与校验", R.drawable.ic_check) { manage() }
+                SettingRow("分组管理", R.drawable.ic_folder_outline) { panel = SourcePanel.Groups }
+                SettingRow("批量与校验", R.drawable.ic_check) { beginBatch() }
                 SettingRow("导出在用书源", R.drawable.ic_download_line) {
                     panel = null
                     exporter.saveAllUseBookSourceToFile { file ->
@@ -236,6 +409,79 @@ internal fun SourceManagerSheet(host: MainActivity, close: () -> Unit) {
                             fileData = HandleFileContract.FileData("bookSource.json",file,"application/json")
                         })
                     }
+                }
+            }
+        }
+        SourcePanel.Groups -> SourceGroupPanel(rows, { panel = null },
+            create = { groupEdit = GroupEdit.Create; groupTarget = ""; panel = SourcePanel.GroupName },
+            choose = { groupFilter = it; filter = ""; status = 0; panel = null },
+            rename = { groupEdit = GroupEdit.Rename; groupTarget = it; panel = SourcePanel.GroupName },
+            delete = { groupTarget = it; panel = SourcePanel.GroupDelete })
+        SourcePanel.GroupName -> SourceGroupNamePanel(
+            title = when (groupEdit) {
+                GroupEdit.Create -> "新建分组"
+                GroupEdit.Rename -> "重命名分组"
+                GroupEdit.Add -> "添加到分组"
+                GroupEdit.Remove -> "移出分组"
+            },
+            initial = if (groupEdit == GroupEdit.Rename) groupTarget else "",
+            existing = groups,
+            allowExisting = groupEdit == GroupEdit.Add || groupEdit == GroupEdit.Remove,
+            requireExisting = groupEdit == GroupEdit.Remove,
+            close = { panel = if (groupEdit == GroupEdit.Create || groupEdit == GroupEdit.Rename) SourcePanel.Groups else SourcePanel.Batch },
+            accept = { name ->
+                when (groupEdit) {
+                    GroupEdit.Create -> beginBatch(name)
+                    GroupEdit.Rename -> {
+                        val old = groupTarget
+                        panel = SourcePanel.Groups
+                        changeGroups(null, old, name, "已重命名分组") {
+                            if (groupFilter == old) groupFilter = name
+                        }
+                    }
+                    GroupEdit.Add -> { panel = null; changeGroups(validSelected, null, name, "已添加到分组") }
+                    GroupEdit.Remove -> { panel = null; changeGroups(validSelected, name, null, "已移出分组") }
+                }
+            })
+        SourcePanel.GroupDelete -> InkConfirm("删除分组？",
+            "仅移除「$groupTarget」分组标记，书源及其他分组不会被删除。", "删除",
+            { panel = SourcePanel.Groups }) {
+            val group = groupTarget
+            panel = SourcePanel.Groups
+            changeGroups(null, group, null, "已删除分组") {
+                if (groupFilter == group) groupFilter = null
+            }
+        }
+        SourcePanel.Batch -> SourceBatchPanel(validSelected.size, { panel = null }, ::batchAction)
+        SourcePanel.BatchDelete -> InkConfirm("删除选中书源？",
+            "将删除选中的 ${validSelected.size} 个书源及其配置，无法撤销。", "删除", { panel = null }) {
+            val keys = validSelected
+            panel = null
+            runMutation("已删除选中书源", {
+                SourceHelp.deleteBookSourceParts(keys.mapNotNull(dao::getBookSourcePart))
+                val prefs = host.getSharedPreferences("lake_discovery", 0).edit()
+                keys.forEach { prefs.remove("category:$it").remove("favorites:$it") }
+                prefs.apply()
+            }) { selected = emptySet() }
+        }
+        SourcePanel.Check -> SourceCheckPanel(validSelected.size, { panel = null }) { config ->
+            val keys = validSelected
+            panel = null
+            if (keys.isNotEmpty() && !busy && !CheckSource.progress.value.running) {
+                busy = true
+                host.lifecycleScope.launch {
+                    try {
+                        val parts = withContext(Dispatchers.IO) { keys.mapNotNull(dao::getBookSourcePart) }
+                        if (parts.isEmpty()) host.toastOnUi("没有可校验的书源")
+                        else if (!CheckSource.progress.value.running) {
+                            config.save(host)
+                            CheckSource.start(host, parts)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        host.toastOnUi("启动书源校验失败，请重试")
+                    } finally { busy = false }
                 }
             }
         }
@@ -292,7 +538,8 @@ internal fun SourceImportSheet(host: MainActivity, close: () -> Unit) {
 }
 
 @Composable
-private fun SourceCard(source: SourceRow, modifier: Modifier, trailing: @Composable () -> Unit) {
+private fun SourceCard(source: SourceRow, modifier: Modifier, checkMessage: String? = null,
+    trailing: @Composable () -> Unit) {
     GlassPane(modifier.fillMaxWidth(), 21.dp, dark = isSystemInDarkTheme()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -314,6 +561,10 @@ private fun SourceCard(source: SourceRow, modifier: Modifier, trailing: @Composa
                 }
                 Text(detail.joinToString(" · "), color = Ink.copy(.64f), fontSize = 12.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                checkMessage?.let {
+                    Text(it, color = if (it.startsWith("校验失败")) MaterialTheme.colorScheme.error else Jade,
+                        fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
             }
             trailing()
         }
@@ -322,7 +573,8 @@ private fun SourceCard(source: SourceRow, modifier: Modifier, trailing: @Composa
 
 @Composable
 private fun SourceSwipeCard(source: SourceRow, revealed: Boolean, reveal: (Boolean) -> Unit,
-    edit: () -> Unit, toggle: (Boolean) -> Unit, actions: () -> Unit, delete: () -> Unit) {
+    edit: () -> Unit, toggle: (Boolean) -> Unit, actions: () -> Unit, delete: () -> Unit,
+    checkMessage: String? = null) {
     val width = with(LocalDensity.current) { 82.dp.toPx() }
     var drag by remember { mutableStateOf<Float?>(null) }
     val settled by androidx.compose.animation.core.animateFloatAsState(
@@ -347,7 +599,8 @@ private fun SourceSwipeCard(source: SourceRow, revealed: Boolean, reveal: (Boole
                     reveal(velocity < -width * 5 || (velocity < width * 5 && (drag ?: 0f) < -width * .42f))
                     drag = null
                 })
-            .combinedClickable(onLongClickLabel = "编辑书源", onLongClick = edit, onClick = actions)) {
+            .combinedClickable(onLongClickLabel = "编辑书源", onLongClick = edit, onClick = actions),
+            checkMessage = checkMessage) {
             InkToggle(source.enabled, toggle)
         }
     }

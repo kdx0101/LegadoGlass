@@ -8,10 +8,41 @@ import io.legado.app.help.CacheManager
 import io.legado.app.help.IntentData
 import io.legado.app.service.CheckSourceService
 import io.legado.app.utils.startService
+import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import splitties.init.appCtx
 
 object CheckSource {
     var keyword = "我的"
+
+    data class Progress(val running: Boolean = false, val message: String = "",
+        val results: Map<String, String> = emptyMap())
+    private val mutableProgress = MutableStateFlow(Progress())
+    val progress = mutableProgress.asStateFlow()
+
+    fun reportProgress(message: String) {
+        mutableProgress.update { it.copy(running = true, message = message) }
+    }
+
+    fun reportSourceResult(url: String, result: String) {
+        mutableProgress.update {
+            if (it.running) it.copy(results = it.results + (url to result)) else it
+        }
+    }
+
+    fun finishProgress() {
+        mutableProgress.update {
+            if (it.running) it.copy(running = false, message = "校验已结束，可按失效分组查看结果",
+                results = it.results.mapValues { (_, result) -> if (result == "校验中") "校验未完成" else result })
+            else it
+        }
+    }
+
+    fun clearProgress() {
+        mutableProgress.update { if (it.running) it else Progress() }
+    }
 
     //校验设置
     var timeout = CacheManager.getLong("checkSourceTimeout") ?: 180000L
@@ -22,13 +53,21 @@ object CheckSource {
     var checkContent = CacheManager.get("checkContent")?.toBoolean() ?: true
     val summary get() = upSummary()
 
+    @Synchronized
     fun start(context: Context, sources: List<BookSourcePart>) {
-        val selectedIds = sources.map {
-            it.bookSourceUrl
+        if (sources.isEmpty()) return
+        if (progress.value.running) {
+            context.toastOnUi("已有书源在校验，请等待完成")
+            return
         }
+        val selectedIds = sources.map { it.bookSourceUrl }.distinct()
+        mutableProgress.value = Progress(true, "准备校验 ${selectedIds.size} 个书源…")
         IntentData.put("checkSourceSelectedIds", selectedIds)
-        context.startService<CheckSourceService> {
-            action = IntentAction.start
+        try {
+            context.startService<CheckSourceService> { action = IntentAction.start }
+        } catch (e: Exception) {
+            mutableProgress.value = Progress(false, "校验启动失败")
+            throw e
         }
     }
 

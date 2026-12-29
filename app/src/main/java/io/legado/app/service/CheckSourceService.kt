@@ -23,7 +23,7 @@ import io.legado.app.help.source.exploreKinds
 import io.legado.app.model.CheckSource
 import io.legado.app.model.Debug
 import io.legado.app.model.webBook.WebBook
-import io.legado.app.ui.book.source.manage.BookSourceActivity
+import io.legado.app.ui.main.MainActivity
 import io.legado.app.utils.activityPendingIntent
 import io.legado.app.utils.onEachParallel
 import io.legado.app.utils.postEvent
@@ -66,7 +66,7 @@ class CheckSourceService : BaseService() {
             .setOnlyAlertOnce(true)
             .setContentTitle(getString(R.string.check_book_source))
             .setContentIntent(
-                activityPendingIntent<BookSourceActivity>("activity")
+                activityPendingIntent<MainActivity>(MainActivity.OPEN_SOURCE_MANAGER)
             )
             .addAction(
                 R.drawable.ic_stop_black_24dp,
@@ -78,8 +78,11 @@ class CheckSourceService : BaseService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            IntentAction.start -> IntentData.get<List<String>>("checkSourceSelectedIds")?.let {
-                check(it)
+            IntentAction.start -> {
+                val ids = IntentData.get<List<String>>("checkSourceSelectedIds")
+                if (ids.isNullOrEmpty()) {
+                    if (checkJob?.isActive != true) stopSelf()
+                } else check(ids)
             }
 
             IntentAction.resume -> upNotification()
@@ -91,6 +94,7 @@ class CheckSourceService : BaseService() {
     override fun onDestroy() {
         super.onDestroy()
         Debug.finishChecking()
+        CheckSource.finishProgress()
         searchCoroutine.close()
         postEvent(EventBus.CHECK_SOURCE_DONE, 0)
         notificationManager.cancel(NotificationId.CheckSourceService)
@@ -132,12 +136,14 @@ class CheckSourceService : BaseService() {
     }
 
     private suspend fun checkSource(source: BookSource) {
+        CheckSource.reportSourceResult(source.bookSourceUrl, "校验中")
         kotlin.runCatching {
             withTimeout(CheckSource.timeout) {
                 doCheckSource(source)
             }
         }.onSuccess {
             Debug.updateFinalMessage(source.bookSourceUrl, "校验成功")
+            CheckSource.reportSourceResult(source.bookSourceUrl, "校验成功")
         }.onFailure {
             coroutineContext.ensureActive()
             when (it) {
@@ -147,6 +153,7 @@ class CheckSourceService : BaseService() {
             }
             source.addErrorComment(it)
             Debug.updateFinalMessage(source.bookSourceUrl, "校验失败:${it.localizedMessage}")
+            CheckSource.reportSourceResult(source.bookSourceUrl, "校验失败：${it.localizedMessage.orEmpty().take(120)}")
         }
         source.respondTime = Debug.getRespondTime(source.bookSourceUrl)
     }
@@ -242,6 +249,7 @@ class CheckSourceService : BaseService() {
     }
 
     private fun upNotification() {
+        if (checkJob?.isActive == true || CheckSource.progress.value.running) CheckSource.reportProgress(notificationMsg)
         notificationBuilder.setContentText(notificationMsg)
         notificationBuilder.setProgress(originSize, finishCount, false)
         postEvent(EventBus.CHECK_SOURCE, notificationMsg)
