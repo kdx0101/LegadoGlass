@@ -66,9 +66,16 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                 if (model.checking) {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = Jade)
                 } else if (release != null) {
+                    var expanded by remember(release.tag) { mutableStateOf(false) }
+                    var truncated by remember(release.tag) { mutableStateOf(false) }
                     Text(release.notes.ifBlank { "新版本已发布" }, Modifier.fillMaxWidth()
                         .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                        .background(Jade.copy(.08f)).padding(15.dp), color = Ink, fontSize = 15.sp, lineHeight = 23.sp)
+                        .background(Jade.copy(.08f)).padding(13.dp), color = Ink, fontSize = 15.sp, lineHeight = 23.sp,
+                        maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
+                    if (expanded || truncated) TextButton({ expanded = !expanded }) {
+                        Text(if (expanded) "收起说明" else "展开更新说明", color = Jade)
+                    }
                     if (progress >= 0) {
                         LinearProgressIndicator(progress = { progress / 100f },
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),

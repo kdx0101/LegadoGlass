@@ -680,7 +680,7 @@ private fun SourceCard(source: SourceRow, modifier: Modifier, checkMessage: Stri
     compact: Boolean = false, trailing: @Composable () -> Unit) {
     val content: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().heightIn(min = if (compact) 58.dp else 74.dp)
-            .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 4.dp else 13.dp),
+            .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 4.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 12.dp)) {
             val accent = if (source.enabled) Jade else Ink.copy(.52f)

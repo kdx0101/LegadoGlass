@@ -92,8 +92,8 @@ private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, 
     val chapter = book.durChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) } ?: "第${read}章"
     GlassPane(Modifier.fillMaxWidth(),19.dp,dark = isSystemInDarkTheme()) {
         Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { tools.open(entry) },onClick = open)
-            .padding(horizontal = 14.dp,vertical = 9.dp),verticalAlignment = Alignment.CenterVertically) {
-            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(58.dp).combinedClickable(onLongClick = { tools.open(entry) },onClick = {
+            .padding(horizontal = 12.dp,vertical = 8.dp),verticalAlignment = Alignment.CenterVertically) {
+            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(50.dp).combinedClickable(onLongClick = { tools.open(entry) },onClick = {
                 host.startActivity<io.legado.app.ui.book.info.BookInfoActivity> {
                     putExtra("bookUrl",book.bookUrl); putExtra("name",book.name); putExtra("author",book.author)
                 }
@@ -197,7 +197,7 @@ internal fun ShelfControls(entries: List<ShelfEntry>, filter: Int, choose: (Int)
                     val selected = filter == quick[i]
                     Box(Modifier.heightIn(min = 44.dp).selectable(selected,role = Role.Tab) { if (!selected) view.inkTick(); choose(quick[i]) },
                         contentAlignment = Alignment.Center) {
-                        Text(name,Modifier.background(if (selected) Jade else gridTeal.copy(.045f),CircleShape)
+                        Text(name,Modifier.background(if (selected) Jade else gridTeal.copy(.035f),CircleShape)
                             .padding(horizontal = 9.dp,vertical = 4.dp),fontSize = 13.sp,lineHeight = 17.sp,
                             color = if (selected) Paper else Jade,
                             fontWeight = FontWeight.Medium)
@@ -205,7 +205,7 @@ internal fun ShelfControls(entries: List<ShelfEntry>, filter: Int, choose: (Int)
                 }
             }
             }
-            Text(if (filter in quick) "筛选⌄" else "已筛选⌄",Modifier.inkClick(true) { advanced = true }
+            Text(if (filter in quick) "筛选 ▾" else "已筛选 ▾",Modifier.inkClick(true) { advanced = true }
                 .padding(start = 7.dp,top = 12.dp,bottom = 12.dp),color = Jade,fontSize = 13.sp)
         }
     }

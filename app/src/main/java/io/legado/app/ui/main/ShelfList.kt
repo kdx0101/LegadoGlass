@@ -61,9 +61,9 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
         .background(Brush.horizontalGradient(listOf(
             Jade.copy(if (reading) .13f else 0f), Jade.copy(if (reading) .035f else 0f)))).then(action)
         .padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = (5 + 6 * densityIndex).dp),
+        Row(Modifier.fillMaxWidth().padding(vertical = (5 + 4 * densityIndex).dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width((54 + 8 * densityIndex).dp))
+            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width((50 + 7 * densityIndex).dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.Top) {

@@ -76,6 +76,7 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
     var speaking by remember { mutableStateOf(false) }
     var activeSpeechJob by remember { mutableStateOf<Job?>(null) }
     var cursor by rememberSaveable(id) { mutableIntStateOf(-1) }
+    var resumeMs by rememberSaveable(id) { mutableIntStateOf(0) }
     var part by rememberSaveable(id) { mutableIntStateOf(0) }
     var audioError by remember { mutableStateOf(false) }
     LifecycleResumeEffect(id) {
@@ -181,7 +182,11 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                 for (chunk in block.value.chunked(180).drop(part)) {
                     val bytes = withContext(Dispatchers.IO) { EdgeSpeech.render(voices, chunk, AppConfig.speechRatePlay + 5) }
                     currentCoroutineContext().ensureActive()
-                    playClip(host.cacheDir, bytes)
+                    val activePart = part
+                    playClip(host.cacheDir, bytes, resumeMs) { ms ->
+                        if (cursor == i && part == activePart) resumeMs = ms
+                    }
+                    resumeMs = 0
                     currentCoroutineContext().ensureActive()
                     part++
                 }
@@ -260,7 +265,7 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                 if (cursor >= 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (audioError) "朗读失败，点续播重试" else "朗读位置 · ${cursor + 1} / ${blocks.size}",
                         Modifier.weight(1f), color = Jade, fontSize = 13.sp)
-                    TextButton({ speaking = false; activeSpeechJob?.cancel(); cursor = -1; part = 0; audioError = false }) { Text("停止") }
+                    TextButton({ speaking = false; activeSpeechJob?.cancel(); cursor = -1; part = 0; resumeMs = 0; audioError = false }) { Text("停止") }
                 }
                 if (loading) InkRipple() else {
                     if (failed) RssNotice("未能获取全文", "重试") { attempt++ }
@@ -331,7 +336,8 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
     }
 }
 
-private suspend fun playClip(cache: File, bytes: ByteArray) {
+private suspend fun playClip(cache: File, bytes: ByteArray, resumeMs: Int, save: (Int) -> Unit) {
+    var started = false
     val file = File.createTempFile("rss", ".mp3", cache)
     var player: MediaPlayer? = null
     try {
@@ -342,7 +348,18 @@ private suspend fun playClip(cache: File, bytes: ByteArray) {
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build())
         suspendCancellableCoroutine<Unit> { continuation ->
-            clip.setOnPreparedListener { if (continuation.isActive) it.start() }
+            fun start() {
+                if (continuation.isActive) {
+                    clip.start()
+                    started = true
+                }
+            }
+            clip.setOnPreparedListener {
+                if (resumeMs in 1 until it.duration) {
+                    it.setOnSeekCompleteListener { start() }
+                    it.seekTo(resumeMs)
+                } else start()
+            }
             clip.setOnCompletionListener { if (continuation.isActive) continuation.resume(Unit) }
             clip.setOnErrorListener { _, _, _ ->
                 if (continuation.isActive) continuation.resumeWithException(java.io.IOException())
@@ -352,6 +369,9 @@ private suspend fun playClip(cache: File, bytes: ByteArray) {
             clip.prepareAsync()
         }
     } finally {
+        if (started && !currentCoroutineContext().isActive) {
+            runCatching { player?.currentPosition }.getOrNull()?.let(save)
+        }
         try { player?.release() } finally { file.delete() }
     }
 }

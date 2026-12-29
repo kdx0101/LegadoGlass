@@ -4,12 +4,15 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:padding="16dp">
+    android:paddingStart="12dp"
+    android:paddingEnd="12dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp">
 
     <io.legado.app.ui.widget.image.CoverImageView
         android:id="@+id/cover"
-        android:layout_width="60dp"
-        android:layout_height="84dp"
+        android:layout_width="50dp"
+        android:layout_height="70dp"
         android:scaleType="centerCrop"
         android:contentDescription="打开阅读"
         app:layout_constraintStart_toStartOf="parent"
@@ -25,31 +28,51 @@
         app:layout_constraintStart_toEndOf="@id/cover"
         app:layout_constraintEnd_toEndOf="parent">
         <TextView android:id="@+id/tv_name" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:textSize="16sp" android:textStyle="bold"
-            android:maxLines="2" android:ellipsize="end" android:textColor="@color/primaryText"/>
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textColor="@color/primaryText"/>
         <TextView android:id="@+id/tv_author" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="4dp"
-            android:singleLine="true" android:textSize="13sp" android:textColor="@color/secondaryText"/>
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:singleLine="true"
+            android:textSize="13sp"
+            android:textColor="@color/secondaryText"/>
         <TextView android:id="@+id/tv_download" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:layout_marginTop="6dp" android:textSize="13sp"/>
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textSize="13sp"/>
         <ProgressBar android:id="@+id/cache_progress" style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="5dp"/>
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="5dp"/>
     </LinearLayout>
 
     <androidx.constraintlayout.widget.Barrier android:id="@+id/info_end"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
         app:barrierDirection="bottom" app:constraint_referenced_ids="cover,details" />
 
     <LinearLayout android:id="@+id/actions" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="center_vertical"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
         app:layout_constraintTop_toBottomOf="@id/info_end">
-        <TextView android:id="@+id/open_reader" android:layout_width="wrap_content" android:layout_height="44dp"
-            android:paddingHorizontal="18dp" android:gravity="center" android:text="继续阅读"/>
+        <TextView android:id="@+id/open_reader" android:layout_width="wrap_content" android:layout_height="48dp"
+            android:paddingHorizontal="18dp"
+            android:gravity="center"
+            android:text="继续阅读"/>
         <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="1dp"/>
         <ImageView android:id="@+id/iv_download" android:layout_width="48dp" android:layout_height="48dp"
-            android:padding="11dp" android:contentDescription="@string/start" android:src="@drawable/ic_play_24dp"/>
+            android:padding="11dp"
+            android:contentDescription="@string/start"
+            android:src="@drawable/ic_play_24dp"/>
         <TextView android:id="@+id/tv_export" android:layout_width="wrap_content" android:layout_height="48dp"
-            android:gravity="center" android:paddingHorizontal="10dp" android:text="@string/export"/>
+            android:gravity="center"
+            android:paddingHorizontal="10dp"
+            android:text="@string/export"/>
     </LinearLayout>
 
     <TextView

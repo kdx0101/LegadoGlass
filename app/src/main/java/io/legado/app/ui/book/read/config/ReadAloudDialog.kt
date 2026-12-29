@@ -118,7 +118,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
         BoxWithConstraints(Modifier.fillMaxSize().background(Paper)) {
             LakeArt(Modifier.fillMaxWidth().height(280.dp))
             val height = maxHeight / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
-            val cover = (height * .19f).coerceIn(88.dp, 176.dp)
+            val cover = (height * .175f).coerceIn(80.dp, 164.dp)
             val scroll = if (height < 620.dp) Modifier.verticalScroll(rememberScrollState()) else Modifier
             Column(Modifier.fillMaxSize().safeDrawingPadding().then(scroll).padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
@@ -154,11 +154,20 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                     Caption(listOf(book.author, "共 $total 章").filter { it.isNotBlank() }.joinToString("   ·   "), 13)
                     Caption(chapter?.title.orEmpty(), 18, true)
                     Spacer(Modifier.height(8.dp))
-                    lines.forEachIndexed { i, line ->
-                        Text(line, Modifier.fillMaxWidth().background(jade.copy(if (i == 0) .12f else 0f),
-                            RoundedCornerShape(14.dp)).padding(12.dp, 8.dp),
-                            color = if (i == 0) Ink else Ink.copy(.58f), fontSize = 16.sp,
-                            lineHeight = 24.sp, maxLines = if (i == 0) 4 else 2, overflow = TextOverflow.Ellipsis)
+                    val voices = EdgeVoices.parse(ReadAloud.ttsEngine)
+                    if (voices?.dialogue != null) {
+                        Caption("旁白 ${EdgeVoices.names[voices.narrator]}   ·   对白 ${EdgeVoices.names[voices.dialogue]}", 12)
+                    }
+                    androidx.compose.animation.Crossfade(lines, animationSpec = androidx.compose.animation.core.tween(
+                        if (io.legado.app.ui.main.InkAppearance.motionEnabled) 180 else 0), label = "段落跟读") { paragraphs ->
+                        Column {
+                            paragraphs.forEachIndexed { i, line ->
+                                Text(line, Modifier.fillMaxWidth().background(jade.copy(if (i == 0) .12f else 0f),
+                                    RoundedCornerShape(14.dp)).padding(12.dp, 8.dp),
+                                    color = if (i == 0) Ink else Ink.copy(.58f), fontSize = 16.sp,
+                                    lineHeight = 24.sp, maxLines = if (i == 0) 4 else 2, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -218,7 +227,8 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
             Column(Modifier.fillMaxWidth().padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(painterResource(icon), null, Modifier.size(21.dp), tint = Jade)
                 Caption(title, 13)
-                Caption(value, 11)
+                Text(value, color = Ink.copy(.76f), fontSize = 12.sp, lineHeight = 16.sp,
+                    maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -336,10 +346,10 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
         }
         @Composable fun voicesFor(label: String, selected: String, choose: (String) -> Unit) {
             Text(label,Modifier.fillMaxWidth().padding(start = 6.dp,top = 6.dp,bottom = 3.dp),color = Jade,fontSize = 13.sp)
-            EdgeVoices.names.entries.chunked(3).forEach { row ->
+            EdgeVoices.names.entries.groupBy { it.key.startsWith("Xiao") }.forEach { (female, row) ->
                 Row {
                     row.forEach { (id,name) ->
-                        Box(Modifier.weight(1f)) { Choice(name,selected == id) { stopPreview(); choose(id) } }
+                        Box(Modifier.weight(1f)) { Choice(name + if (female) " · 女" else " · 男",selected == id) { stopPreview(); choose(id) } }
                     }
                 }
             }

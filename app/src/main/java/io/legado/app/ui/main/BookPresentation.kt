@@ -63,9 +63,32 @@ internal fun FactTag(text: String, status: Boolean = false, large: Boolean = fal
         color = Jade, maxLines = 1, fontWeight = FontWeight.Medium)
 }
 
+internal fun matchRanges(label: String, keyword: String): List<IntRange> = buildList {
+    if (keyword.isBlank()) return@buildList
+    var start = label.indexOf(keyword, ignoreCase = true)
+    while (start >= 0) {
+        val end = start + keyword.length
+        add(start until end)
+        start = label.indexOf(keyword, end, ignoreCase = true)
+    }
+}
+
+@Composable
+internal fun searchLabel(label: String, keyword: String): androidx.compose.ui.text.AnnotatedString {
+    val accent = Jade
+    return androidx.compose.runtime.remember(label, keyword, accent) {
+        androidx.compose.ui.text.buildAnnotatedString {
+            append(label)
+            matchRanges(label, keyword).forEach {
+                addStyle(androidx.compose.ui.text.SpanStyle(color = accent, fontWeight = FontWeight.Bold), it.first, it.last + 1)
+            }
+        }
+    }
+}
+
 @Composable
 internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: Boolean,
-    saved: Boolean = false, sourceCount: Int? = null, hold: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, open: () -> Unit) {
+    saved: Boolean = false, sourceCount: Int? = null, keyword: String = "", hold: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, open: () -> Unit) {
     val facts = remember(book.kind,book.intro) { BookFacts(book.kind,book.intro) }
     val top = if (first) 23.dp else 0.dp
     val bottom = if (last) 23.dp else 0.dp
@@ -73,9 +96,9 @@ internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: B
     Column(Modifier.fillMaxWidth().clip(shape)
         .background(if (isSystemInDarkTheme()) Color(0xff192b2c) else Color.White.copy(.84f))
         .combinedClickable(role = Role.Button,onLongClick = hold,onClick = open).padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),verticalAlignment = Alignment.CenterVertically) {
             Box {
-                Jacket(book.name,book.author,book.coverUrl,book.origin,Modifier.width(68.dp),.76f)
+                Jacket(book.name,book.author,book.coverUrl,book.origin,Modifier.width(60.dp),.74f)
                 if (rank != null) {
                     val shade = when (rank) {
                         1 -> Color(0xfff7dda5)
@@ -89,11 +112,11 @@ internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: B
                         color = Color(0xff413932),fontWeight = FontWeight.Bold,fontSize = 12.sp)
                 }
             }
-            Column(Modifier.weight(1f).padding(start = 14.dp),verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(book.name,color = Ink,fontSize = 16.sp,lineHeight = 21.sp,fontWeight = FontWeight.Bold,
+            Column(Modifier.weight(1f).padding(start = 14.dp),verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(searchLabel(book.name, keyword),color = Ink,fontSize = 16.sp,lineHeight = 21.sp,fontWeight = FontWeight.Bold,
                     style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading),
                     maxLines = 2,overflow = TextOverflow.Ellipsis)
-                if (book.author.isNotBlank()) Text(book.author,color = Ink.copy(.74f),
+                if (book.author.isNotBlank()) Text(searchLabel(book.author, keyword),color = Ink.copy(.74f),
                     fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 if (facts.rating != null || facts.category != null || facts.status != null) Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp)) {

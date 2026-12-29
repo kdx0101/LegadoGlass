@@ -10,7 +10,11 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:background="?attr/selectableItemBackground"
-        android:padding="5dp"
+        android:minHeight="52dp"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp"
         tools:ignore="UseCompoundDrawables,UselessParent">
 
         <ImageView
@@ -22,7 +26,12 @@
         <TextView
             android:id="@+id/text_view"
             android:layout_width="wrap_content"
-            android:layout_height="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:textSize="15sp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textColor="@color/primaryText"
             android:gravity="center_vertical" />
 
     </LinearLayout>

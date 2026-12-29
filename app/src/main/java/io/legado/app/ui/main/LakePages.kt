@@ -70,15 +70,15 @@ internal fun PageFrame(title: String, back: (() -> Unit)? = null, body: @Composa
 
 @Composable
 internal fun SearchRow(name: String, author: String, cover: String?, origin: String,
-                      note: String, action: () -> Unit) {
+                      note: String, keyword: String = "", action: () -> Unit) {
     GlassPane(Modifier.fillMaxWidth().padding(vertical = 5.dp), 20.dp, dark = isSystemInDarkTheme()) {
         Row(Modifier.fillMaxWidth().inkClick(action = action).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Jacket(name,author,cover,origin,Modifier.width(56.dp))
+            Jacket(name,author,cover,origin,Modifier.width(50.dp))
             Column(Modifier.weight(1f).padding(horizontal = 15.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(name, color = Ink, fontSize = 18.sp,fontWeight = FontWeight.Bold,
+                Text(searchLabel(name, keyword), color = Ink, fontSize = 16.sp,fontWeight = FontWeight.Bold,
                     maxLines = 2,lineHeight = 23.sp,overflow = TextOverflow.Ellipsis)
-                Text(author,color = Ink.copy(.74f), fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                Text(searchLabel(author, keyword),color = Ink.copy(.74f), fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 Text(note,color = Jade,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
             }
             Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(22.dp),tint = Jade)
@@ -369,7 +369,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 }
                 if (local.isNotEmpty()) item { Text("我的书架 · ${local.size}",color = Jade, fontSize = 14.sp,fontWeight = FontWeight.Medium) }
                 items(local,key = { "local:"+it.bookUrl }) { book ->
-                    SearchRow(book.name,book.author,book.getDisplayCover(),book.origin,book.durChapterTitle ?: "开始阅读") {
+                    SearchRow(book.name,book.author,book.getDisplayCover(),book.origin,book.durChapterTitle?.takeIf { it.isNotBlank() }?.let { "续读 · $it" } ?: "开始阅读",query.trim()) {
                         host.startActivityForBook(book)
                     }
                 }
@@ -396,7 +396,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 }
                 itemsIndexed(remote) { index, result ->
                     DiscoveryBook(result, null, index == 0, index == remote.lastIndex,
-                        (result.name to result.author) in shelfKeys, result.origins.size) {
+                        (result.name to result.author) in shelfKeys, result.origins.size, keyword = submitted) {
                         host.startActivity<BookInfoActivity> {
                             putExtra("name",result.name)
                             putExtra("author",result.author)
@@ -416,7 +416,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
 
 @Composable
 internal fun SettingRow(label: String, icon: Int? = null, action: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = action).padding(horizontal = 20.dp,vertical = 17.dp),
+    Row(Modifier.fillMaxWidth().clickable(onClick = action).heightIn(min = InkGlass.settingHeight.dp).padding(horizontal = 20.dp,vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
             Icon(painterResource(icon),null,Modifier.size(20.dp),tint = Jade)
@@ -478,12 +478,12 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                         }
                     }
                 }
-                SettingsGroup("常用设置") {
+                SettingsGroup("阅读与内容") {
+                    SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingSettings") }
+                    SettingsLine()
                     SettingsLink("外观设置", R.drawable.ic_image,
                         if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
                     ) { open("appearance") }
-                    SettingsLine()
-                    SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
                     SettingsLine()
                     SettingsLink("RSS 订阅", R.drawable.ic_bottom_rss_feed_e,
                         "$rssCount 个订阅 · ${rssStats.sumOf { it.unread }} 篇未读") { open("rss") }
@@ -492,7 +492,9 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                         SettingsLink("书源管理", R.drawable.ic_cfg_source, "发现页已隐藏") { host.sourceManagerVisible = true }
                     }
                 }
-                SettingsGroup("数据与同步") {
+                SettingsGroup("应用与数据") {
+                    SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
+                    SettingsLine()
                     SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
                         if (backup > 0) "本地 · ${android.text.format.DateUtils.getRelativeTimeSpanString(backup)}" else if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
                     SettingsLine()
@@ -549,12 +551,21 @@ internal fun SettingsIcon(icon: Int? = null) {
 @Composable
 internal fun SettingsLink(label: String, icon: Int, detail: String? = null, action: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = action)
-        .heightIn(min = 56.dp).padding(horizontal = 16.dp,vertical = 8.dp),
+        .heightIn(min = InkGlass.settingHeight.dp).padding(horizontal = 16.dp,vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically) {
         SettingsIcon(icon)
-        Text(label,Modifier.padding(start = 14.dp).weight(1f),color = Ink,
-            fontSize = 16.5.sp,fontWeight = FontWeight.Medium)
-        if (detail != null) Text(detail,Modifier.widthIn(max = 156.dp).padding(horizontal = 7.dp),maxLines = 1,overflow = TextOverflow.Ellipsis,color = Ink.copy(.65f),fontSize = 13.sp)
+        BoxWithConstraints(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
+            val detailWidth = maxWidth * .56f
+            val stack = detail != null && maxWidth < 235.dp * LocalDensity.current.fontScale
+            if (stack) Column {
+                Text(label, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(detail.orEmpty(), color = Ink.copy(.68f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                if (detail != null) Text(detail, Modifier.widthIn(max = detailWidth), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = Ink.copy(.68f), fontSize = 13.sp)
+            }
+        }
         Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(18.dp),tint = Ink.copy(.55f))
     }
 }

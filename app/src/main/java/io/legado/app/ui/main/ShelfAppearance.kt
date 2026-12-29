@@ -82,6 +82,49 @@ private fun ShelfCardRow(title: String, icon: Int, detail: String? = null, actio
 }
 
 @Composable
+private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
+    val radius = listOf(3, 6, 9)[style[ShelfOption.Radius]].dp
+    val paper = Jade.copy(.075f)
+    @Composable fun cover(modifier: Modifier) {
+        Box(modifier.aspectRatio(.72f).background(Jade.copy(.22f), RoundedCornerShape(radius)),
+            contentAlignment = Alignment.Center) {
+            Text("墨舟", color = Jade, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+    Row(Modifier.fillMaxWidth().background(paper, RoundedCornerShape(16.dp)).padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) {
+        when (section) {
+            StyleSection.Grid -> repeat(3 + style[ShelfOption.Columns]) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    cover(Modifier.widthIn(max = 52.dp).fillMaxWidth())
+                    Text("山间行舟记", fontSize = 11.sp, lineHeight = 15.sp, color = Ink,
+                        maxLines = 1 + style[ShelfOption.Lines], overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+            }
+            StyleSection.ListMode -> {
+                cover(Modifier.width((38 + 6 * style[ShelfOption.Density]).dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((2 + style[ShelfOption.Density] * 2).dp)) {
+                    Text("山间行舟记", color = Ink)
+                    if (style.show(ShelfOption.Author)) Text("墨舟", color = Jade, fontSize = 12.sp)
+                    if (style.show(ShelfOption.Latest)) Text("最新 · 第十二章 雾里行舟", color = Ink.copy(.72f), fontSize = 12.sp)
+                }
+            }
+            StyleSection.Carousel -> {
+                val angle = listOf(25f, 42f, 55f)[style[ShelfOption.Angle]]
+                for (i in -1..1) cover(Modifier.width((44 + 8 * style[ShelfOption.Size]).dp).graphicsLayer {
+                    rotationY = -i * angle
+                    scaleX = if (i == 0) 1f else .84f
+                    scaleY = scaleX
+                    alpha = if (i != 0 && style.show(ShelfOption.Depth)) .62f else 1f
+                })
+            }
+            StyleSection.Common -> Unit
+        }
+    }
+}
+
+@Composable
 internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<StyleSection?>(null) }
     InkSheet(close) {
@@ -96,6 +139,7 @@ internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
         key(current) {
             Column(Modifier.fillMaxWidth().weight(1f,false).verticalScroll(rememberScrollState()).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (current != null && current != StyleSection.Common) ShelfSample(current, style)
                 if (current == null) {
                     StyleSection.values().forEach { item ->
                         ShelfCardRow(item.title,item.icon,item.detail) { section = item }

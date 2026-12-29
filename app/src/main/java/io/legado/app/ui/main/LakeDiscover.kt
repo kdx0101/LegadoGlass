@@ -127,9 +127,14 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
 
     val preferredSource get() = selected?.id ?: prefs.getString("source",null)
 
+    private val recentCategories = mutableStateMapOf<String, List<String>>()
+    fun recentKinds(): List<Int> = recentCategories[selected?.id].orEmpty()
+        .mapNotNull { title -> kinds.indexOfFirst { it.title == title }.takeIf { it >= 0 && it != category } }
+
     private fun saveSelection() {
         val id = selected?.id ?: return
         val title = kinds.getOrNull(category)?.title ?: return
+        recentCategories[id] = (listOf(title) + recentCategories[id].orEmpty()).distinct().take(6)
         prefs.edit().putString("source",id).putString("category:$id",title).apply()
     }
 
@@ -339,6 +344,7 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
     val source = model.selected
     // Lazy layouts may still compose the previous items after a source is disabled.
     val kinds = model.kinds
+    var browsing by remember(model.selected?.id,model.category,model.grid) { mutableStateOf(false) }
     LaunchedEffect(kinds) { if (kinds.isEmpty()) kindSheet = false }
     val dark = isSystemInDarkTheme()
     LaunchedEffect(sources) {
@@ -395,7 +401,7 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                     Row(Modifier.fillMaxWidth().combinedClickable(
                         onLongClick = { actionId = source.id },onLongClickLabel = "书源操作",
                         onClick = { sourceSheet = true }
-                    ).heightIn(min = 46.dp).padding(horizontal = 16.dp,vertical = 6.dp),
+                    ).heightIn(min = 48.dp).padding(horizontal = 14.dp,vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         val subtitle = remember(model.entries) {
                             val fields = model.entries.filter { it.type == "select" }
@@ -406,7 +412,7 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                         Column(Modifier.weight(1f)) {
                             Text(source.name,color = Ink,fontSize = 15.sp,fontWeight = FontWeight.Medium,
                                 maxLines = 2,overflow = TextOverflow.Ellipsis)
-                            if (subtitle.isNotEmpty()) Text(subtitle, Modifier.background(Jade.copy(.09f), RoundedCornerShape(14.dp)).padding(horizontal = 8.dp, vertical = 2.dp), color = Jade,fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                            if (!browsing && subtitle.isNotEmpty()) Text(subtitle, Modifier.background(Jade.copy(.09f), RoundedCornerShape(14.dp)).padding(horizontal = 8.dp, vertical = 2.dp), color = Jade,fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                         }
                         Icon(painterResource(R.drawable.ic_arrow_drop_down),"切换书源",Modifier.size(22.dp),tint = Ink)
                     }
@@ -447,7 +453,7 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                 }
                 val categoryState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 categoryState.SaveableStateProvider("${source.id}:${model.category}:${model.grid}") {
-                    DiscoveryResults(model,saved,bottom,paper,{ details(it) },{ chosen = it })
+                    DiscoveryResults(model,saved,bottom,paper,{ browsing = it },{ details(it) },{ chosen = it })
                 }
             }
         }
@@ -499,6 +505,18 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp),contentPadding = PaddingValues(bottom = 18.dp)) {
                 if (kindSheet) {
                     item { Text("长按分类可置顶或取消置顶",Modifier.padding(horizontal = 22.dp),color = Ink.copy(.6f),fontSize = 13.sp) }
+                    val recent = model.recentKinds()
+                    if (recent.isNotEmpty()) item {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("最近", color = Ink.copy(.7f), fontSize = 13.sp)
+                            recent.forEach { index ->
+                                TextButton({ if (model.kinds === kinds) model.switchTo(index); dismiss() }) {
+                                    Text(kinds[index].title, color = Jade)
+                                }
+                            }
+                        }
+                    }
                     val grouped = kinds.indices.groupBy { i ->
                         val name = kinds[i].title
                         when {
@@ -769,9 +787,11 @@ private fun discoveryService(title: String) =
 
 @Composable
 private fun DiscoveryResults(model: DiscoveryModel, saved: Set<Pair<String,String>>, bottom: Dp,
-    paper: androidx.compose.ui.graphics.Color, open: (SearchBook) -> Unit, hold: (SearchBook) -> Unit) {
+    paper: androidx.compose.ui.graphics.Color, onBrowse: (Boolean) -> Unit, open: (SearchBook) -> Unit, hold: (SearchBook) -> Unit) {
     key(model.selected?.id, model.category, model.grid) {
         val list = rememberLazyListState()
+        val browse by rememberUpdatedState(onBrowse)
+        LaunchedEffect(list) { snapshotFlow { list.firstVisibleItemIndex > 1 }.collect { browse(it) } }
         val data = model.books
         val grid = model.grid
         val ranked = model.kinds.getOrNull(model.category)?.title?.contains("榜") == true

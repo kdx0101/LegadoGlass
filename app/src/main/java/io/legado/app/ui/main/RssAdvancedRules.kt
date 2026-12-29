@@ -2,7 +2,9 @@ package io.legado.app.ui.main
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -134,14 +136,16 @@ internal fun RssRuleFields(
             InkInput(draft.ruleTitle.orEmpty(), "标题规则", lines = 3) {
                 change(draft.copy(ruleTitle = it.ruleValue()))
             }
-            InkInput(draft.rulePubDate.orEmpty(), "发布日期规则", lines = 3) {
-                change(draft.copy(rulePubDate = it.ruleValue()))
-            }
-            InkInput(draft.ruleDescription.orEmpty(), "摘要规则", lines = 4) {
-                change(draft.copy(ruleDescription = it.ruleValue()))
-            }
-            InkInput(draft.ruleImage.orEmpty(), "封面图片规则", lines = 3) {
-                change(draft.copy(ruleImage = it.ruleValue()))
+            RuleDetails("日期、摘要与图片") {
+                InkInput(draft.rulePubDate.orEmpty(), "发布日期规则", lines = 3) {
+                    change(draft.copy(rulePubDate = it.ruleValue()))
+                }
+                InkInput(draft.ruleDescription.orEmpty(), "摘要规则", lines = 4) {
+                    change(draft.copy(ruleDescription = it.ruleValue()))
+                }
+                InkInput(draft.ruleImage.orEmpty(), "封面图片规则", lines = 3) {
+                    change(draft.copy(ruleImage = it.ruleValue()))
+                }
             }
             InkInput(draft.ruleLink.orEmpty(), "正文链接规则", lines = 3) {
                 change(draft.copy(ruleLink = it.ruleValue()))
@@ -154,24 +158,26 @@ internal fun RssRuleFields(
             InkInput(draft.ruleContent.orEmpty(), "正文提取规则", lines = 5) {
                 change(draft.copy(ruleContent = it.ruleValue()))
             }
-            Text("以下为网页规则兼容配置；网页模式仍遵循安全限制，不会自动启用脚本。",
-                color = Ink.copy(.65f), fontSize = 13.sp)
-            RssRuleSwitch("网页规则允许 JavaScript", draft.enableJs) { change(draft.copy(enableJs = it)) }
-            RssRuleSwitch("使用基础网址加载 HTML", draft.loadWithBaseUrl) {
-                change(draft.copy(loadWithBaseUrl = it))
-            }
-            InkInput(draft.style.orEmpty(), "网页 CSS 样式", lines = 4) { change(draft.copy(style = it.ruleValue())) }
-            InkInput(draft.contentWhitelist.orEmpty(), "正文 URL 白名单", lines = 4) {
-                change(draft.copy(contentWhitelist = it.ruleValue()))
-            }
-            InkInput(draft.contentBlacklist.orEmpty(), "正文 URL 黑名单", lines = 4) {
-                change(draft.copy(contentBlacklist = it.ruleValue()))
-            }
-            InkInput(draft.injectJs.orEmpty(), "网页注入 JS（兼容字段）", lines = 5) {
-                change(draft.copy(injectJs = it.ruleValue()))
-            }
-            InkInput(draft.shouldOverrideUrlLoading.orEmpty(), "跳转拦截 JS（兼容字段）", lines = 5) {
-                change(draft.copy(shouldOverrideUrlLoading = it.ruleValue()))
+            RuleDetails("网页显示与兼容规则") {
+                Text("以下为网页规则兼容配置；网页模式仍遵循安全限制，不会自动启用脚本。",
+                    color = Ink.copy(.65f), fontSize = 13.sp)
+                RssRuleSwitch("网页规则允许 JavaScript", draft.enableJs) { change(draft.copy(enableJs = it)) }
+                RssRuleSwitch("使用基础网址加载 HTML", draft.loadWithBaseUrl) {
+                    change(draft.copy(loadWithBaseUrl = it))
+                }
+                InkInput(draft.style.orEmpty(), "网页 CSS 样式", lines = 4) { change(draft.copy(style = it.ruleValue())) }
+                InkInput(draft.contentWhitelist.orEmpty(), "正文 URL 白名单", lines = 4) {
+                    change(draft.copy(contentWhitelist = it.ruleValue()))
+                }
+                InkInput(draft.contentBlacklist.orEmpty(), "正文 URL 黑名单", lines = 4) {
+                    change(draft.copy(contentBlacklist = it.ruleValue()))
+                }
+                InkInput(draft.injectJs.orEmpty(), "网页注入 JS（兼容字段）", lines = 5) {
+                    change(draft.copy(injectJs = it.ruleValue()))
+                }
+                InkInput(draft.shouldOverrideUrlLoading.orEmpty(), "跳转拦截 JS（兼容字段）", lines = 5) {
+                    change(draft.copy(shouldOverrideUrlLoading = it.ruleValue()))
+                }
             }
         }
         else -> {
@@ -197,6 +203,16 @@ internal fun RssRuleFields(
             }
         }
     }
+}
+
+@Composable
+private fun RuleDetails(label: String, fields: @Composable () -> Unit) {
+    var expanded by rememberSaveable(label) { mutableStateOf(false) }
+    TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
+        Text(label, Modifier.weight(1f), color = Ink)
+        Text(if (expanded) "收起" else "展开", color = Jade)
+    }
+    if (expanded) fields()
 }
 
 @Composable

@@ -137,6 +137,17 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
         }
     }
     val current = sliding ?: state.page.toFloat()
+    val targetIndex = if (sliding != null && state.chapterMode) current.roundToInt() else -1
+    val targetTitle by key(state.url, targetIndex) {
+        produceState<String?>(null) {
+            if (targetIndex >= 0) {
+                kotlinx.coroutines.delay(90)
+                value = withContext(Dispatchers.IO) {
+                    io.legado.app.data.appDb.bookChapterDao.getChapter(state.url, targetIndex)?.title
+                }
+            }
+        }
+    }
     LaunchedEffect(panel) { if (panel > 0) closeOptions() }
     if (panel == 2) DisposableEffect(Unit) {
         preview(true)
@@ -156,7 +167,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             else "本章  " + (state.page + 1) + " / " + (state.max + 1) + " 页",
                             Modifier.inkClick(tick = true) { actions(16) }.padding(start = 8.dp, top = 7.dp, bottom = 7.dp),
                             color = jade, fontSize = 13.sp, maxLines = 1)
-                        val autoLabel = if (state.autoPage) "停止自动翻页" else "开启自动翻页"
+                        val autoLabel = if (state.autoPage) "停止自动翻页，当前每页 ${ReadBookConfig.autoReadSpeed} 秒" else "开启自动翻页"
                         val autoSource = remember { MutableInteractionSource() }
                         val autoView = LocalView.current
                         Box(Modifier.size(48.dp).clip(CircleShape).inkPress(autoSource)
@@ -177,9 +188,9 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                         offset = IntOffset(0, with(LocalDensity.current) { (-44).dp.roundToPx() })
                     ) {
                     if (sliding != null) {
-                        Text("第 " + (current.roundToInt() + 1) + if (state.chapterMode) " 章" else " 页",
-                            Modifier.background(jade, CircleShape)
-                                .padding(horizontal = 14.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.surface)
+                        Text(targetTitle?.takeIf { it.isNotBlank() } ?: ("第 " + (current.roundToInt() + 1) + if (state.chapterMode) " 章" else " 页"),
+                            Modifier.widthIn(max = 280.dp).background(jade, CircleShape)
+                                .padding(horizontal = 14.dp, vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.surface)
                     } else undo?.let { origin ->
                         Text("返回原位置", Modifier.clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surface).inkClick {
@@ -364,6 +375,10 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
             .padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
                 0 -> key(revision) {
+                    var sampleSize by remember { mutableIntStateOf(ReadBookConfig.textSize) }
+                    var sampleSpacing by remember { mutableIntStateOf(ReadBookConfig.lineSpacingExtra) }
+                    var weight by remember { mutableIntStateOf(ReadBookConfig.textBold) }
+                    if (!compact) ReadingSample(sampleSize, sampleSpacing, weight)
                     StyleGroup {
                         Row(Modifier.fillMaxWidth().inkClick { open(10) }.heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -374,9 +389,8 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                             Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(20.dp))
                         }
                         HorizontalDivider(color = jade.copy(.12f))
-                        StyleControl("字号", ReadBookConfig.textSize, 5..60) { ReadBookConfig.textSize = it }
-                        StyleControl("行距", ReadBookConfig.lineSpacingExtra, 0..48) { ReadBookConfig.lineSpacingExtra = it }
-                        var weight by remember { mutableIntStateOf(ReadBookConfig.textBold) }
+                        StyleControl("字号", ReadBookConfig.textSize, 5..60, onPreview = { sampleSize = it }) { ReadBookConfig.textSize = it }
+                        StyleControl("行距", ReadBookConfig.lineSpacingExtra, 0..48, onPreview = { sampleSpacing = it }) { ReadBookConfig.lineSpacingExtra = it }
                         Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("字重", Modifier.weight(1f))
                             val values = listOf(2, 0, 1)
@@ -617,11 +631,12 @@ private fun ColorSchemes(edit: () -> Unit) {
 
 @Composable
 private fun StyleControl(title: String, initial: Int, range: IntRange,
-                         label: (Int) -> String = { it.toString() }, applySetting: (Int) -> Unit) {
+                         label: (Int) -> String = { it.toString() }, onPreview: (Int) -> Unit = {}, applySetting: (Int) -> Unit) {
     var current by remember { mutableIntStateOf(initial.coerceIn(range)) }
     val jade = MaterialTheme.colorScheme.primary
     fun save(value: Int) {
         current = value.coerceIn(range)
+        onPreview(current)
         applySetting(current)
         refreshStyle()
     }
@@ -629,7 +644,7 @@ private fun StyleControl(title: String, initial: Int, range: IntRange,
         Text(title, fontSize = 15.sp)
         IconButton({ save(current-1) }, enabled = current > range.first) { AdjustGlyph("−") }
         InkSlider((current-range.first).toFloat(), range.last-range.first, Modifier.weight(1f),
-            change = { current = range.first + it.roundToInt() }) { save(current) }
+            change = { current = range.first + it.roundToInt(); onPreview(current) }) { save(current) }
         IconButton({ save(current+1) }, enabled = current < range.last) { AdjustGlyph("＋") }
         Text(label(current), color = jade, fontSize = 14.sp, modifier = Modifier.width(42.dp))
     }

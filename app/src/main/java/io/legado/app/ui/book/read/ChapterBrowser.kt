@@ -225,16 +225,36 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                     }
                     }
                 }
-                if (tab == 0) InkPanel(state.night, Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(7.dp), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({ scope.launch { list.scrollToItem(0) } }) { Text("↑ 顶部") }
-                        TextButton({
-                            search = false
-                            if (query.isNotEmpty()) query = ""
-                            else scope.launch { list.scrollToItem(target) }
-                        }, Modifier.background(jade.copy(.12f), CircleShape)) { Text("定位当前章") }
-                        TextButton({ scope.launch { list.scrollToItem(rows.lastIndex.coerceAtLeast(0)) } }) { Text("↓ 底部") }
+                if (tab == 0) InkPanel(state.night, Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
+                        if (rows.size > 40) {
+                            var dragging by remember(rows) { mutableStateOf<Int?>(null) }
+                            val position = (dragging ?: list.firstVisibleItemIndex).coerceIn(rows.indices)
+                            val chapter = rows[position]
+                            if (dragging != null) Text(titles[chapter.index] ?: chapter.title,
+                                Modifier.padding(horizontal = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = jade, fontSize = 13.sp)
+                            InkSlider(position.toFloat(), rows.lastIndex, Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                change = { dragging = (it + .5f).toInt().coerceIn(rows.indices) }) {
+                                val at = dragging
+                                dragging = null
+                                if (at != null) scope.launch { list.scrollToItem(at) }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            IconButton({ scope.launch { list.scrollToItem(0) } }) {
+                                Icon(painterResource(R.drawable.ic_arrow_down), "定位顶部", Modifier.size(21.dp).rotate(180f), tint = jade)
+                            }
+                            TextButton({
+                                search = false
+                                if (query.isNotEmpty()) query = ""
+                                else scope.launch { list.scrollToItem(target) }
+                            }, Modifier.background(jade.copy(.12f), CircleShape)) { Text("定位当前章") }
+                            IconButton({ scope.launch { list.scrollToItem(rows.lastIndex.coerceAtLeast(0)) } }) {
+                                Icon(painterResource(R.drawable.ic_arrow_down), "定位底部", Modifier.size(21.dp), tint = jade)
+                            }
+                        }
                     }
                 }
             }
@@ -252,16 +272,21 @@ private fun BookmarkRow(mark: Bookmark, select: () -> Unit, edit: () -> Unit, re
     })
     SwipeToDismissBox(state, enableDismissFromStartToEnd = false, backgroundContent = {
         if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(end = 18.dp),
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.error.copy(alpha = .12f)).padding(end = 18.dp),
                 contentAlignment = Alignment.CenterEnd) {
-                Text("删除", color = MaterialTheme.colorScheme.onErrorContainer)
+                Text("删除", color = MaterialTheme.colorScheme.error)
             }
         }
     }) {
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-            .combinedClickable(onClick = select, onLongClick = edit, onLongClickLabel = "编辑书签").padding(16.dp)) {
-            Text(mark.chapterName, color = MaterialTheme.colorScheme.primary)
-            Text(mark.content.ifBlank { mark.bookText }, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = .045f))
+            .combinedClickable(onClick = select, onLongClick = edit, onLongClickLabel = "编辑书签").heightIn(min = 52.dp)
+            .padding(horizontal = io.legado.app.ui.main.InkGlass.rowInset.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+            Text(mark.chapterName, color = MaterialTheme.colorScheme.primary, fontSize = 15.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val preview = mark.content.takeUnless { it.isBlank() || it == "书摘" } ?: mark.bookText
+            if (preview.isNotBlank()) Text(preview, color = LocalContentColor.current.copy(alpha = .76f),
+                fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

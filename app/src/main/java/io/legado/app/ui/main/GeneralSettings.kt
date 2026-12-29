@@ -84,11 +84,6 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
                 ToggleRow(PreferKey.showSearchHistory, true, R.drawable.ic_history,
                     "显示搜索历史", "关闭后隐藏全局搜索历史，不删除已有记录")
             }
-            SettingsGroup("阅读习惯") {
-                ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,
-                    "试读结束时询问加入书架", "关闭后退出试读不会自动收藏")
-            }
-            ReadingDefaults()
             SettingsGroup("语言") {
                 GeneralRow(R.drawable.ic_translate, "应用语言", languages[language] ?: "跟随系统",
                     Modifier.clickable(role = Role.Button) { showLanguages = true })
@@ -179,5 +174,17 @@ internal fun StoragePreferences(host: MainActivity) {
             folder = null
             showFolder = false
         }.padding(horizontal = 22.dp, vertical = 16.dp), color = Ink, fontSize = 16.sp)
+    }
+}
+@Composable
+internal fun ReadingSettings(back: () -> Unit) {
+    PageFrame("阅读设置", back) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 20.dp)) {
+            SettingsGroup("阅读习惯") {
+                ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,
+                    "试读结束时询问加入书架", "关闭后退出试读不会自动收藏")
+            }
+            ReadingDefaults()
+        }
     }
 }

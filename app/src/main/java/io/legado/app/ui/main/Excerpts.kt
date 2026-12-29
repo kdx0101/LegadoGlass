@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,10 +93,10 @@ internal fun CollectionPage(host: MainActivity, books: List<Book>, libraryKey: A
             }
             LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding(),
                 contentPadding = PaddingValues(bottom = bottom + 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                verticalArrangement = Arrangement.spacedBy(InkGlass.rowGap.dp)) {
                 if (visible.isEmpty()) item {
                     InkStatus(when {
-                        query.isNotBlank() -> "没有匹配的收藏"
+                        query.isNotBlank() -> "没有匹配的书签或书摘"
                         tab == 0 -> "阅读时添加书签，就能在这里查看"
                         else -> "选中正文后点击「书摘」，或给已有书签添加笔记"
                     })
@@ -117,7 +118,7 @@ internal fun CollectionPage(host: MainActivity, books: List<Book>, libraryKey: A
         }
     }
     remove?.let { mark ->
-        InkConfirm("删除收藏？", "《${mark.bookName}》 · ${mark.chapterName}，将同时从书签和书摘中删除该条记录。",
+        InkConfirm("删除书签？", "《${mark.bookName}》 · ${mark.chapterName}，将同时从书签和书摘中删除该条记录。",
             "删除", { remove = null }) {
             remove = null
             host.lifecycleScope.launch(Dispatchers.IO) { appDb.bookmarkDao.delete(mark) }
@@ -131,34 +132,64 @@ private fun CollectionItem(host: MainActivity, mark: Bookmark, book: Book?, remo
     val source = "《${mark.bookName}》 · ${mark.chapterName}"
     val text = listOf(mark.bookText, note, source).filter { it.isNotBlank() }.joinToString("\n")
     val date = remember(mark.time) { SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault()).format(Date(mark.time)) }
-    InkPanel(isSystemInDarkTheme(), Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    var details by remember(mark.time) { mutableStateOf(false) }
+    fun openOriginal() {
+        if (book == null) {
+            details = true
+            return
+        }
+        details = false
+        host.startActivityForBook(book) {
+            putExtra("shelfChapter", mark.chapterIndex)
+            putExtra("shelfPosition", mark.chapterPos)
+        }
+    }
+    val preview = note.takeIf { it.isNotBlank() } ?: mark.bookText
+    GlassPane(Modifier.fillMaxWidth(), InkGlass.rowRadius.dp, dark = isSystemInDarkTheme()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).inkClick { openOriginal() }
+                .padding(start = 15.dp, top = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(mark.bookName, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp, lineHeight = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(date.substringBefore(' '), Modifier.padding(start = 8.dp), color = Ink.copy(.6f),
+                        fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1)
+                }
+                if (mark.chapterName.isNotBlank()) Text(mark.chapterName, color = Jade, fontSize = 13.sp,
+                    lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (preview.isNotBlank()) Text(preview.trim(), color = Ink.copy(.72f), fontSize = 13.sp,
+                    lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(onClick = { details = true }) {
+                Icon(painterResource(R.drawable.ic_more), "书签详情与操作", Modifier.size(20.dp), tint = Jade)
+            }
+        }
+    }
+    if (details) InkSheet({ details = false }) {
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(source, color = Jade, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(listOf(mark.bookAuthor, date).filter { it.isNotBlank() }.joinToString(" · "),
                 color = Ink.copy(.62f), fontSize = 12.sp)
             if (mark.bookText.isNotBlank()) Text(mark.bookText, color = Ink, fontSize = 16.sp, lineHeight = 25.sp)
             if (note.isNotBlank()) Text(note, color = Ink.copy(.72f), fontSize = 14.sp)
-            // Keep destructive action separate from editing; all tabs share the same record.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                @Composable fun action(label: String, click: () -> Unit) {
-                    Text(label, Modifier.inkClick(true, click).padding(vertical = 12.dp), color = Jade, fontSize = 14.sp)
-                }
-                if (book != null) action("原文") {
-                    host.startActivityForBook(book) {
-                        putExtra("shelfChapter", mark.chapterIndex)
-                        putExtra("shelfPosition", mark.chapterPos)
-                    }
-                }
-                action("编辑") { BookmarkDialog(mark.copy()).show(host.supportFragmentManager, "collection") }
-                action("复制") { host.sendToClip(text) }
-                action("分享") {
-                    host.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, text)
-                    }, "分享收藏"))
-                }
-                action("删除", remove)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+            @Composable fun action(label: String, click: () -> Unit) {
+                TextButton(onClick = { details = false; click() }, modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(0.dp)) { Text(label, color = Jade, fontSize = 14.sp) }
             }
+            if (book != null) action("原文", ::openOriginal)
+            action("编辑") { BookmarkDialog(mark.copy()).show(host.supportFragmentManager, "collection") }
+            action("复制") { host.sendToClip(text) }
+            action("分享") {
+                host.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }, "分享书签"))
+            }
+            action("删除", remove)
         }
     }
 }

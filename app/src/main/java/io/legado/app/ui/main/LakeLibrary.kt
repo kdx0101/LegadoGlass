@@ -83,12 +83,12 @@ internal fun LakeDetail(book: Book?, saved: Boolean, shelf: () -> Unit, read: ()
                     Modifier.fillMaxWidth(.35f).widthIn(max = 174.dp)
                         .shadow(14.dp,RoundedCornerShape(10.dp))
                         .clickable { action(4) })
-                Column(Modifier.weight(1f).padding(start = 20.dp),verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(Modifier.weight(1f).padding(start = 14.dp),verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(book.name,fontSize = if (book.name.length > 8) 20.sp else 26.sp,
                         lineHeight = if (book.name.length > 8) 26.sp else 32.sp,
                         color = Ink,fontWeight = FontWeight.Bold,
                         style = LocalTextStyle.current.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading))
-                    if (book.author.isNotBlank()) Text(book.author,color = Ink.copy(.76f),fontSize = 16.sp)
+                    if (book.author.isNotBlank()) Text(book.author,color = Ink.copy(.76f),fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     facts.rating?.let { Rating(it,large = true) }
                     if (facts.category != null || facts.status != null) {
                         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,7 +148,7 @@ internal fun LakeDetail(book: Book?, saved: Boolean, shelf: () -> Unit, read: ()
                     var overflow by remember(intro) { mutableStateOf(false) }
                     Column(Modifier.padding(horizontal = 18.dp,vertical = 14.dp)) {
                         Text(intro,color = Ink.copy(.92f),fontSize = 16.sp,lineHeight = 26.sp,
-                            maxLines = if (full) Int.MAX_VALUE else 5,overflow = TextOverflow.Ellipsis,
+                            maxLines = if (full) Int.MAX_VALUE else 3,overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (!full) overflow = it.hasVisualOverflow })
                         if (overflow || full) Text(if (full) "收起" else "展开全文",
                             Modifier.align(Alignment.End).clickable { full = !full }.padding(vertical = 6.dp),
@@ -265,6 +265,8 @@ internal fun LakeBackup(host: MainActivity) {
                     Text(if (last > 0) java.text.SimpleDateFormat("yyyy年M月d日  HH:mm", java.util.Locale.CHINA)
                         .format(java.util.Date(last)) else "暂无备份记录", color = Ink, fontSize = 22.sp,
                         fontWeight = FontWeight.Bold)
+                    Text("包含书架、阅读记录、书签、书源、订阅与配色设置。离线章节需重新缓存。",
+                        color = Ink.copy(.7f), fontSize = 13.sp, lineHeight = 19.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button({ pending = "backup" }, Modifier.weight(1f).heightIn(min = 46.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {

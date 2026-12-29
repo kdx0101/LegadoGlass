@@ -163,15 +163,15 @@ private fun HistoryBook(row: ReadRecordShow, book: Book?, today: LocalDate, remo
             }
         }
     }) {
-        GlassPane(Modifier.fillMaxWidth(), 22.dp, dark = isSystemInDarkTheme()) {
+        GlassPane(Modifier.fillMaxWidth(), InkGlass.rowRadius.dp, dark = isSystemInDarkTheme()) {
             Row(Modifier.fillMaxWidth().combinedClickable(onClick = open, onLongClick = remove,
-                onLongClickLabel = "删除记录").padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                Jacket(row.bookName, book?.author.orEmpty(), book?.getDisplayCover(), book?.origin.orEmpty(), Modifier.width(58.dp))
-                Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                onLongClickLabel = "删除记录").padding(horizontal = InkGlass.rowInset.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Jacket(row.bookName, book?.author.orEmpty(), book?.getDisplayCover(), book?.origin.orEmpty(), Modifier.width(46.dp))
+                Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(row.bookName, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                        maxLines = 2, lineHeight = 21.sp, overflow = TextOverflow.Ellipsis)
+                        maxLines = 1, lineHeight = 20.sp, overflow = TextOverflow.Ellipsis)
                     val chapter = book?.durChapterTitle?.takeIf { it.isNotBlank() }
-                    Text(if (chapter == null) time else "$time · $chapter", color = Ink.copy(.68f),
+                    if (chapter != null) Text(chapter, color = Ink.copy(.68f),
                         maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp)
                     if (book != null && book.totalChapterNum > 0) {
                         val fraction = ((book.durChapterIndex + 1f) / book.totalChapterNum).coerceIn(0f, 1f)
@@ -180,8 +180,8 @@ private fun HistoryBook(row: ReadRecordShow, book: Book?, today: LocalDate, remo
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(duration(row.readTime), Modifier.weight(1f), color = Jade, fontSize = 14.sp)
-                        Text(if (book == null) "搜书" else "继续阅读",
+                        Text("$time · ${duration(row.readTime)}", Modifier.weight(1f), color = Jade, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (book == null) Text("搜书",
                             Modifier.background(Jade.copy(.12f), RoundedCornerShape(50)).padding(11.dp, 5.dp),
                             color = Jade, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }

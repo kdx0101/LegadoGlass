@@ -130,8 +130,9 @@ internal fun RssWebPane(host: MainActivity, body: String?, pageUrl: String?, bas
             } else null
         }
     }
+    var toolsVisible by remember(original, allowScripts, revision) { mutableStateOf(true) }
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (toolsVisible) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(if (original) "原网页" else "文章 HTML", color = Jade, fontSize = 13.sp,
                 modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (hasBody && pageUrl != null) TextButton({ original = !original }, contentPadding = PaddingValues(horizontal = 4.dp)) {
@@ -151,7 +152,7 @@ internal fun RssWebPane(host: MainActivity, body: String?, pageUrl: String?, bas
             val initial = if (original) pageUrl else htmlBase
             key(original, rendered, initial, allowScripts, revision) {
                 SafeRssWebView(initial, rendered, source, allowScripts, onRead = { read() },
-                    external = { external = it })
+                    external = { external = it }, showTools = { toolsVisible = it })
             }
         }
     }
@@ -169,12 +170,13 @@ internal fun RssWebPane(host: MainActivity, body: String?, pageUrl: String?, bas
 @Suppress("DEPRECATION")
 @SuppressLint("SetJavaScriptEnabled")
 private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, scripts: Boolean,
-                           onRead: () -> Unit, external: (String) -> Unit) {
+                           onRead: () -> Unit, external: (String) -> Unit, showTools: (Boolean) -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf<String?>(null) }
     var marked by remember { mutableStateOf(false) }
     val mark by rememberUpdatedState(onRead)
     val leave by rememberUpdatedState(external)
+    val tools by rememberUpdatedState(showTools)
     val filter = remember(source?.contentBlacklist, source?.contentWhitelist) {
         RssWebFilter(source?.contentBlacklist, source?.contentWhitelist)
     }
@@ -183,6 +185,19 @@ private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, 
         AndroidView(
             factory = { context ->
                 WebView(context).apply {
+                    if (Build.VERSION.SDK_INT >= 23) {
+                        val threshold = (resources.displayMetrics.density * 56).toInt()
+                        var anchor = 0
+                        setOnScrollChangeListener { _, _, y, _, _ ->
+                            if (y <= 0 || anchor - y > threshold || !canScrollVertically(1)) {
+                                tools(true)
+                                anchor = y
+                            } else if (y - anchor > threshold) {
+                                tools(false)
+                                anchor = y
+                            }
+                        }
+                    }
                     settings.apply {
                         javaScriptEnabled = scripts
                         javaScriptCanOpenWindowsAutomatically = false
@@ -287,6 +302,7 @@ private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, 
             },
             modifier = Modifier.fillMaxSize(),
             onRelease = { view ->
+                if (Build.VERSION.SDK_INT >= 23) view.setOnScrollChangeListener(null)
                 view.stopLoading()
                 view.onPause()
                 view.webViewClient = WebViewClient()

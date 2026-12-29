@@ -224,7 +224,7 @@ private fun SubscriptionList(sources: List<RssSource>, totals: Map<String, RssCo
             }
         }
         LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), state,
-            contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(InkGlass.rowGap.dp)) {
             if (visible.isEmpty()) item {
                 if (sources.isEmpty()) RssNotice("添加一个订阅，开始阅读", "添加订阅") { edit(RssSource()) }
                 else RssNotice("没有匹配的订阅")
@@ -241,10 +241,10 @@ private fun SubscriptionList(sources: List<RssSource>, totals: Map<String, RssCo
                             Text("删除", color = MaterialTheme.colorScheme.error)
                         }
                 }, modifier = Modifier.animateItem()) {
-                    GlassPane(Modifier.fillMaxWidth(), 22.dp) {
+                    GlassPane(Modifier.fillMaxWidth(), InkGlass.rowRadius.dp) {
                         Row(Modifier.fillMaxWidth().combinedClickable(onClick = { open(source) },
                             onLongClickLabel = "编辑订阅", onLongClick = { edit(source) })
-                            .padding(start = 13.dp, top = 14.dp, bottom = 14.dp),
+                            .padding(start = 13.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             FeedImage(source.sourceIcon, Modifier.size(34.dp))
                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -330,7 +330,7 @@ internal fun FeedImage(url: String?, modifier: Modifier, fit: Boolean = false) {
 
 @Composable
 internal fun RssNotice(message: String, action: String? = null, click: () -> Unit = {}) {
-    GlassPane(Modifier.fillMaxWidth(), 22.dp, dark = isSystemInDarkTheme()) {
+    GlassPane(Modifier.fillMaxWidth(), InkGlass.rowRadius.dp, dark = isSystemInDarkTheme()) {
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             LakeArt(Modifier.fillMaxWidth().height(78.dp))
             Text(message, color = Ink.copy(.78f))
@@ -411,21 +411,21 @@ private fun FeedPage(source: RssSource, back: () -> Unit, open: (RssArticle) -> 
 private fun ArticleList(articles: List<RssArticle>, state: LazyListState, open: (RssArticle) -> Unit,
                         footer: LazyListScope.() -> Unit) {
     LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), state,
-        contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(InkGlass.rowGap.dp)) {
         items(articles, key = { "${it.origin.length}:${it.origin}${it.link}" }) { article ->
-            GlassPane(Modifier.fillMaxWidth(), 22.dp, dark = isSystemInDarkTheme()) {
-                Row(Modifier.fillMaxWidth().inkClick { open(article) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassPane(Modifier.fillMaxWidth(), InkGlass.rowRadius.dp, dark = isSystemInDarkTheme()) {
+                Row(Modifier.fillMaxWidth().inkClick { open(article) }.padding(horizontal = InkGlass.rowInset.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (!article.image.isNullOrBlank()) {
-                        FeedImage(article.image, Modifier.size(66.dp))
+                        FeedImage(article.image, Modifier.size(56.dp))
                         Spacer(Modifier.width(12.dp))
                     }
                     Column(Modifier.weight(1f)) {
                     Text(article.title.ifBlank { article.link }, color = Ink.copy(if (article.read) .62f else 1f),
-                        fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 26.sp,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(if (article.read) "已读" else null, article.pubDate,
                         article.origin.toHttpUrlOrNull()?.host).joinToString(" · "),
-                        Modifier.padding(top = 7.dp), color = Jade, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Modifier.padding(top = 4.dp), color = if (article.read) Ink.copy(.6f) else Jade, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }

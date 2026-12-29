@@ -243,7 +243,7 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
         21.dp,dark = isSystemInDarkTheme()) {
         val eink = io.legado.app.help.config.AppConfig.isEInkMode
         Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 12.dp else 16.dp,
-            vertical = if (compact) 8.dp else 12.dp)) {
+            vertical = if (compact) 7.dp else 9.dp)) {
             Text(book.name,Modifier.fillMaxWidth().clickable(onClick = details),
                 color = Ink,fontSize = if (compact) 17.sp else 20.sp,lineHeight = if (compact) 22.sp else 25.sp,
                 fontWeight = FontWeight.Bold,maxLines = if (compact) 1 else 2,overflow = TextOverflow.Ellipsis,
@@ -261,7 +261,7 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                 val style = LocalShelf.current
                 if (style.show(ShelfOption.Progress)) {
                     val progress = entry.progress
-                    Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(5.dp).clip(CircleShape)
+                    Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).clip(CircleShape)
                         .background(accent.copy(.14f)).progressSemantics(progress)) {
                         if (progress > 0f) Spacer(Modifier.widthIn(min = 5.dp).fillMaxWidth(progress)
                             .fillMaxHeight().background(accent,CircleShape))
@@ -292,7 +292,7 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                     Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(18.dp),tint = Ink.copy(.42f))
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = if (compact) 6.dp else 10.dp),horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = if (compact) 5.dp else 7.dp),horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)) {
                 @Composable fun RowScope.action(name: String, primary: Boolean = false, invoke: () -> Unit) {
                     val shape = RoundedCornerShape(12.dp)
                     val interaction = remember { MutableInteractionSource() }

@@ -16,6 +16,10 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.utils.activity
 
 internal object InkGlass {
+    const val rowRadius = 18
+    const val rowGap = 8
+    const val rowInset = 12
+    const val settingHeight = 52
     fun opacity(base: Float, floor: Float) =
         (base + (10 - InkAppearance.transparency) / 100f).coerceIn(floor, 1f)
 
@@ -114,7 +118,7 @@ internal fun Context.inkHeader(label: String, close: () -> Unit) = LinearLayout(
     }, dp(56), dp(48))
 }
 
-internal fun View.inkCard(horizontal: Int = 14, vertical: Int = 4) {
+internal fun View.inkCard(horizontal: Int = InkGlass.rowInset, vertical: Int = InkGlass.rowGap / 2) {
     if (AppConfig.isEInkMode) return
     // Lists use quiet, lightly outlined surfaces; save frosted gradients for the chrome.
     background = GradientDrawable().apply {
@@ -135,7 +139,7 @@ internal fun RecyclerView.inkPreferences() {
     setTag(R.id.ink_preferences_styled, true)
     inkRows()
     fun style(row: View) {
-        row.minimumHeight = context.dp(56)
+        row.minimumHeight = context.dp(InkGlass.settingHeight)
         row.findViewById<TextView>(android.R.id.title)?.apply {
             setTextColor(InkPalette.text)
             textSize = 16f
