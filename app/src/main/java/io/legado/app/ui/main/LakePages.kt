@@ -40,7 +40,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
-import io.legado.app.ui.book.bookmark.AllBookmarkActivity
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
 import io.legado.app.ui.book.source.manage.BookSourceActivity
@@ -283,9 +282,11 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
             LakeArt(Modifier.fillMaxWidth().height(top + 166.dp),grid = true)
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
                 .padding(start = 16.dp,end = 16.dp,top = top + 16.dp,bottom = bottom + 112.dp)) {
-                ReadingCard(stats) { open("readingStats") }
-                ReadingShortcuts(host,listOf("${marks.size} 枚",stats?.let { "${it.books.size} 本" } ?: "—",
-                    usage?.let { size(it.books) } ?: "—","${marks.count { it.content.isNotBlank() }} 条"),{ open("readingHistory") }) { open("excerpts") }
+                ReadingCard(stats) { open("readingFootprint") }
+                GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
+                    SettingsLink("我的收藏", R.drawable.ic_bookmark,
+                        "${marks.size} 书签 · ${marks.count { it.content.isNotBlank() }} 书摘") { open("collection") }
+                }
                 SettingsGroup("常用设置") {
                     SettingsLink("外观设置", R.drawable.ic_image,
                         if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
@@ -306,26 +307,6 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,
                     fontSize = 13.sp, letterSpacing = 1.5.sp)
             }
-        }
-    }
-}
-
-@Composable
-private fun ReadingShortcuts(host: MainActivity, counts: List<String>, history: () -> Unit, excerpts: () -> Unit) {
-    GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            @Composable fun Entry(index: Int, label: String, icon: Int, action: () -> Unit) {
-                Column(Modifier.weight(1f).inkClick(tick = true, action = action).padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(painterResource(icon), null, Modifier.size(24.dp), tint = Jade)
-                    Text(label, color = Ink, fontSize = 13.sp, textAlign = TextAlign.Center)
-                    Text(counts[index],color = Ink.copy(.63f),fontSize = 11.sp,maxLines = 1)
-                }
-            }
-            Entry(0,"我的书签", R.drawable.ic_bookmark) { host.startActivity<AllBookmarkActivity>() }
-            Entry(1,"阅读记录", R.drawable.ic_history, history)
-            Entry(2,"离线缓存", R.drawable.ic_download_line) { host.startActivity<io.legado.app.ui.book.cache.CacheActivity>() }
-            Entry(3,"我的书摘", R.drawable.ic_edit,excerpts)
         }
     }
 }

@@ -122,9 +122,6 @@ private fun InteractionRow(label: String, enabled: Boolean, update: (Boolean) ->
 
 @Composable
 internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
-    var showShelf by remember { mutableStateOf(false) }
-    val shelf = remember(host) { ShelfStyle(host.getSharedPreferences("lake_shelf",0)) }
-    if (showShelf) ShelfAppearance(shelf) { showShelf = false }
     val style = InkAppearance
     var font by remember { mutableIntStateOf(host.getPrefInt(PreferKey.fontScale, 0)) }
     var icons by remember { mutableStateOf(false) }
@@ -166,9 +163,7 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
                     Text("恢复默认山水与玻璃", color = Jade)
                 }
             }
-            SettingsGroup("书架与封面") {
-                SettingsLink("书架样式",R.drawable.ic_shelf_grid,"九宫格、列表、3D 轮播") { showShelf = true }
-                SettingsLine()
+            SettingsGroup("封面") {
                 SettingsLink("封面设置", R.drawable.ic_lake_open_book) {
                     host.startActivity<ConfigActivity> { putExtra("configTag", ConfigTag.COVER_CONFIG) }
                 }

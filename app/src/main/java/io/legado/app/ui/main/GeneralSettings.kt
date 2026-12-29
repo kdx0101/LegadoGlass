@@ -78,9 +78,6 @@ internal fun GeneralSettings(host: MainActivity, back: () -> Unit) {
                     "自动检查章节更新", "启动时检查允许更新的网络书籍")
             }
             SettingsGroup("阅读习惯") {
-                ToggleRow(PreferKey.enableReadRecord, true, R.drawable.ic_history,
-                    "记录阅读时长", "关闭后保留已有统计和阅读进度")
-                SettingsLine()
                 ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,
                     "试读结束时询问加入书架", "关闭后退出试读不会自动收藏")
             }

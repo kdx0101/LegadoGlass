@@ -22,7 +22,6 @@ import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.ReadRecordShow
-import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.LocalConfig
 import io.legado.app.ui.book.search.SearchActivity
 import io.legado.app.utils.cnCompare
@@ -36,17 +35,13 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-internal fun ReadingHistory(host: MainActivity, books: List<Book>, libraryKey: Any, back: () -> Unit, statsPage: () -> Unit) {
-    val stats = readingStats()
-    val today = currentDay()
+internal fun ReadingHistory(host: MainActivity, books: List<Book>, libraryKey: Any,
+                            stats: ReadingStats?, today: LocalDate, enabled: Boolean, manage: () -> Unit) {
     val night = isSystemInDarkTheme()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var sort by rememberSaveable { mutableIntStateOf(LocalConfig.getInt("readRecordSort", 2)) }
     var query by rememberSaveable { mutableStateOf("") }
-    var options by remember { mutableStateOf(false) }
-    var enabled by remember { mutableStateOf(AppConfig.enableReadRecord) }
     var remove by remember { mutableStateOf<String?>(null) }
-    var clear by remember { mutableStateOf(false) }
     val list = rememberLazyListState()
     val rows = remember(stats?.books, query, sort) {
         val key = query.trim()
@@ -70,91 +65,63 @@ internal fun ReadingHistory(host: MainActivity, books: List<Book>, libraryKey: A
     // Key by the library emission; Book equality alone ignores cover and progress changes.
     val shelf = remember(libraryKey) { books.asReversed().associateBy { it.name } }
     val scope = rememberCoroutineScope()
-    PageFrame("阅读记录", back) {
-        if (stats == null) {
-            InkRipple()
-            return@PageFrame
+    if (stats == null) {
+        InkRipple()
+        return
+    }
+    LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding().shelfFade(0.dp, bottom, Paper),
+        contentPadding = PaddingValues(bottom = bottom + 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = night) {
+                TextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    placeholder = { Text("搜索阅读记录", color = Ink.copy(.55f)) },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(21.dp), tint = Jade) },
+                    trailingIcon = if (query.isEmpty()) null else {{ TextButton({ query = "" }) { Text("清除") } }},
+                    colors = TextFieldDefaults.colors(
+                        focusedTextColor = Ink, unfocusedTextColor = Ink,
+                        focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
+            }
         }
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().imePadding().shelfFade(0.dp, bottom, Paper),
-            contentPadding = PaddingValues(bottom = bottom + 112.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = night) {
-                    Column(Modifier.fillMaxWidth().inkClick(tick = true, action = statsPage).padding(18.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("阅读概览", Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                            Text("查看统计", color = Jade, fontSize = 13.sp)
-                            Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(17.dp), tint = Jade)
-                        }
-                        Spacer(Modifier.height(14.dp))
-                        Metrics("今日阅读" to duration(stats.days[today] ?: 0L),
-                            "累计阅读" to duration(stats.total), "读过书籍" to "${stats.books.size} 本")
-                    }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(2 to "最近阅读", 1 to "阅读时长", 0 to "书名").forEach { (id, title) ->
+                    Text(title, Modifier.clip(RoundedCornerShape(50))
+                        .background(if (sort == id) Jade else Jade.copy(.09f))
+                        .inkClick(tick = true) {
+                            sort = id
+                            LocalConfig.putInt("readRecordSort", id)
+                            scope.launch { list.scrollToItem(0) }
+                        }.padding(horizontal = 11.dp, vertical = 8.dp),
+                        color = if (sort == id) Paper else Ink, fontSize = 13.sp)
                 }
             }
-            item {
-                GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = night) {
-                    TextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        placeholder = { Text("搜索阅读记录", color = Ink.copy(.55f)) },
-                        leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(21.dp), tint = Jade) },
-                        trailingIcon = if (query.isEmpty()) null else {{ TextButton({ query = "" }) { Text("清除") } }},
-                        colors = TextFieldDefaults.colors(
-                            focusedTextColor = Ink, unfocusedTextColor = Ink,
-                            focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
-                }
+        }
+        if (!enabled) item { InkStatus("已暂停记录阅读时长", action = "管理") { manage() } }
+        if (rows.isEmpty()) item { InkStatus(if (query.isBlank()) "还没有阅读记录" else "没有找到相关书籍") }
+        grouped.forEach { (day, records) ->
+            if (day.isNotEmpty()) item(key = "date:$day") {
+                Text("$day · ${records.size} 本", color = Jade, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    listOf(2 to "最近阅读", 1 to "阅读时长", 0 to "书名").forEach { (id, title) ->
-                        Text(title, Modifier.clip(RoundedCornerShape(50))
-                            .background(if (sort == id) Jade else Jade.copy(.09f))
-                            .inkClick(tick = true) {
-                                sort = id
-                                LocalConfig.putInt("readRecordSort", id)
-                                scope.launch { list.scrollToItem(0) }
-                            }.padding(horizontal = 11.dp, vertical = 8.dp),
-                            color = if (sort == id) Paper else Ink, fontSize = 13.sp)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Bubble(R.drawable.ic_more, "记录管理") { options = true }
-                }
-            }
-            if (!enabled) item { InkStatus("已暂停记录阅读时长", action = "管理") { options = true } }
-            if (rows.isEmpty()) item { InkStatus(if (query.isBlank()) "还没有阅读记录" else "没有找到相关书籍") }
-            grouped.forEach { (day, records) ->
-                if (day.isNotEmpty()) item(key = "date:$day") {
-                    Text("$day · ${records.size} 本", color = Jade, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-                items(records, key = { "record:" + it.bookName }) { row ->
-                    val book = shelf[row.bookName]
-                    HistoryBook(row, book, today, { remove = row.bookName }) {
-                        if (book != null) host.startActivityForBook(book)
-                        else SearchActivity.start(host, row.bookName)
-                    }
+            items(records, key = { "record:" + it.bookName }) { row ->
+                val book = shelf[row.bookName]
+                HistoryBook(row, book, today, { remove = row.bookName }) {
+                    if (book != null) host.startActivityForBook(book)
+                    else SearchActivity.start(host, row.bookName)
                 }
             }
         }
     }
-    if (options) InkSheet({ options = false }) {
-        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("记录阅读时长", Modifier.weight(1f), color = Ink)
-            InkToggle(enabled) { enabled = it; AppConfig.enableReadRecord = it }
-        }
-        SettingRow("清空全部阅读记录", R.drawable.ic_clear_all) { options = false; clear = true }
-    }
-    val title = remove
-    if (clear || title != null) {
-        val close = { remove = null; clear = false }
-        InkConfirm(if (title == null) "清空全部阅读记录？" else "删除《$title》的记录？",
+    remove?.let { title ->
+        val close = { remove = null }
+        InkConfirm("删除《$title》的记录？",
             "将同时删除对应的累计时长和每日统计。书架和阅读进度不受影响。", "删除", close) {
             close()
-            host.lifecycleScope.launch(Dispatchers.IO) {
-                if (title == null) appDb.readRecordDao.clear() else appDb.readRecordDao.deleteByName(title)
-            }
+            host.lifecycleScope.launch(Dispatchers.IO) { appDb.readRecordDao.deleteByName(title) }
         }
     }
 }

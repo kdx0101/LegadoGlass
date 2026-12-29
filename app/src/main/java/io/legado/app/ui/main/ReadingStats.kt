@@ -125,9 +125,9 @@ internal fun ReadingCard(stats: ReadingStats?, open: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_lake_open_book), null, Modifier.size(19.dp), tint = Jade)
-                Text("阅读时光", Modifier.weight(1f).padding(start = 7.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("阅读足迹", Modifier.weight(1f).padding(start = 7.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(if (AppConfig.enableReadRecord) "本周" else "记录已关闭", color = Jade, fontSize = 12.sp)
-                Icon(painterResource(R.drawable.ic_arrow_right), "查看阅读统计", Modifier.size(18.dp), tint = Jade)
+                Icon(painterResource(R.drawable.ic_arrow_right), "查看阅读足迹", Modifier.size(18.dp), tint = Jade)
             }
             if (stats == null) InkRipple() else {
                 var selected by remember(today) { mutableIntStateOf(today.dayOfWeek.value - 1) }
@@ -253,37 +253,28 @@ private fun ReadingCalendar(stats: ReadingStats, today: LocalDate) {
 }
 
 @Composable
-internal fun ReadingDetails(history: () -> Unit, back: () -> Unit) {
-    val stats = readingStats()
-    val today = currentDay()
-    PageFrame("阅读统计", back) {
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        if (stats == null) InkRipple() else LazyColumn(
-            modifier = Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper),
-            contentPadding = PaddingValues(bottom = bottom + 112.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item { Trends(stats, today) }
-            item {
-                GlassPane(Modifier.fillMaxWidth(), 22.dp, dark = isSystemInDarkTheme()) {
-                    SettingRow("阅读记录", R.drawable.ic_history, history)
-                }
-            }
-            item { ReadingCalendar(stats, today) }
-            item {
-                Text("累计时长和排行含历史记录。天数与趋势仅统计本机升级后的阅读。",
-                    color = Ink.copy(.7f), fontSize = 12.sp, lineHeight = 18.sp)
-            }
-            item { Heading("阅读时长排行") }
-            if (stats.books.isEmpty()) item { InkStatus("暂无阅读记录") }
-            itemsIndexed(stats.books, key = { _, book -> book.bookName }) { i, book ->
-                GlassPane(Modifier.fillMaxWidth(), 18.dp, dark = isSystemInDarkTheme()) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text((i + 1).toString(), Modifier.padding(end = 12.dp), color = Jade, fontWeight = FontWeight.Bold)
-                        Text(book.bookName, Modifier.weight(1f).padding(end = 8.dp), maxLines = 2,
-                            overflow = TextOverflow.Ellipsis, color = Ink, fontSize = 15.sp)
-                        Text(duration(book.readTime),color = Jade, fontSize = 14.sp)
-                    }
+internal fun ReadingDetails(stats: ReadingStats?, today: LocalDate) {
+    val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    if (stats == null) InkRipple() else LazyColumn(
+        modifier = Modifier.fillMaxSize().shelfFade(0.dp, bottom, Paper),
+        contentPadding = PaddingValues(bottom = bottom + 112.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item { Trends(stats, today) }
+        item { ReadingCalendar(stats, today) }
+        item {
+            Text("累计时长和排行含历史记录。天数与趋势仅统计本机升级后的阅读。",
+                color = Ink.copy(.7f), fontSize = 12.sp, lineHeight = 18.sp)
+        }
+        item { Heading("阅读时长排行") }
+        if (stats.books.isEmpty()) item { InkStatus("暂无阅读记录") }
+        itemsIndexed(stats.books, key = { _, book -> book.bookName }) { i, book ->
+            GlassPane(Modifier.fillMaxWidth(), 18.dp, dark = isSystemInDarkTheme()) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text((i + 1).toString(), Modifier.padding(end = 12.dp), color = Jade, fontWeight = FontWeight.Bold)
+                    Text(book.bookName, Modifier.weight(1f).padding(end = 8.dp), maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, color = Ink, fontSize = 15.sp)
+                    Text(duration(book.readTime),color = Jade, fontSize = 14.sp)
                 }
             }
         }

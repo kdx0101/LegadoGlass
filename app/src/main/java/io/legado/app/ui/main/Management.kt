@@ -82,7 +82,7 @@ internal fun StoragePage(host: MainActivity, back: () -> Unit) {
             failed = true
         }
     }
-    ManagementFrame("数据管理", back) {
+    ManagementFrame("存储与缓存", back) {
         val stats = usage
         InkPanel(isSystemInDarkTheme(), Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
