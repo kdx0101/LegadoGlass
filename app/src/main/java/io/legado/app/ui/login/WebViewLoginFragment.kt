@@ -20,6 +20,8 @@ import io.legado.app.R
 import io.legado.app.base.BaseFragment
 import io.legado.app.constant.AppConst
 import io.legado.app.data.entities.BaseSource
+import io.legado.app.data.entities.RssSource
+import io.legado.app.ui.main.rssWebUrl
 import io.legado.app.databinding.FragmentWebViewLoginBinding
 import io.legado.app.help.http.CookieStore
 import io.legado.app.lib.theme.accentColor
@@ -41,7 +43,7 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
         setSupportToolbar(binding.titleBar.toolbar)
         io.legado.app.ui.main.inkPage(requireActivity(), view)
         viewModel.source?.let {
-            binding.titleBar.title = "书源登录"
+            binding.titleBar.title = if (it is RssSource) "订阅源登录" else "书源登录"
             binding.titleBar.toolbar.subtitle = it.getTag()
             initWebView(it)
         }
@@ -67,9 +69,14 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun initWebView(source: BaseSource) {
+        val rssLogin = source is RssSource
         binding.progressBar.fontColor = accentColor
         binding.webView.settings.apply {
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            mixedContentMode = if (rssLogin) WebSettings.MIXED_CONTENT_NEVER_ALLOW else WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            if (rssLogin) {
+                allowFileAccess = false
+                allowContentAccess = false
+            }
             domStorageEnabled = true
             useWideViewPort = true
             loadWithOverviewMode = true
@@ -81,16 +88,23 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
             }
         }
         val cookieManager = CookieManager.getInstance()
+        fun saveLoginCookie(url: String?) {
+            if (rssLogin) {
+                // Do not map cookies from unrelated redirect hosts to the source's domain.
+                val address = url?.let(::rssWebUrl) ?: return
+                CookieStore.setCookie(address, cookieManager.getCookie(address))
+            } else {
+                CookieStore.setCookie(source.getKey(), cookieManager.getCookie(url))
+            }
+        }
         binding.webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                val cookie = cookieManager.getCookie(url)
-                CookieStore.setCookie(source.getKey(), cookie)
+                saveLoginCookie(url)
                 super.onPageStarted(view, url, favicon)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
-                val cookie = cookieManager.getCookie(url)
-                CookieStore.setCookie(source.getKey(), cookie)
+                saveLoginCookie(url)
                 if (checking) {
                     activity?.finish()
                 }
@@ -130,7 +144,7 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
                 handler: SslErrorHandler?,
                 error: SslError?
             ) {
-                handler?.proceed()
+                if (rssLogin) handler?.cancel() else handler?.proceed()
             }
         }
         binding.webView.webChromeClient = object : WebChromeClient() {
@@ -148,6 +162,11 @@ class WebViewLoginFragment : BaseFragment(R.layout.fragment_web_view_login) {
     private fun loadUrl(source: BaseSource) {
         val loginUrl = source.loginUrl ?: return
         val absoluteUrl = NetworkUtils.getAbsoluteURL(source.getKey(), loginUrl)
+        if (source is RssSource && rssWebUrl(absoluteUrl) == null) {
+            checking = false
+            binding.titleBar.snackbar("订阅源登录地址无效，仅支持 HTTP(S)")
+            return
+        }
         binding.webView.loadUrl(absoluteUrl, viewModel.headerMap)
     }
 

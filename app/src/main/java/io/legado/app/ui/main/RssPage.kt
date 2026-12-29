@@ -184,9 +184,12 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
         val source = sources.find { it.sourceUrl == from && it.enabled }
         val starred = stars.any { it.origin == from && it.link == href }
         article?.let { row ->
-            Dialog(onDismissRequest = { link = null },
+            // New articles always open in water-ink reading. Both system Back and
+            // the reader toolbar return from web mode before closing the article.
+            var webMode by remember(from, href) { mutableStateOf(false) }
+            Dialog(onDismissRequest = { if (webMode) webMode = false else link = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-                ArticlePage(host, row, source, starred, { link = null }) { copy ->
+                ArticlePage(host, row, source, starred, { link = null }, webMode, { webMode = it }) { copy ->
                     scope.launch(Dispatchers.IO) {
                         if (starred) appDb.rssStarDao.delete(from, href)
                         else appDb.rssStarDao.insert(copy.toStar())

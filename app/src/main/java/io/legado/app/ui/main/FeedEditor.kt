@@ -19,7 +19,12 @@ import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
 import kotlinx.coroutines.*
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import io.legado.app.help.source.removeSortCache
+import io.legado.app.model.SharedJsScope
+import io.legado.app.ui.login.SourceLoginActivity
+import io.legado.app.utils.NetworkUtils
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
@@ -36,9 +41,120 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
     var group by rememberSaveable { mutableStateOf(source.sourceGroup.orEmpty()) }
     var url by rememberSaveable { mutableStateOf(source.sourceUrl) }
     var enabled by rememberSaveable { mutableStateOf(source.enabled) }
+    // RssSource.equals compares only the URL; editing a rule on the same source must recompose.
+    var rules by rememberSaveable(source.sourceUrl) {
+        mutableStateOf(source.copy(), referentialEqualityPolicy())
+    }
+    var ruleAddress by rememberSaveable { mutableStateOf(false) }
+    var ruleTab by rememberSaveable { mutableIntStateOf(0) }
+    var testing by remember { mutableStateOf(false) }
+    var testJob by remember { mutableStateOf<Job?>(null) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var confirmTest by remember { mutableStateOf(false) }
+    var confirmLogin by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val normalMode = if (adding) "订阅地址" else "管理订阅"
+    fun openRules() {
+        ruleAddress = true
+        ruleTab = 0
+        error = null
+        testResult = null
+        mode = "高级规则"
+    }
+    fun draft(): RssSource? {
+        val address = rssDraftAddress(url, source.sourceUrl, ruleAddress)
+        if (address == null) {
+            error = if (ruleAddress) "请输入有效的网址或高级地址规则" else "请输入有效的 HTTP 或 HTTPS 地址"
+            return null
+        }
+        return buildRssDraft(rules, address, name, group, enabled)
+    }
+    fun save(login: Boolean = false) {
+        if (saving || testing) return
+        val updated = draft() ?: return
+        if (login) {
+            if (updated.loginUrl.isNullOrBlank()) {
+                error = "请填写登录地址或登录脚本"
+                return
+            }
+            if (updated.loginUi.isNullOrBlank()) {
+                val loginAddress = NetworkUtils.getAbsoluteURL(updated.sourceUrl, updated.loginUrl!!)
+                if (rssWebUrl(loginAddress) == null) {
+                    error = "网页登录需要 HTTP(S) 地址；脚本登录请填写登录 UI"
+                    return
+                }
+            } else if (updated.loginUi() == null) {
+                error = "登录 UI 必须是有效的 JSON 配置"
+                return
+            }
+        }
+        val inspect = !ruleAddress && updated.sourceUrl != source.sourceUrl && updated.enabled
+        saving = true
+        error = null
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    if (inspect) {
+                        val meta = try { withTimeoutOrNull(5000) { inspectFeed(updated.sourceUrl) } }
+                            catch (_: java.io.IOException) { null }
+                        if (updated.sourceName.isBlank()) updated.sourceName = meta?.first.orEmpty()
+                        updated.sourceIcon = meta?.second.orEmpty()
+                    }
+                    if (updated.sourceName.isBlank()) {
+                        updated.sourceName = rssWebUrl(updated.sourceUrl)?.toHttpUrlOrNull()?.host ?: updated.sourceUrl
+                    }
+                    // A rule can keep the same category text while changing the JS library or headers.
+                    if (ruleAddress || source.sourceUrl != updated.sourceUrl) {
+                        source.removeSortCache()
+                        updated.removeSortCache()
+                        if (source.jsLib != updated.jsLib) SharedJsScope.remove(source.jsLib)
+                    }
+                    if (ruleAddress || !updated.equal(source)) updated.lastUpdateTime = System.currentTimeMillis()
+                    saveSubscription(source, updated)
+                }
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                error = if (e is IllegalStateException) e.message else "保存失败，请确认地址或收藏是否冲突"
+                saving = false
+                return@launch
+            }
+            if (login) {
+                try {
+                    host.startActivity(Intent(host, SourceLoginActivity::class.java)
+                        .putExtra("type", "rssSource").putExtra("key", updated.sourceUrl))
+                } catch (_: android.content.ActivityNotFoundException) {
+                    android.widget.Toast.makeText(host, "订阅已保存，无法打开登录页面", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+            close()
+        }
+    }
+    fun testRules() {
+        if (saving || testing) return
+        val updated = draft() ?: return
+        testing = true
+        error = null
+        testResult = null
+        testJob = scope.launch {
+            try {
+                testResult = withContext(Dispatchers.IO) {
+                    withTimeoutOrNull(35000) { probeRssDraft(updated) }
+                } ?: "测试超时，请检查网络或订阅规则"
+            } catch (e: CancellationException) {
+                testResult = "测试已取消"
+                throw e
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                // Rule exceptions can embed request URLs, headers and credentials. Keep the status local and concise.
+                testResult = "测试失败：${e.javaClass.simpleName}，请检查地址、网络或规则"
+            } finally {
+                testing = false
+                testJob = null
+            }
+        }
+    }
     fun preview(text: String, config: Boolean = false) {
         val raw = text.trim().removePrefix("\uFEFF").trim()
         if (!config && rssWebUrl(raw) != null && !raw.endsWith(".json", true)) {
@@ -98,12 +214,19 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
         }
     }
     val qr = rememberLauncherForActivityResult(QrCodeResult()) { it?.let { result -> preview(result) } }
-    InkSheet({ if (!saving) close() }) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+    InkSheet({
+        if (!saving && !testing) {
+            if (mode == "高级规则") mode = normalMode else close()
+        }
+    }) {
+        val bodyModifier = if (mode == "高级规则") Modifier.fillMaxWidth()
+            else Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        Column(bodyModifier.padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(mode, fontSize = 21.sp, color = Ink, fontFamily = FontFamily.Serif)
             if (mode == "添加订阅") {
                 SettingsLink("添加 RSS / Atom 地址", R.drawable.ic_add) { mode = "订阅地址" }
+                SettingsLink("高级规则源", R.drawable.ic_edit, "自定义规则") { openRules() }
                 SettingsLink("网络导入", R.drawable.ic_outline_cloud_24, "订阅源配置链接") { mode = "网络导入" }
                 SettingsLink("本地导入", R.drawable.ic_folder_outline, "JSON / OPML") { file.launch(arrayOf("*/*")) }
                 SettingsLink("剪贴板导入", R.drawable.ic_copy) {
@@ -112,9 +235,47 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
                 }
                 SettingsLink("二维码导入", R.drawable.ic_scan) { qr.launch(null) }
                 Text("订阅规则可能包含脚本，请仅导入可信配置。", color = Ink.copy(.65f), fontSize = 13.sp)
+            } else if (mode == "高级规则") {
+                Text("进阶配置 · 仅信任来源的规则。启用后刷新会执行请求及脚本。",
+                    color = Ink.copy(.65f), fontSize = 13.sp)
+                PersonalTabs(listOf("基础", "列表", "正文", "请求"), ruleTab, {
+                    if (!saving && !testing) { ruleTab = it; testResult = null; error = null }
+                }, Modifier.fillMaxWidth())
+                key(ruleTab) {
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RssRuleFields(
+                        ruleTab, rules, url, name, group, enabled,
+                            changeUrl = { if (!saving && !testing) { url = it; testResult = null } },
+                            changeName = { if (!saving && !testing) { name = it; testResult = null } },
+                            changeGroup = { if (!saving && !testing) { group = it; testResult = null } },
+                            changeEnabled = { if (!saving && !testing) { enabled = it; testResult = null } },
+                            change = { if (!saving && !testing) { rules = it; testResult = null } }
+                        )
+                    }
+                }
+                if (!rules.loginUrl.isNullOrBlank()) {
+                    TextButton({ confirmLogin = true }, enabled = !saving && !testing) {
+                        Text("保存并登录", color = Jade)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton({ mode = normalMode; error = null }, enabled = !saving && !testing) {
+                        Text("返回", color = Ink)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton({ if (testing) testJob?.cancel() else confirmTest = true }, enabled = !saving) {
+                        Text(if (testing) "取消测试" else "测试规则", color = Jade)
+                    }
+                    Button({ save() }, enabled = !saving && !testing,
+                        colors = ButtonDefaults.buttonColors(containerColor = Jade)) {
+                        Text(if (saving) "保存中…" else "保存", color = Paper)
+                    }
+                }
+                testResult?.let { Text(it, color = Ink, fontSize = 13.sp, maxLines = 6, overflow = TextOverflow.Ellipsis) }
             } else {
                 val network = mode == "网络导入"
-                InkInput(url, if (network) "配置链接" else "订阅地址") { url = it }
+                InkInput(url, if (network) "配置链接" else "订阅地址", lines = if (!network && ruleAddress) 3 else 1) { url = it }
                 if (!network) {
                     InkInput(name, "名称（留空自动识别）") { name = it }
                     InkInput(group, "分组（选填）") { group = it }
@@ -122,12 +283,22 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
                         Text("启用订阅", Modifier.weight(1f), color = Ink)
                         InkToggle(enabled) { enabled = it }
                     }
+                    SettingsLink("高级规则", R.drawable.ic_edit, if (ruleAddress) "已展开进阶配置" else "列表 · 正文 · 登录") { openRules() }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!adding) TextButton(remove, enabled = !saving) { Text("删除", color = MaterialTheme.colorScheme.error) }
                     Spacer(Modifier.weight(1f))
                     TextButton({
-                        if (!adding) close() else { mode = "添加订阅"; error = null; url = "" }
+                        if (!adding) close() else {
+                            mode = "添加订阅"
+                            error = null
+                            url = ""
+                            name = source.sourceName
+                            group = source.sourceGroup.orEmpty()
+                            enabled = source.enabled
+                            rules = source.copy()
+                            ruleAddress = false
+                        }
                     }, enabled = !saving) { Text(if (adding) "返回" else "取消", color = Ink) }
                     Button(enabled = !saving, colors = ButtonDefaults.buttonColors(containerColor = Jade),
                         onClick = {
@@ -135,38 +306,24 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
                                 preview(url, true)
                                 return@Button
                             }
-                            val address = if (!adding && url == source.sourceUrl) url else rssWebUrl(url)
-                            if (address == null) {
-                                error = "请输入有效的 HTTP 或 HTTPS 地址"
-                                return@Button
-                            }
-                            saving = true
-                            val draft = source.copy(sourceUrl = address, sourceGroup = group.trim(),
-                                sourceName = name.trim(), enabled = enabled)
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO) {
-                                        if (address != source.sourceUrl && draft.enabled) {
-                                            val meta = try { withTimeoutOrNull(5000) { inspectFeed(address) } }
-                                                catch (_: java.io.IOException) { null }
-                                            if (draft.sourceName.isBlank()) draft.sourceName = meta?.first.orEmpty()
-                                            draft.sourceIcon = meta?.second.orEmpty()
-                                        }
-                                        if (draft.sourceName.isBlank()) draft.sourceName = address.toHttpUrlOrNull()?.host ?: address
-                                        saveSubscription(source, draft)
-                                    }
-                                    close()
-                                } catch (e: Exception) {
-                                    currentCoroutineContext().ensureActive()
-                                    error = if (e is IllegalStateException) e.message else "保存失败，请确认地址或收藏是否冲突"
-                                    saving = false
-                                }
-                            }
+                            save()
                         }) { Text(if (saving) "保存中…" else if (network) "预览" else "保存", color = Paper) }
                 }
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+    }
+    if (confirmTest) InkConfirm("测试订阅规则",
+        "将实际请求订阅地址并运行已填写的规则脚本，可能使用现有登录状态。测试器不会主动保存订阅或文章，请只测试可信规则。",
+        "开始测试", { confirmTest = false }, destructive = false) {
+        confirmTest = false
+        testRules()
+    }
+    if (confirmLogin) InkConfirm("保存并登录",
+        "先保存当前订阅配置，再打开登录页面。登录规则可能运行脚本，请确认来源可信。",
+        "继续", { confirmLogin = false }, destructive = false) {
+        confirmLogin = false
+        save(login = true)
     }
 }
 

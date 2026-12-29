@@ -16,6 +16,7 @@ import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.AppLog
 import io.legado.app.data.entities.BaseSource
+import io.legado.app.data.entities.RssSource
 import io.legado.app.data.entities.rule.RowUi
 import io.legado.app.databinding.DialogLoginBinding
 import io.legado.app.databinding.ItemFilletTextBinding
@@ -57,7 +58,7 @@ class SourceLoginDialog : BaseDialogFragment(R.layout.dialog_login, true) {
         val source = viewModel.source ?: return
         io.legado.app.ui.main.inkDialog(view,binding.toolBar)
         binding.vwBg.inkSurface(26)
-        binding.toolBar.title = "书源登录"
+        binding.toolBar.title = if (source is RssSource) "订阅源登录" else "书源登录"
         binding.toolBar.subtitle = source.getTag()
         binding.toolBar.setNavigationIcon(R.drawable.ic_arrow_back)
         binding.toolBar.setNavigationOnClickListener { dismiss() }
