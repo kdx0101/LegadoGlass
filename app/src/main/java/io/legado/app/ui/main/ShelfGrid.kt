@@ -181,6 +181,7 @@ internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: 
 @Composable
 internal fun ShelfControls(entries: List<ShelfEntry>, filter: Int, choose: (Int) -> Unit) {
     val count = entries.size
+    val allLabel = shelfAllFilterLabel(count, LocalShelf.current.show(ShelfOption.Summary))
     var advanced by remember { mutableStateOf(false) }
     if (advanced) AdvancedShelfFilter(filter,{ advanced = false },choose)
     val quick = listOf(0,16,1,2)
@@ -190,7 +191,7 @@ internal fun ShelfControls(entries: List<ShelfEntry>, filter: Int, choose: (Int)
             BoxWithConstraints(Modifier.weight(1f)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
                     horizontalArrangement = Arrangement.SpaceEvenly) {
-                listOf("全部 $count","有更新 ${entries.count { it.hasUpdates }}","在读","待读").forEachIndexed { i, name ->
+                listOf(allLabel,"有更新 ${entries.count { it.hasUpdates }}","在读","待读").forEachIndexed { i, name ->
                     val selected = filter == quick[i]
                     Box(Modifier.heightIn(min = 44.dp).selectable(selected,role = Role.Tab) { if (!selected) view.inkTick(); choose(quick[i]) },
                         contentAlignment = Alignment.Center) {

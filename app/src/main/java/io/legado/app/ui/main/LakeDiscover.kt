@@ -615,7 +615,7 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
     val dark = isSystemInDarkTheme()
     fun List<ExploreKind>.isFilter() = all { it.type == "select" && it.chars?.isJsonArray == true }
     val filters = rows.takeWhile { it.isFilter() }
-    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(),contentPadding = PaddingValues(15.dp,12.dp,15.dp,110.dp),
+    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(),contentPadding = PaddingValues(15.dp,12.dp,15.dp,(PRIMARY_DOCK_OCCUPIED + 18).dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         sources.forEach { row ->
             val opened = row == selected && !collapsed
@@ -790,7 +790,7 @@ private fun DiscoveryResults(model: DiscoveryModel, saved: Set<Pair<String,Strin
             }
         }
         LazyColumn(Modifier.fillMaxSize().shelfFade(0.dp,bottom,paper), state = list,
-            contentPadding = PaddingValues(start = 14.dp,end = 14.dp,top = 12.dp,bottom = bottom + 110.dp)) {
+            contentPadding = PaddingValues(start = 14.dp,end = 14.dp,top = 12.dp,bottom = bottom + (PRIMARY_DOCK_OCCUPIED + 18).dp)) {
             if (grid) itemsIndexed(data.chunked(3)) { index,row ->
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp),horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     row.forEachIndexed { i,b ->

@@ -167,9 +167,11 @@ internal fun LakeHome(host: MainActivity) {
             if (searching && page in pages) {
                 ShelfSearch(host,searchModel,books,seed) { searching = false; seed = "" }
             } else if (page in pages && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
-                val height = 68.dp
+                val height = PRIMARY_DOCK_HEIGHT.dp
+                val tabInset = 4.dp
+                val tabRadius = (height - tabInset * 2) / 2
                 Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 12.dp).widthIn(max = 450.dp)
+                    .padding(horizontal = 16.dp, vertical = PRIMARY_DOCK_MARGIN.dp).widthIn(max = 450.dp)
                     .fillMaxWidth().height(height),verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassPane(Modifier.weight(1f).fillMaxHeight(),height / 2,layer,dark,navigation = true) {
@@ -178,8 +180,8 @@ internal fun LakeHome(host: MainActivity) {
                             val width = maxWidth / pages.size
                             val x = animateDpAsState(width * active, if (InkAppearance.motionEnabled) spring(.82f, 470f) else androidx.compose.animation.core.snap(), label = "active tab")
                             Spacer(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.roundToPx(), 0) }
-                                .width(width).fillMaxHeight().padding(5.dp)
-                                .background(Jade.copy(.135f), RoundedCornerShape(29.dp)))
+                                .width(width).fillMaxHeight().padding(tabInset)
+                                .background(Jade.copy(.135f), RoundedCornerShape(tabRadius)))
                         }
                         Row(Modifier.fillMaxSize(),verticalAlignment = Alignment.CenterVertically) {
                             pages.forEachIndexed { i, destination ->
@@ -193,7 +195,7 @@ internal fun LakeHome(host: MainActivity) {
                                     animationSpec = if (InkAppearance.motionEnabled) tween(150) else snap(), label = "ink")
                                 val scale by animateFloatAsState(if (selected) 1.08f else 1f,
                                     if (InkAppearance.motionEnabled) spring() else snap(), label = "tab")
-                                Column(Modifier.weight(1f).fillMaxHeight().padding(5.dp).clip(RoundedCornerShape(29.dp))
+                                Column(Modifier.weight(1f).fillMaxHeight().padding(tabInset).clip(RoundedCornerShape(tabRadius))
                                     .inkClick(tick = !selected) {
                                     if (selected && i == 0) scope.launch {
                                         // The fixed 3D shelf has no lazy grid to scroll.
@@ -205,7 +207,7 @@ internal fun LakeHome(host: MainActivity) {
                                     else go(destination)
                                 },horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                                     Icon(painterResource(icon), null, Modifier.size(22.dp).scale(scale), tint = tint)
-                                    Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text(label, color = tint, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                                 }
                             }
                         }
@@ -213,7 +215,7 @@ internal fun LakeHome(host: MainActivity) {
                     GlassPane(Modifier.size(height),height / 2,layer,dark,navigation = true) {
                         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                         IconButton({ searching = true }, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
-                            Icon(painterResource(R.drawable.ic_search), "搜索书籍", Modifier.size(28.dp), tint = Ink)
+                            Icon(painterResource(R.drawable.ic_search), "搜索书籍", Modifier.size(26.dp), tint = Ink)
                         }
                     }
                 }
@@ -622,7 +624,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
             // A fixed viewport: the summary and filters never move under the toolbar.
             // The cover consumes only the space left above the bottom dock and details.
             Column(Modifier.fillMaxSize().background(shelfPaper)
-                .padding(bottom = bottom + 94.dp)) {
+                .padding(bottom = bottom + (PRIMARY_DOCK_OCCUPIED + 2).dp)) {
                 toolbar()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     LakeArt(Modifier.fillMaxWidth().height(180.dp), carousel = true)
@@ -636,7 +638,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
             LazyVerticalGrid(GridCells.Fixed(count), state = grid,
                 modifier = Modifier.fillMaxSize().background(shelfPaper)
                     .then(if (standard) Modifier.shelfFade(0.dp, bottom, shelfPaper) else Modifier),
-                contentPadding = PaddingValues(bottom = bottom + 104.dp)) {
+                contentPadding = PaddingValues(bottom = bottom + (PRIMARY_DOCK_OCCUPIED + 12).dp)) {
 
                 stickyHeader(key = "toolbar") { toolbar() }
                 item(span = { GridItemSpan(maxLineSpan) }, key = "header") {

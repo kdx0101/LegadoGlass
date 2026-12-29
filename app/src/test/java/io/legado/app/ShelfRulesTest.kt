@@ -69,6 +69,13 @@ class ShelfRulesTest {
         assertTrue(carouselCoverWidth(384f, 400f, 0) < carouselCoverWidth(384f, 400f, 2))
     }
 
+    @Test fun shelfSummaryAvoidsDuplicateCountsWithoutLosingHiddenSummaryCount() {
+        assertEquals("全部", shelfAllFilterLabel(8, true))
+        assertEquals("全部 8", shelfAllFilterLabel(8, false))
+        assertEquals("全部 0", shelfAllFilterLabel(0, false))
+        assertEquals(86, PRIMARY_DOCK_OCCUPIED)
+    }
+
     @Test fun primaryDockRoutesExcludeSecondarySettings() {
         assertEquals(listOf("shelf", "discover", "settings"), primaryShelfRoutes(true))
         assertEquals(listOf("shelf", "settings"), primaryShelfRoutes(false))

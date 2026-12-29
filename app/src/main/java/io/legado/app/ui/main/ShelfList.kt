@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.*
 internal fun Modifier.shelfFade(top: Dp, bottom: Dp, paper: Color) = drawWithCache {
     val fade = Brush.verticalGradient(
         0f to paper.copy(alpha = 0f), .52f to paper.copy(alpha = .94f), 1f to paper,
-        startY = (size.height - (bottom + 120.dp).toPx()).coerceAtLeast(0f),
+        startY = (size.height - (bottom + (PRIMARY_DOCK_OCCUPIED + 28).dp).toPx()).coerceAtLeast(0f),
         endY = size.height
     )
     // Keep scrolling text fully hidden behind the system icons, then fade below the inset.

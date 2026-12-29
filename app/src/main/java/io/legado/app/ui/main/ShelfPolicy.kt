@@ -96,5 +96,13 @@ internal fun shelfToolbarCompact(heroTopPx: Int?, toolbarHeightPx: Int,
                                  thresholdPx: Int, scrolledBeyondHero: Boolean): Boolean =
     heroTopPx?.let { it < toolbarHeightPx - thresholdPx } ?: scrolledBeyondHero
 
+// The shared primary-page dock and its content reserves use the same dimensions.
+internal const val PRIMARY_DOCK_HEIGHT = 62
+internal const val PRIMARY_DOCK_MARGIN = 12
+internal const val PRIMARY_DOCK_OCCUPIED = PRIMARY_DOCK_HEIGHT + 2 * PRIMARY_DOCK_MARGIN
+
+internal fun shelfAllFilterLabel(count: Int, summaryVisible: Boolean): String =
+    if (summaryVisible) "全部" else "全部 $count"
+
 internal fun primaryShelfRoutes(showDiscovery: Boolean): List<String> =
     if (showDiscovery) listOf("shelf", "discover", "settings") else listOf("shelf", "settings")

@@ -416,7 +416,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             LakeArt(Modifier.fillMaxWidth().height(top + 166.dp),grid = true)
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
-                .padding(start = 16.dp,end = 16.dp,top = top + 16.dp,bottom = bottom + 112.dp)) {
+                .padding(start = 16.dp,end = 16.dp,top = top + 16.dp,bottom = bottom + (PRIMARY_DOCK_OCCUPIED + 20).dp)) {
                 ReadingCard(stats) { open("readingFootprint") }
                 GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
                     SettingsLink("我的收藏", R.drawable.ic_bookmark,
