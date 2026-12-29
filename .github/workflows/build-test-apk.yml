@@ -1,20 +1,38 @@
-name: Build slim APK
+name: Mozhou signed APK
 on:
   push:
-    branches:
-      - dot/build-apk-20261229
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'modules/**'
+      - 'gradle/**'
+      - '*.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build-test-apk.yml'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: '发布新版本到 GitHub Releases（请先递增版本号和版本代码）'
+        type: boolean
+        default: false
+      notes:
+        description: '应用内更新说明'
+        type: string
+        required: false
+
 permissions:
   contents: read
+
 jobs:
   build:
+    if: github.repository == 'kdx0101/LegadoGlass' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: '17'
@@ -37,17 +55,116 @@ jobs:
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
       - name: Build slim debug APK
         run: bash ./gradlew :app:assembleAppDebug -PnovelSlim=true --no-daemon --stacktrace --max-workers=2
-      - name: Verify debug APK
-        shell: bash
+      - name: Prepare isolated signing input
         run: |
           set -euo pipefail
-          apk="$(find app/build/outputs/apk/app/debug -maxdepth 1 -name '*.apk' -type f -print -quit)"
-          test -n "$apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk"
-          sha256sum "$apk"
-      - uses: actions/upload-artifact@v4
+          mkdir staging
+          cp app/build/outputs/apk/app/debug/*.apk staging/input.bin
+          cp app/mozhou-version.properties staging/
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: Mozhou-slim-APK
-          path: app/build/outputs/apk/app/debug/*.apk
+          name: signing-input
+          path: staging/
+          retention-days: 1
           if-no-files-found: error
-          retention-days: 7
+
+  sign:
+    needs: build
+    environment: mozhou-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.verify.outputs.version }}
+      code: ${{ steps.verify.outputs.code }}
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      # No checkout or Gradle execution on the signing runner.
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: signing-input
+      - name: Verify application identity before signing
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          fi
+          version=$(sed -n 's/^version=//p' mozhou-version.properties)
+          code=$(sed -n 's/^code=//p' mozhou-version.properties)
+          [[ "$version" =~ ^V[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[0-9]+$ ]]
+          "$tools/aapt" dump badging input.bin > badging.txt
+          grep -F "package: name='io.legado.app.glass.debug' versionCode='$code' versionName='$version'" badging.txt
+          if grep -q '^application-debuggable' badging.txt; then exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "CODE=$code" >> "$GITHUB_ENV"
+          echo "TOOLS=$tools" >> "$GITHUB_ENV"
+      - name: Replace runner debug signature with Mozhou signing certificate
+        env:
+          SIGNING_P12: ${{ secrets.MOZHOU_SIGNING_P12 }}
+          SIGNING_PASSWORD: ${{ secrets.MOZHOU_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/mozhou.XXXXXXXX")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "${SIGNING_P12:?Missing signing key}" | base64 --decode > "$key"
+          unset SIGNING_P12
+          mkdir signed
+          "$TOOLS/apksigner" sign --ks "$key" --ks-type PKCS12 \
+            --ks-pass env:SIGNING_PASSWORD --key-pass env:SIGNING_PASSWORD \
+            --v4-signing-enabled false --out "signed/Mozhou-$VERSION.apk" input.bin
+      - name: Require the exact V1.0.2 signing certificate
+        id: verify
+        run: |
+          set -euo pipefail
+          apk="signed/Mozhou-$VERSION.apk"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee cert.txt
+          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' cert.txt)
+          [[ "$actual" == '20cbc0d017f5354e27d5b124efd556469fc79b20255ef71f462fea6526ac7bd5' ]]
+          digest=$(sha256sum "$apk" | cut -d' ' -f1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Mozhou $VERSION ($CODE) · SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: Mozhou-signed-${{ steps.verify.outputs.version }}
+          path: signed/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: sign
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: mozhou-publish
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: Mozhou-signed-${{ needs.sign.outputs.version }}
+      - name: Publish immutable version and verify GitHub asset digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.sign.outputs.version }}
+          CODE: ${{ needs.sign.outputs.code }}
+          DIGEST: ${{ needs.sign.outputs.digest }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          apk="Mozhou-$VERSION.apk"
+          echo "$DIGEST  $apk" | sha256sum -c -
+          [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          [[ "$latest" =~ ^V[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$VERSION" != "$latest" && "$(printf '%s\n' "$latest" "$VERSION" | sort -V | tail -1)" == "$VERSION" ]]
+          old=$(gh api "repos/$GH_REPO/contents/app/mozhou-version.properties?ref=$latest" --jq .content | base64 -d | sed -n 's/^code=//p')
+          [[ "$old" =~ ^[0-9]+$ && "$CODE" -gt "$old" ]]
+          if gh api "repos/$GH_REPO/git/ref/tags/$VERSION" >/dev/null 2>&1; then exit 1; fi
+          gh release create "$VERSION" "$apk" --target "$GITHUB_SHA" --draft \
+            --title "墨舟 $VERSION" --notes "${NOTES:-墨舟 $VERSION} · SHA-256 $DIGEST"
+          id=$(gh release view "$VERSION" --json databaseId --jq .databaseId)
+          [[ "$(gh api "repos/$GH_REPO/releases/$id/assets" --jq '.[0].digest')" == "sha256:$DIGEST" ]]
+          gh release edit "$VERSION" --draft=false --latest
