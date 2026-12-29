@@ -11,7 +11,7 @@ internal data class MozhouRelease(
     val url get() = "$RELEASES/download/$tag/Mozhou-$tag.apk"
 
     companion object {
-        const val REPO = "kdx0101/LegadoGlass"
+        const val REPO = "kdx0101/Mozhou-Reader"
         const val RELEASES = "https://github.com/$REPO/releases"
         const val AUTO = "mozhouAutoUpdate"
         private val pattern = Regex("V(0|[1-9][0-9]{0,8})[.](0|[1-9][0-9]{0,8})[.](0|[1-9][0-9]{0,8})")

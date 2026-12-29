@@ -30,7 +30,7 @@ class MozhouReleaseTest {
         asset().copyVerified("abc".byteInputStream(), output) { percent = it }
         assertEquals("abc", output.toString())
         assertEquals(100, percent)
-        assertEquals("https://github.com/kdx0101/LegadoGlass/releases/download/V1.0.2/Mozhou-V1.0.2.apk", asset().url)
+        assertEquals("https://github.com/kdx0101/Mozhou-Reader/releases/download/V1.0.2/Mozhou-V1.0.2.apk", asset().url)
     }
 
     @Test fun rejectsCorruptionAndWrongSize() {
