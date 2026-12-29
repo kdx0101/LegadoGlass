@@ -131,13 +131,8 @@ internal fun AdvancedSettings(open: (String) -> Unit, back: () -> Unit) {
             SettingsGroup("网络与书源") {
                 SettingsLink("网络与书源工具", R.drawable.ic_network_check, "并发、网络引擎、规则调试") { open("networkTools") }
             }
-            SettingsGroup("应用") {
-                SettingsLink("应用管理", R.drawable.ic_update, "日志与更新") { open("application") }
-                SettingsLine()
-                SettingsLink("关于墨舟", R.drawable.ic_lake_open_book,
-                    io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-', '.')) {
-                    open("about")
-                }
+            SettingsGroup("诊断") {
+                SettingsLink("日志管理", R.drawable.ic_history, "运行、崩溃与诊断日志") { open("logManagement") }
             }
         }
     }

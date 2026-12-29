@@ -457,7 +457,14 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
                     SettingsLink("存储与缓存", R.drawable.ic_folder_outline, usage?.let { size(it.total) }) { open("storage") }
                 }
                 SettingsGroup("其他") {
-                    SettingsLink("高级设置", R.drawable.ic_more, "规则、日志与关于") { open("advancedSettings") }
+                    SettingsLink("高级设置", R.drawable.ic_more, "规则、网络与日志") { open("advancedSettings") }
+                    SettingsLine()
+                    SettingsLink("版本与更新", R.drawable.ic_update,
+                        io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-', '.')) {
+                        open("versionUpdate")
+                    }
+                    SettingsLine()
+                    SettingsLink("关于墨舟", R.drawable.ic_lake_open_book, "开源许可与声明") { open("about") }
                 }
                 Text(host.getString(R.string.ink_launch_tagline), Modifier.align(Alignment.CenterHorizontally)
                     .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,

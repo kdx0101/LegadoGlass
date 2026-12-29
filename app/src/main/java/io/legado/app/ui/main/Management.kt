@@ -187,15 +187,21 @@ internal fun AboutPage(host: MainActivity, back: () -> Unit) {
 }
 
 @Composable
-internal fun ApplicationPage(host: MainActivity, back: () -> Unit) {
-    ManagementFrame("应用管理", back) {
-        SettingsGroup("版本与更新") {
+internal fun VersionUpdatePage(host: MainActivity, back: () -> Unit) {
+    ManagementFrame("版本与更新", back) {
+        SettingsGroup("应用更新") {
             SettingsLink("检查更新", R.drawable.ic_update, BuildConfig.VERSION_NAME) { host.updates.check(true) }
             SettingsLine()
             ToggleRow(MozhouRelease.AUTO, true, R.drawable.ic_download_line, "启动时检查更新",
                 "仅检查新版本，确认后才下载安装包")
         }
-        SettingsGroup("日志管理") {
+    }
+}
+
+@Composable
+internal fun LogManagementPage(host: MainActivity, back: () -> Unit) {
+    ManagementFrame("日志管理", back) {
+        SettingsGroup("运行与诊断") {
             SettingsLink("运行日志", R.drawable.ic_history) { host.showDialogFragment<AppLogDialog>() }
             SettingsLine()
             SettingsLink("崩溃日志", R.drawable.ic_toc) { host.showDialogFragment<CrashLogsDialog>() }

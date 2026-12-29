@@ -157,7 +157,8 @@ internal fun LakeHome(host: MainActivity) {
                     composable("collection") { CollectionPage(host, books, all) { nav.popBackStack() } }
                     composable("storage") { StoragePage(host) { nav.popBackStack() } }
                     composable("about") { AboutPage(host) { nav.popBackStack() } }
-                    composable("application") { ApplicationPage(host) { nav.popBackStack() } }
+                    composable("versionUpdate") { VersionUpdatePage(host) { nav.popBackStack() } }
+                    composable("logManagement") { LogManagementPage(host) { nav.popBackStack() } }
                     composable("networkTools") { NetworkToolsPage(host) { nav.popBackStack() } }
                     composable("backup") { LakeBackup(host) }
                 }
