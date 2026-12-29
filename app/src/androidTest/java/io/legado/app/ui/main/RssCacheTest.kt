@@ -65,6 +65,49 @@ class RssCacheTest {
     }
 
     @Test
+    fun repeatedReadResetsRetentionButOlderImportsDoNot() {
+        val row = article("recent", "A", "body")
+        db.rssArticleDao.insert(row)
+        val first = RssReadRecord(recordKey(row.origin, row.link), row.title, 10)
+        db.rssReadRecordDao.recordRead(first)
+        db.rssReadRecordDao.recordRead(first.copy(readTime = 900))
+        db.rssReadRecordDao.insertRecord(first)
+        assertEquals(0, db.rssArticleDao.trimRead(100))
+        assertEquals(1, db.rssArticleDao.trimRead(901))
+    }
+
+    @Test
+    fun ambiguousLegacyLinkIsNotReassignedWhenAFeedDisappears() {
+        val a = article("shared", "A")
+        val b = a.copy(origin = "https://another.example/rss")
+        val unique = article("unique", "A")
+        db.rssArticleDao.insert(a, b, unique)
+        val dao = db.rssReadRecordDao
+        dao.insertRecord(RssReadRecord(a.link), RssReadRecord(unique.link))
+        dao.migrateUnambiguousLinks()
+        db.rssArticleDao.delete(a.origin)
+        dao.migrateUnambiguousLinks()
+        val keys = dao.getRecords().map { it.record }
+        assertTrue(recordKey(unique.origin, unique.link) in keys)
+        assertFalse(recordKey(b.origin, b.link) in keys)
+    }
+
+    @Test
+    fun ruleChangeInvalidatesBodiesWithoutRemovingArticlesOrStars() {
+        val row = article("story", "A", "old")
+        db.rssArticleDao.insert(row)
+        db.rssStarDao.insert(row.toStar())
+        db.rssSourceDao.update(source.copy(sourceName = "Renamed"))
+        assertEquals("old", db.rssArticleDao.get(row.origin, row.link)?.content)
+        db.rssSourceDao.update(source.copy(ruleContent = "div.story"))
+        assertNull(db.rssArticleDao.get(row.origin, row.link)!!.content)
+        assertNotNull(db.rssStarDao.get(row.origin, row.link))
+        db.rssArticleDao.saveBody(row.origin, row.link, "new")
+        db.rssSourceDao.insert(source)
+        assertNull(db.rssArticleDao.get(row.origin, row.link)!!.content)
+    }
+
+    @Test
     fun expiredReadCacheStaysGoneWithoutRemovingUnreadRecentOrStarred() = runBlocking {
         val expired = article("expired", "A")
         val starred = article("starred", "A")

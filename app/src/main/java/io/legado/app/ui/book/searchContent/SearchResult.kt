@@ -17,9 +17,13 @@ data class SearchResult(
     val queryIndexInChapter: Int = 0
 ) {
 
+    internal fun matchOffset(): Int =
+        if (queryIndexInResult in 0..resultText.length && resultText.startsWith(query, queryIndexInResult))
+            queryIndexInResult else resultText.indexOf(query)
+
     fun getHtmlCompat(textColor: String, accentColor: String, showChapter: Boolean = true): Spanned {
         return if (query.isNotBlank()) {
-            val queryIndexInSurrounding = resultText.indexOf(query)
+            val queryIndexInSurrounding = matchOffset()
             if (queryIndexInSurrounding < 0) return android.text.SpannedString(resultText)
             val leftString = android.text.TextUtils.htmlEncode(resultText.substring(0, queryIndexInSurrounding))
             val rightString =

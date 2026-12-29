@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.Transaction
 import io.legado.app.constant.AppPattern
 import io.legado.app.data.entities.RssSource
 import io.legado.app.utils.cnCompare
@@ -14,6 +15,9 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+
+internal fun RssSource.sameBodyRules(other: RssSource) =
+    ruleContent == other.ruleContent && jsLib == other.jsLib && header == other.header
 
 @Dao
 interface RssSourceDao {
@@ -107,11 +111,32 @@ interface RssSourceDao {
     @get:Query("select max(customOrder) from rssSources")
     val maxOrder: Int
 
+    @Query("update rssArticles set content = null where origin = :origin")
+    fun invalidateBodies(origin: String)
+
+    @Transaction
+    fun insert(vararg rssSource: RssSource) {
+        rssSource.forEach { source ->
+            val previous = getByKey(source.sourceUrl)
+            if (previous != null && !previous.sameBodyRules(source)) invalidateBodies(source.sourceUrl)
+            insertSource(source)
+        }
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(vararg rssSource: RssSource)
+    fun insertSource(source: RssSource)
+
+    @Transaction
+    fun update(vararg rssSource: RssSource) {
+        rssSource.forEach { source ->
+            val previous = getByKey(source.sourceUrl)
+            if (previous != null && !previous.sameBodyRules(source)) invalidateBodies(source.sourceUrl)
+            updateSource(source)
+        }
+    }
 
     @Update
-    fun update(vararg rssSource: RssSource)
+    fun updateSource(source: RssSource)
 
     @Delete
     fun delete(vararg rssSource: RssSource)

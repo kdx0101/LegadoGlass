@@ -8,14 +8,15 @@ import java.io.File
 /** Only persistent display and shelf data. Never replay pending actions on restore. */
 internal object MozhouPreferences {
     const val FILE = "mozhou-v1.json"
-    private val stores = listOf("lake_shelf", "lake_discovery", "shelf_pins", "shelf_read_marks", "manual_shelf_order")
+    private val stores = listOf("lake_shelf", "lake_discovery", "shelf_pins", "shelf_read_marks", "manual_shelf_order",
+        "ink_highlight_presets", "rss_reader")
 
     fun write(directory: String) {
         val data = JSONObject()
         for (store in stores) {
             val values = JSONObject()
             for ((key, value) in appCtx.getSharedPreferences(store, 0).all) {
-                if (key == "revision" || (store == "lake_shelf" && key == "pending_check")) continue
+                if ((key == "revision" && store != "ink_highlight_presets") || (store == "lake_shelf" && key == "pending_check")) continue
                 values.put(key, if (value is Set<*>) JSONArray(value.toList()) else value)
             }
             data.put(store, values)
@@ -23,6 +24,14 @@ internal object MozhouPreferences {
         val folder = File(directory)
         check(folder.isDirectory || folder.mkdirs()) { "无法创建墨舟备份目录" }
         File(folder, FILE).writeText(data.toString())
+    }
+
+    internal fun validRssSetting(key: String, value: Int): Boolean = when (key) {
+        "size" -> value in 14..32
+        "spacing" -> value in 4..24
+        "font", "paper" -> value in 0..2
+        "expire" -> value in setOf(0, 7, 30, 90)
+        else -> (key.startsWith("index") || key.startsWith("offset")) && '\n' in key && value >= 0
     }
 
     fun restore(directory: String) {
@@ -34,9 +43,13 @@ internal object MozhouPreferences {
             val prefs = appCtx.getSharedPreferences(store, 0)
             val edit = prefs.edit()
             for (key in values.keys()) {
-                if (key == "revision") continue
+                if (key == "revision" && store != "ink_highlight_presets") continue
                 val value = values.opt(key)
                 when (store) {
+                    "ink_highlight_presets" -> if (key.isNotBlank() && value is String &&
+                        io.legado.app.ui.book.read.HighlightStyle.decode(value, 2, 0..5).encode() == value
+                    ) edit.putString(key, value)
+                    "rss_reader" -> if (value is Int && validRssSetting(key, value)) edit.putInt(key, value)
                     "lake_shelf" -> when {
                         key == "current_group" && value is Number -> edit.putLong(key, value.toLong())
                         key in listOf("layout", "last_reader_book") && value is String -> edit.putString(key, value)

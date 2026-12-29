@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import io.legado.app.R
 import io.legado.app.data.appDb
+import io.legado.app.data.dao.sameBodyRules
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
 import kotlinx.coroutines.*
@@ -107,9 +108,14 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
         blocks = withContext(Dispatchers.Default) { articleBlocks(raw, webBase ?: article.link) }
         loading = false
         if (!failed && blocks.isNotEmpty()) withContext(Dispatchers.IO) {
-            appDb.rssReadRecordDao.insertRecord(RssReadRecord(id, article.title, System.currentTimeMillis()))
+            appDb.rssReadRecordDao.recordRead(RssReadRecord(id, article.title, System.currentTimeMillis()))
             if (article.content.isNullOrBlank() && !content.isNullOrBlank()) {
-                appDb.rssArticleDao.saveBody(article.origin, article.link, content!!)
+                appDb.runInTransaction {
+                    val current = appDb.rssSourceDao.getByKey(article.origin)
+                    if (source != null && current?.sameBodyRules(source) == true) {
+                        appDb.rssArticleDao.saveBody(article.origin, article.link, content!!)
+                    }
+                }
             }
         }
     }
@@ -247,7 +253,7 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                 } else RssWebPane(host, content?.takeIf(String::isNotBlank) ?: article.description,
                     webUrl, webBase, source) {
                     scope.launch(Dispatchers.IO) {
-                        appDb.rssReadRecordDao.insertRecord(RssReadRecord(id, article.title, System.currentTimeMillis()))
+                        appDb.rssReadRecordDao.recordRead(RssReadRecord(id, article.title, System.currentTimeMillis()))
                     }
                 }
             } else {

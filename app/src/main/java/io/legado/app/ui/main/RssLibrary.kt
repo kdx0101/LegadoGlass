@@ -1,6 +1,7 @@
 package io.legado.app.ui.main
 
 import io.legado.app.data.appDb
+import io.legado.app.data.dao.sameBodyRules
 import io.legado.app.data.AppDatabase
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssArticleCategory
@@ -52,7 +53,8 @@ internal fun cacheFeedPage(
 ) {
     val dao = db.rssArticleDao
     db.runInTransaction {
-        if (db.rssSourceDao.getByKey(source.sourceUrl)?.enabled != true) return@runInTransaction
+        val current = db.rssSourceDao.getByKey(source.sourceUrl) ?: return@runInTransaction
+        if (!current.enabled || !current.sameBodyRules(source)) return@runInTransaction
         val start = if (page == 1) now
             else (dao.oldestOrder(source.sourceUrl, sort).takeIf { it != 0L } ?: now) - 1
         rows.forEachIndexed { index, article -> article.order = start - index }
@@ -137,6 +139,7 @@ internal fun saveSubscription(old: RssSource, updated: RssSource) {
         } else {
             check(!dao.has(to)) { "该订阅地址已存在" }
             if (from.isNotEmpty()) {
+                if (!old.sameBodyRules(updated)) dao.invalidateBodies(from)
                 appDb.rssArticleDao.updateOrigin(to, from)
                 appDb.rssStarDao.updateOrigin(to, from)
                 appDb.rssReadRecordDao.moveOrigin(from, to)
