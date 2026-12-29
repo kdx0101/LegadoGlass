@@ -56,39 +56,12 @@ internal object ManualShelfOrder {
     }
 }
 
-internal val ShelfEntry.failed get() = book.isUpError
-internal val ShelfEntry.online get() = !book.isLocal && !book.isWebFile
-internal const val RECENT_GROUP = -101L
-internal const val UPDATED_GROUP = -102L
-internal val smartNames = linkedMapOf(RECENT_GROUP to "最近阅读",UPDATED_GROUP to "有更新",
-    BookGroup.IdError to "更新失败",BookGroup.IdLocal to "本地书籍")
-
-internal fun List<ShelfEntry>.inGroup(id: Long,mask: Long) = when(id) {
-    RECENT_GROUP -> filter { it.read > 0 }.sortedByDescending { it.book.durChapterTime }.take(20)
-    UPDATED_GROUP -> filter { it.hasUpdates }
-    BookGroup.IdError -> filter { it.failed }
-    BookGroup.IdLocal -> filter { it.book.isLocal }
-    BookGroup.IdAudio -> filter { it.book.isAudio }
-    else -> filter { inShelfGroup(it.book.group,id,mask) }
-}
-
 private val criteria = listOf(
     "阅读状态" to listOf("全部","在读","待读","已读完"),
     "连载状态" to listOf("全部","连载中","已完结","未知"),
     "更新状态" to listOf("全部","有更新","有未读","更新失败"),
     "书籍类型" to listOf("全部","网络小说","本地书籍")
 )
-
-// Each category occupies two bits. Quick filters use the same values as the sheet.
-internal fun List<ShelfEntry>.shelfFilter(code: Int) = filter { e ->
-    val reading = when { e.read == 0 -> 2; e.total > 0 && e.read >= e.total -> 3; else -> 1 }
-    val state = when { e.ongoing -> 1; e.completed -> 2; else -> 3 }
-    val type = when { e.book.isAudio -> 3; e.book.isLocal -> 2; else -> 1 }
-    (code and 3 == 0 || code and 3 == reading) &&
-        (code shr 2 and 3 == 0 || code shr 2 and 3 == state) &&
-        (code shr 6 and 3 == 0 || code shr 6 and 3 == type) &&
-        when (code shr 4 and 3) { 1 -> e.hasUpdates; 2 -> e.unread > 0; 3 -> e.failed; else -> true }
-}
 
 @Composable
 internal fun AdvancedShelfFilter(current: Int, close: () -> Unit, apply: (Int) -> Unit) {
@@ -246,7 +219,10 @@ internal fun UpdatePanel(state: MainViewModel.ShelfRefresh,group: List<ShelfEntr
     InkSheet(close) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SheetTitle(if (state.running) "正在检查" else "章节更新",state.message.ifBlank { "检查允许更新的网络书籍" })
-            if (state.running) LinearProgressIndicator(Modifier.fillMaxWidth().padding(20.dp),color = Jade)
+            if (state.running) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(20.dp),color = Jade)
+                SettingRow("停止检查") { updates.cancelShelfCheck() }
+            }
             else {
                 if (enabled) SettingRow("检查当前分组的连载书籍") { close(); updates.refreshOngoing(group,unknown) }
                 else Text("此分组已关闭刷新，可在分组管理中开启",Modifier.padding(18.dp),color = Jade)

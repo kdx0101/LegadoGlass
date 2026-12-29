@@ -29,7 +29,9 @@ import io.legado.app.model.webBook.WebBook
 import io.legado.app.service.CacheBookService
 import io.legado.app.utils.onEachParallel
 import io.legado.app.utils.postEvent
+import io.legado.app.help.book.visibleOnNovelShelf
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,7 +116,7 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
 
     @Synchronized
     private fun addToWaitUp(books: List<Book>) {
-        books.forEach { book ->
+        books.filter { it.visibleOnNovelShelf }.forEach { book ->
             if (!waitUpTocBooks.contains(book.bookUrl) && !onUpTocBooks.contains(book.bookUrl)) {
                 waitUpTocBooks.add(book.bookUrl)
             }
@@ -167,9 +169,16 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
         checkSelection(entries.filter { it.ongoing || (includeUnknown && !it.completed) }.map { it.book })
     }
 
+    internal fun cancelShelfCheck() {
+        manualCheck?.cancel()
+        val stopped = ShelfRefresh(message = "已停止检查，已完成的更新已保留")
+        lastReport.value = stopped
+        refreshState.value = ShelfRefresh()
+    }
+
     internal fun checkSelection(books: List<Book>) {
         if (refreshState.value.running) return
-        val urls = books.filter { !it.isLocal && !it.isWebFile && it.canUpdate }.map { it.bookUrl }.distinct()
+        val urls = books.filter { it.visibleOnNovelShelf && !it.isLocal && !it.isWebFile && it.canUpdate }.map { it.bookUrl }.distinct()
         manualCheck?.cancel()
         manualCheck = viewModelScope.launch {
             val failures = linkedSetOf<String>()
@@ -177,34 +186,40 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
             var added = 0
             var updated = 0
             var failed = 0
-            urls.forEachIndexed { i, url ->
-                refreshState.value = ShelfRefresh(true, "检查更新  ${i + 1} / ${urls.size}")
-                val delta = try {
-                    withTimeoutOrNull(45000L) {
-                        withContext(Dispatchers.IO) { updateToc(url, manual = true) }
-                    }
-                } catch (e: Exception) {
-                    currentCoroutineContext().ensureActive()
-                    AppLog.put("检查连载失败", e)
-                    null
-                }
-                if (delta == null) {
-                    withContext(Dispatchers.IO) {
-                        appDb.runInTransaction {
-                            appDb.bookDao.getBook(url)?.takeIf { it.canUpdate && !it.isNotShelf && !it.isUpError }?.let {
-                                it.addType(BookType.updateError)
-                                appDb.bookDao.update(it)
+            var completed = 0
+            refreshState.value = ShelfRefresh(true, "检查更新  0 / ${urls.size}")
+            try {
+                // Workers resume on Main. Only the network and database work runs on IO.
+                coroutineScope {
+                    val pending = urls.iterator()
+                    repeat(minOf(3, urls.size)) {
+                        launch {
+                            while (pending.hasNext()) {
+                                ensureActive()
+                                val url = pending.next()
+                                val delta = checkOne(url)
+                                ensureActive()
+                                if (delta == null) {
+                                    failures.add(url)
+                                    failed++
+                                } else if (delta > 0) {
+                                    changed.add(url)
+                                    updated++
+                                    added += delta
+                                }
+                                completed++
+                                refreshState.value = ShelfRefresh(true, "检查更新  $completed / ${urls.size}")
                             }
                         }
                     }
-                    failures.add(url)
-                    failed++
                 }
-                else if (delta > 0) {
-                    changed.add(url)
-                    updated++
-                    added += delta
-                }
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                AppLog.put("检查更新中断", e)
+                refreshState.value = ShelfRefresh(message = "检查中断，请重试")
+                delay(3200)
+                refreshState.value = ShelfRefresh()
+                return@launch
             }
             val result = when {
                 urls.isEmpty() -> "暂无可检查的书籍"
@@ -218,6 +233,25 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
             delay(3200)
             refreshState.value = ShelfRefresh()
         }
+    }
+
+    private suspend fun checkOne(url: String): Int? {
+        val result = try {
+            withTimeoutOrNull(45_000L) { withContext(Dispatchers.IO) { updateToc(url, manual = true) } }
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            AppLog.put("检查连载失败", e)
+            null
+        }
+        if (result == null) withContext(Dispatchers.IO) {
+            appDb.runInTransaction {
+                appDb.bookDao.getBook(url)?.takeIf { it.canUpdate && !it.isNotShelf && !it.isUpError }?.let {
+                    it.addType(BookType.updateError)
+                    appDb.bookDao.update(it)
+                }
+            }
+        }
+        return result
     }
 
     internal fun editShelfBook(url: String, edit: (Book) -> Unit) {
@@ -256,7 +290,7 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
                 if (manual) prepared.getOrThrow()
             }
             val toc = WebBook.getChapterListAwait(source, book).getOrThrow()
-            check(toc.isNotEmpty() && (!manual || toc.size >= oldBook.totalChapterNum)) {
+            check(acceptDirectory(toc.size, oldBook.totalChapterNum)) {
                 "目录为空或章节减少，已保留原目录"
             }
             currentCoroutineContext().ensureActive()
@@ -264,7 +298,7 @@ class MainViewModel(application: Application) : BaseViewModel(application) {
                 val current = checkNotNull(appDb.bookDao.getBook(bookUrl))
                 check(!current.isNotShelf && current.origin == oldBook.origin)
                 book.sync(oldBook)
-                if (manual) check(toc.size >= current.totalChapterNum)
+                check(acceptDirectory(toc.size, current.totalChapterNum))
                 if (toc.size == current.totalChapterNum) {
                     book.lastCheckCount = current.lastCheckCount
                     book.latestChapterTime = current.latestChapterTime

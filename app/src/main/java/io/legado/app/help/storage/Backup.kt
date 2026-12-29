@@ -70,6 +70,7 @@ object Backup {
             "replaceRule.json",
             "readRecord.json",
             "dailyReading.json",
+            MozhouPreferences.FILE,
             "searchHistory.json",
             "sourceSub.json",
             "txtTocRule.json",
@@ -144,6 +145,7 @@ object Backup {
         val (records, days) = appDb.readRecordDao.readingSnapshot()
         writeListToJson(records, "readRecord.json", backupPath)
         writeListToJson(days, "dailyReading.json", backupPath)
+        MozhouPreferences.write(backupPath)
         writeListToJson(appDb.searchKeywordDao.all, "searchHistory.json", backupPath)
         writeListToJson(appDb.ruleSubDao.all, "sourceSub.json", backupPath)
         writeListToJson(appDb.txtTocRuleDao.all, "txtTocRule.json", backupPath)

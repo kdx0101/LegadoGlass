@@ -20,24 +20,10 @@ import androidx.compose.ui.unit.*
 import io.legado.app.R
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
-import java.text.Collator
-import java.util.Locale
 
 internal val GridPaper = Color(0xfff4f8f7)
 private val sorts = listOf("更新排序","最近阅读","未读数量","书名排序","手动排序","阅读或更新")
 private val gridTeal @Composable get() = if (isSystemInDarkTheme()) Jade else Color(0xff448a89)
-internal fun List<ShelfEntry>.sortedForShelf(order: Int): List<ShelfEntry> = when (order) {
-    1 -> sortedByDescending { it.book.durChapterTime }
-    2 -> sortedByDescending { it.unread }
-    4 -> sortedBy { it.book.order }
-    5 -> sortedByDescending { maxOf(it.book.latestChapterTime,it.book.durChapterTime) }
-    3 -> {
-        val collator = Collator.getInstance(Locale.CHINA)
-        sortedWith { a,b -> collator.compare(a.book.name,b.book.name) }
-    }
-    else -> sortedByDescending { it.book.latestChapterTime }
-}
-
 @Composable
 internal fun ReadTrack(entry: ShelfEntry, modifier: Modifier) {
     val progress = entry.progress

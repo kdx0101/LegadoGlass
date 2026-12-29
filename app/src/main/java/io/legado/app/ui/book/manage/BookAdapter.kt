@@ -23,6 +23,8 @@ class BookAdapter(context: Context, val callBack: CallBack) :
     private val selectedBooks: HashSet<Book> = hashSetOf()
     var actionItem: Book? = null
 
+    val selectionCount get() = selectedBooks.size
+
     val selection: List<Book>
         get() {
             return getItems().filter {
@@ -35,6 +37,8 @@ class BookAdapter(context: Context, val callBack: CallBack) :
     }
 
     override fun onCurrentListChanged() {
+        // A hidden selection must never come back after clearing a search.
+        if (selectedBooks.isNotEmpty()) selectedBooks.retainAll(getItems().toHashSet())
         callBack.upSelectCount()
     }
 

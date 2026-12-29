@@ -89,3 +89,21 @@ internal object HighlightRanges {
         return ranges ?: emptyList()
     }
 }
+
+/** Bounded by input and result size; matching runs outside the lock used by layout workers. */
+internal class HighlightCache {
+    private data class Key(val text: String, val rules: List<HighlightRanges.MatchRule>)
+    private val recent = LinkedHashMap<Key, List<HighlightRange>>(8, .75f, true)
+
+    fun find(text: String, rules: List<HighlightRanges.MatchRule>): List<HighlightRange> {
+        if (text.length > 32000) return HighlightRanges.find(text, rules)
+        val key = Key(text, rules)
+        synchronized(recent) { recent[key]?.let { return it } }
+        val result = HighlightRanges.find(text, rules)
+        if (result.size <= 2048) synchronized(recent) {
+            recent[key] = result
+            if (recent.size > 6) recent.remove(recent.keys.first())
+        }
+        return result
+    }
+}

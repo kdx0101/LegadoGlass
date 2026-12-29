@@ -1,5 +1,8 @@
 package io.legado.app.ui.main
 
+import io.legado.app.help.book.authoredTitle
+import io.legado.app.help.book.ambiguousTitles
+
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import android.widget.ImageView
@@ -41,9 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
-import io.legado.app.help.book.isNotShelf
-import io.legado.app.help.book.isAudio
-import io.legado.app.help.book.isImage
+import io.legado.app.help.book.visibleOnNovelShelf
 import io.legado.app.ui.book.read.ReadBookActivity
 import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.info.BookInfoActivity
@@ -68,11 +69,13 @@ internal val Paper @Composable get() = if (isSystemInDarkTheme()) Color(InkPalet
 internal suspend fun android.content.Context.lastReadableBook(): Book? = withContext(Dispatchers.IO) {
     val url = getSharedPreferences("lake_shelf", android.content.Context.MODE_PRIVATE)
         .getString(ReadBookActivity.LAST_READER_BOOK, null)
-    if (url != null) appDb.bookDao.getBook(url)?.takeUnless { it.isNotShelf || it.isAudio || it.isImage && !it.isLocal }
+    if (url != null) appDb.bookDao.getBook(url)?.takeIf { it.visibleOnNovelShelf }
         ?.let { return@withContext it }
     val history = appDb.readRecordDao.allShow.mapTo(hashSetOf()) { it.bookName }
-    appDb.bookDao.all.asSequence().filterNot { it.isNotShelf || it.isAudio || it.isImage && !it.isLocal }
-        .filter { it.durChapterIndex > 0 || it.durChapterPos > 0 || it.name in history }
+    val novels = appDb.bookDao.all.filter { it.visibleOnNovelShelf }
+    val ambiguous = novels.ambiguousTitles()
+    novels.asSequence().filter { it.durChapterIndex > 0 || it.durChapterPos > 0 ||
+        it.authoredTitle in history || (it.name !in ambiguous && it.name in history) }
         .maxByOrNull { it.durChapterTime }
 }
 
@@ -99,7 +102,7 @@ internal fun LakeHome(host: MainActivity) {
     val layer = rememberGraphicsLayer()
     val scope = rememberCoroutineScope()
     val grid = rememberLazyGridState()
-    val all by remember { appDb.bookDao.flowAll().map { Library(it.filterNot { b -> b.isNotShelf || b.isAudio || b.isImage && !b.isLocal }) } }.collectAsStateWithLifecycle(Library(emptyList()))
+    val all by remember { appDb.bookDao.flowAll().map { Library(it.filter { b -> b.visibleOnNovelShelf }) } }.collectAsStateWithLifecycle(Library(emptyList()))
     val books = all.books
     // Adding a book can outlive the detail screen's metadata request.
     val updates = viewModel<MainViewModel>()
@@ -391,7 +394,9 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         }
     }
     val allEntries = remember(library,history,lastUrl,revision) {
-        books.map { ShelfEntry(it, it.name in history || it.bookUrl == lastUrl,marks.getInt(it.bookUrl,0),ShelfPins.has(it)) }
+        val ambiguous = books.ambiguousTitles()
+        books.map { ShelfEntry(it, it.bookUrl == lastUrl || it.authoredTitle in history ||
+            (it.name !in ambiguous && it.name in history),marks.getInt(it.bookUrl,0),ShelfPins.has(it)) }
     }
     val entries = remember(allEntries,groupId,mask) {
         allEntries.inGroup(groupId,mask)
@@ -443,7 +448,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         grid.requestScrollToItem(0)
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalShelf provides style,LocalShelfTools provides tools) {
-    ShelfPull(refresh, top, !searching, { checkGroup() }) {
+    ShelfPull(refresh, top, !searching, { checkGroup() }, { report = true }) {
         LazyVerticalGrid(GridCells.Fixed(count), state = grid,
             modifier = Modifier.fillMaxSize().background(if (standard && !dark) GridPaper else Paper)
                 .then(if (standard) Modifier.shelfFade(top,bottom, if (dark) Paper else GridPaper) else Modifier),
@@ -592,7 +597,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ShelfPull(refresh: MainViewModel.ShelfRefresh, top: Dp, enabled: Boolean,
-                      check: () -> Unit, content: @Composable () -> Unit) {
+                      check: () -> Unit, details: () -> Unit, content: @Composable () -> Unit) {
     val pull = rememberPullToRefreshState()
     val view = androidx.compose.ui.platform.LocalView.current
     Box(Modifier.fillMaxSize().pullToRefresh(
@@ -608,16 +613,17 @@ private fun ShelfPull(refresh: MainViewModel.ShelfRefresh, top: Dp, enabled: Boo
         }
         if (enabled && message.isNotEmpty()) {
             val fraction = if (dragging) distance.coerceIn(0f, 1f) else 1f
-            GlassPane(Modifier.align(Alignment.TopCenter).padding(start = 86.dp,end = 126.dp,top = top + 16.dp)
+            GlassPane(Modifier.align(Alignment.TopCenter).padding(horizontal = 22.dp).padding(top = top + 68.dp)
                 .graphicsLayer {
                     alpha = fraction
                     translationY = (fraction - 1f) * 24.dp.toPx()
                 }, 23.dp, dark = isSystemInDarkTheme()) {
-                Row(Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                Row(Modifier.clickable(enabled = !dragging, onClickLabel = "查看章节更新", onClick = details)
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (refresh.running || dragging) InkRipple(Modifier.size(18.dp), if (dragging) fraction else null)
-                    Text(message,fontSize = 13.sp,lineHeight = 18.sp,color = Ink,textAlign = TextAlign.Center,
+                    Text(message,Modifier.weight(1f, false),fontSize = 13.sp,lineHeight = 18.sp,color = Ink,textAlign = TextAlign.Center,
                         fontWeight = FontWeight.Medium)
                 }
             }

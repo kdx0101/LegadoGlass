@@ -1,5 +1,8 @@
 package io.legado.app.ui.book.manage
 
+import io.legado.app.help.book.authoredTitle
+import io.legado.app.help.book.ambiguousTitles
+
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.MenuItem
@@ -35,7 +38,7 @@ import io.legado.app.service.ExportBookService
 import io.legado.app.model.CacheBook
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isWebFile
-import io.legado.app.help.book.isNotShelf
+import io.legado.app.help.book.visibleOnNovelShelf
 import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.help.book.contains
 import io.legado.app.help.book.isLocal
@@ -129,8 +132,8 @@ class BookshelfManageActivity :
             "将清除整个书架的未读数和更新提示，包括未选中和其他分组的书。保留阅读位置，新章节仍会提示。", "全部标为已读") {
             lifecycleScope.launch {
                 withContext(IO) {
-                    val edit = getSharedPreferences("shelf_read_marks", 0).edit().clear()
-                    appDb.bookDao.all.filterNot { it.isNotShelf }.forEach {
+                    val edit = getSharedPreferences("shelf_read_marks", 0).edit()
+                    appDb.bookDao.all.filter { it.visibleOnNovelShelf }.forEach {
                         edit.putInt(it.bookUrl, it.simulatedTotalChapterNum())
                     }
                     edit.putLong("revision", System.currentTimeMillis()).apply()
@@ -183,7 +186,11 @@ class BookshelfManageActivity :
         binding.manageHeader.setContent {
             ManageHeader(cacheMode, total, currentGroup, filters, query,
                 back = { finish() },
-                search = { query = it; upBookData() },
+                search = {
+                    query = it
+                    upBookData()
+                    binding.recyclerView.scrollToPosition(0)
+                },
                 choose = { id ->
                     if (id != currentGroup) {
                         currentGroup = id
@@ -287,11 +294,15 @@ class BookshelfManageActivity :
                 val last = getSharedPreferences("lake_shelf",0).getString(io.legado.app.ui.book.read.ReadBookActivity.LAST_READER_BOOK,null)
                 appDb.bookDao.flowByGroup(BookGroup.IdAll).combine(appDb.readRecordDao.watchedTitles()) { rows, history ->
                     val titles = history.toSet()
-                    rows.map { ShelfEntry(it,it.name in titles || it.bookUrl == last,marks.getInt(it.bookUrl,0)) }
+                    val novels = rows.filter { it.visibleOnNovelShelf }
+                    val ambiguous = novels.ambiguousTitles()
+                    novels.map { ShelfEntry(it, it.bookUrl == last || it.authoredTitle in titles ||
+                        (it.name !in ambiguous && it.name in titles),marks.getInt(it.bookUrl,0)) }
                         .inGroup(viewModel.groupId,0L).map { it.book }
                 }
             } else appDb.bookDao.flowByGroup(viewModel.groupId)
-            source.map { list ->
+            source.map { sourceBooks ->
+                val list = sourceBooks.filter { it.visibleOnNovelShelf }
                 when (bookSort) {
                     1 -> list.sortedByDescending {
                         it.latestChapterTime
@@ -402,7 +413,7 @@ class BookshelfManageActivity :
     }
 
     override fun upSelectCount() {
-        selected = adapter.selection.size
+        selected = adapter.selectionCount
         total = adapter.itemCount
     }
 

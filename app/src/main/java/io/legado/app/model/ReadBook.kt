@@ -1,5 +1,8 @@
 package io.legado.app.model
 
+import io.legado.app.help.book.authoredTitle
+import io.legado.app.help.book.visibleOnNovelShelf
+
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.constant.PageAnim.scrollPageAnim
@@ -97,8 +100,13 @@ object ReadBook : CoroutineScope by MainScope() {
     fun resetData(book: Book) {
         releaseAndCancel()
         ReadBook.book = book
+        // Keep historical title-only records intact. Distinguish new sessions for namesakes.
+        val authored = book.authoredTitle
+        val distinguish = AppConfig.enableReadRecord && authored != book.name &&
+            (appDb.bookDao.findByName(book.name).any { it.visibleOnNovelShelf && it.author != book.author } ||
+                appDb.readRecordDao.getReadTime(authored) != null)
         synchronized(this) {
-            recordTitle = book.name
+            recordTitle = if (distinguish) authored else book.name
             if (readStartTime != 0L) readStartTime = System.currentTimeMillis()
         }
         chapterSize = appDb.bookChapterDao.getChapterCount(book.bookUrl)

@@ -79,6 +79,21 @@ val Book.isUpError: Boolean
 val Book.isArchive: Boolean
     get() = isType(BookType.archive)
 
+internal val Book.authoredTitle: String
+    get() = if (author.isBlank()) name else "$name · $author"
+
+internal fun List<Book>.ambiguousTitles(): Set<String> {
+    val authors = HashMap<String, String>()
+    return buildSet {
+        for (book in this@ambiguousTitles) {
+            if (authors.getOrPut(book.name) { book.author } != book.author) add(book.name)
+        }
+    }
+}
+
+internal val Book.visibleOnNovelShelf: Boolean
+    get() = !isNotShelf && !isAudio && (!isImage || isLocal)
+
 val Book.isNotShelf: Boolean
     get() = isType(BookType.notShelf)
 

@@ -1,5 +1,6 @@
 package io.legado.app.service
 
+import io.legado.app.model.DialogueContext
 import io.legado.app.model.EdgeVoices
 import io.legado.app.model.EdgeSpeech
 import android.annotation.SuppressLint
@@ -155,7 +156,8 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private fun updateNextPos() {
-        readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
+        val line = contentList.getOrNull(nowSpeak) ?: return
+        readAloudNumber += line.length + 1 - paragraphStartPos
         paragraphStartPos = 0
         if (nowSpeak < contentList.lastIndex) {
             nowSpeak++
@@ -225,7 +227,9 @@ class HttpReadAloudService : BaseReadAloudService(),
         val lines = contentList
         val rate = speechRate
         val first = nowSpeak
+        if (first !in lines.indices) return@withContext
         val offset = paragraphStartPos
+        val contexts = if (voices.dialogue == null) emptyList() else DialogueContext.starts(lines)
         val durations = LongArray(lines.size)
         fun ahead(until: Int): Long {
             // Edge audio is 48 kbit/s MP3. Count only fully queued future items.
@@ -233,15 +237,16 @@ class HttpReadAloudService : BaseReadAloudService(),
             for (i in (nowSpeak + 1).coerceAtLeast(0) until until) ms += durations[i]
             return ms
         }
-        fun load(text: String, source: TextChapter?) : Deferred<Result<File>> {
-            val name = md5SpeakFileName(text, source)
+        fun load(text: String, source: TextChapter?, context: String) : Deferred<Result<File>> {
+            val key = if (voices.dialogue == null) text else "dialogue2:${context.length}:$context$text"
+            val name = md5SpeakFileName(key, source)
             return async(IO) {
                 try {
                     val file = getSpeakFileAsMd5(name)
                     if (file.length() == 0L) {
                         if (text.none { it.isLetterOrDigit() }) createSilentSound(name)
                         else {
-                            val bytes = EdgeSpeech.render(voices,text,rate)
+                            val bytes = EdgeSpeech.render(voices, text, rate, context)
                             ensureActive()
                             file.parentFile?.mkdirs()
                             val tmp = File.createTempFile("voice-", ".part", file.parentFile)
@@ -269,9 +274,13 @@ class HttpReadAloudService : BaseReadAloudService(),
             while (next <= minOf(lines.lastIndex, nowSpeak + 12) && pending.size < 4) {
                 val i = next++
                 val text = if (i == first) lines[i].drop(offset.coerceAtLeast(0)) else lines[i]
-                pending[i] = load(text,chapter)
+                val start = contexts.getOrNull(i).orEmpty()
+                val context = if (i == first && offset > 0 && voices.dialogue != null)
+                    DialogueContext.scan(lines[i].take(offset), start) else start
+                pending[i] = load(text, chapter, context)
             }
-            val result = pending.remove(index)!!.await()
+            val result = pending.remove(index)?.await() ?: return@withContext
+            ensureActive()
             if (!valid()) return@withContext
             val file = result.getOrElse {
                 pending.values.forEach { task -> task.cancel() }
@@ -289,7 +298,8 @@ class HttpReadAloudService : BaseReadAloudService(),
             if (!pause && ahead(lines.size) <= 30000L && following?.isCompleted == true) {
                 val opening = following.getNeedReadAloud(0,readAloudByPage,0)
                     .lineSequence().filter { it.isNotEmpty() }.take(3).toList()
-                val cached = opening.map { load(it,following) }.count { it.await().isSuccess }
+                val starts = DialogueContext.starts(opening)
+                val cached = opening.mapIndexed { i, line -> load(line, following, starts[i]) }.count { it.await().isSuccess }
                 if (io.legado.app.BuildConfig.DEBUG) {
                     android.util.Log.d("InkQueue","prefetched=$cached")
                 }
@@ -569,6 +579,7 @@ class HttpReadAloudService : BaseReadAloudService(),
         super.resumeReadAloud()
         kotlin.runCatching {
             if (pageChanged || retryEdge) {
+                playErrorNo = 0
                 play()
             } else {
                 exoPlayer.play()
@@ -585,13 +596,15 @@ class HttpReadAloudService : BaseReadAloudService(),
             if (exoPlayer.duration <= 0) {
                 return@launch
             }
-            val speakTextLength = contentList[nowSpeak].length
+            val position = nowSpeak
+            val speakTextLength = contentList.getOrNull(position)?.length ?: return@launch
             if (speakTextLength <= 0) {
                 return@launch
             }
             val sleep = exoPlayer.duration / speakTextLength
             val start = speakTextLength * exoPlayer.currentPosition / exoPlayer.duration
-            for (i in start..contentList[nowSpeak].length) {
+            for (i in start..speakTextLength) {
+                if (position != nowSpeak || textChapter !== this@HttpReadAloudService.textChapter) return@launch
                 if (pageIndex + 1 < textChapter.pageSize
                     && readAloudNumber + i > textChapter.getReadLength(pageIndex + 1)
                 ) {
@@ -679,9 +692,23 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
-        AppLog.put("朗读错误\n${contentList[nowSpeak]}", error)
+        if (nowSpeak !in contentList.indices) return
+        AppLog.put("朗读错误，段落 ${nowSpeak + 1}", error)
         deleteCurrentSpeakFile()
         playErrorNo++
+        if (EdgeVoices.parse(ReadAloud.httpTTS?.url) != null) {
+            // Never skip a failed sentence. Rebuild the queue once from this position.
+            downloadTask?.cancel()
+            playIndexJob?.cancel()
+            if (playErrorNo == 1 && !pause) {
+                downloadAndPlayAudios()
+            } else {
+                retryEdge = true
+                pauseReadAloud()
+                toastOnUi("朗读已暂停，点击播放重试当前段落")
+            }
+            return
+        }
         if (playErrorNo >= 5) {
             toastOnUi("朗读连续5次错误, 最后一次错误代码(${error.localizedMessage})")
             AppLog.put("朗读连续5次错误, 最后一次错误代码(${error.localizedMessage})", error)

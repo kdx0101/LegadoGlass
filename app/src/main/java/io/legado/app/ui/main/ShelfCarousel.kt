@@ -28,47 +28,12 @@ import androidx.compose.ui.unit.*
 import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.help.book.isLocal
-import io.legado.app.help.book.simulatedTotalChapterNum
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-
-private val statusField = Regex("""(?:书籍状态|连载状态|作品状态|状态)\s*[:：]\s*(已?完[结本]|连载中?)""")
-private val categoryField = Regex("""(?:书籍分类|作品分类|分类)\s*[:：]\s*([\p{L}]{2,10})""")
-private val tagBreak = Regex("""[,，、|/\s·]+""")
-
-internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0, val pinned: Boolean = false) {
-    private val tags = book.kind.orEmpty().split(tagBreak).filter { it.isNotBlank() }
-    private val state = tags.firstOrNull { it in listOf("连载","连载中","已完结","已完本","完结","完本") }
-        ?: statusField.find(book.intro.orEmpty())?.groupValues?.get(1)
-    val ongoing = state?.startsWith("连载") == true
-    val completed = state != null && !ongoing
-    val labels = listOfNotNull(
-        categoryField.find(book.intro.orEmpty())?.groupValues?.get(1)
-            ?: tags.firstOrNull { it != state && it.length in 2..8 && it.all(Char::isLetter) },
-        state?.let { if (ongoing) "连载中" else "已完结" }
-    ).distinct()
-    val total = book.totalChapterNum.coerceAtLeast(0)
-    // Loading the directory also fills durChapterTitle for unopened books.
-    val read = if (recorded || book.durChapterIndex > 0 || book.durChapterPos > 0)
-        (book.durChapterIndex + 1).coerceIn(0, total) else 0
-    val available = book.simulatedTotalChapterNum()
-    val unread = (available - maxOf(read,marked)).coerceAtLeast(0)
-    val progress = if (total == 0) 0f else read.toFloat() / total
-    val percent = when {
-        read == 0 -> "待读"
-        progress < .01f -> "<1%"
-        else -> "${(progress * 100).toInt()}%"
-    }
-    val updateCount = book.lastCheckCount.takeIf {
-        !book.isLocal && unread > 0 && it in 1 until total && book.latestChapterTime > book.durChapterTime
-    }?.coerceAtMost(unread) ?: 0
-    val hasUpdates = updateCount > 0
-    val latest = book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) }
-}
 
 @Composable
 internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visible: List<ShelfEntry>,
@@ -78,7 +43,8 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
         if (LocalShelf.current.show(ShelfOption.Filters)) Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.38f),CircleShape)) {
             ShelfControls(entries,filter,choose)
         }
-        if (visible.isNotEmpty()) key(filter,order,visible.size) {
+        val orderKey = remember(visible) { visible.map { it.book.bookUrl } }
+        if (visible.isNotEmpty()) key(filter, order, orderKey) {
             ShelfPages(host,visible,room,if (isSystemInDarkTheme()) Jade else Color(0xff388588),focusUrl,focus)
         }
     }

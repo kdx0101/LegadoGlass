@@ -1,5 +1,8 @@
 package io.legado.app.ui.main
 
+import io.legado.app.help.book.authoredTitle
+import io.legado.app.help.book.ambiguousTitles
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,7 +66,15 @@ internal fun ReadingHistory(host: MainActivity, books: List<Book>, libraryKey: A
         }
     }
     // Key by the library emission; Book equality alone ignores cover and progress changes.
-    val shelf = remember(libraryKey) { books.asReversed().associateBy { it.name } }
+    val shelf = remember(libraryKey) {
+        val ambiguous = books.ambiguousTitles()
+        buildMap {
+            for (book in books.asReversed()) {
+                put(book.authoredTitle, book)
+                if (book.name !in ambiguous) put(book.name, book)
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     if (stats == null) {
         InkRipple()

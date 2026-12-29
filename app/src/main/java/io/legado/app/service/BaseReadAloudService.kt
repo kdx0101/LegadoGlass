@@ -243,7 +243,10 @@ abstract class BaseReadAloudService : BaseService(),
                 .split("\n")
                 .filter { it.isNotEmpty() }
             var pos = startPos
-            val page = textChapter.getPage(pageIndex)!!
+            val page = textChapter.getPage(pageIndex) ?: run {
+                waitNewReadAloud = false
+                return@execute
+            }
             if (pos > 0) {
                 for (paragraph in page.paragraphs) {
                     val tmp = pos - paragraph.length - 1
@@ -251,10 +254,15 @@ abstract class BaseReadAloudService : BaseService(),
                     pos = tmp
                 }
             }
-            nowSpeak = textChapter.getParagraphNum(readAloudNumber + 1, readAloudByPage) - 1
+            if (contentList.isEmpty()) {
+                waitNewReadAloud = false
+                return@execute
+            }
+            nowSpeak = (textChapter.getParagraphNum(readAloudNumber + 1, readAloudByPage) - 1)
+                .coerceIn(contentList.indices)
             if (!readAloudByPage && startPos == 0 && !toLast) {
                 pos = page.chapterPosition -
-                        textChapter.paragraphs[nowSpeak].chapterPosition
+                        (textChapter.paragraphs.getOrNull(nowSpeak)?.chapterPosition ?: page.chapterPosition)
             }
             if (toLast) {
                 toLast = false
@@ -262,7 +270,7 @@ abstract class BaseReadAloudService : BaseService(),
                 nowSpeak = contentList.lastIndex
                 if (page.paragraphs.size == 1) {
                     pos = page.chapterPosition -
-                            textChapter.paragraphs[nowSpeak].chapterPosition
+                            (textChapter.paragraphs.getOrNull(nowSpeak)?.chapterPosition ?: page.chapterPosition)
                 }
             }
             paragraphStartPos = pos
@@ -331,7 +339,7 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun prevP() {
-        if (waitNewReadAloud) {
+        if (waitNewReadAloud || nowSpeak !in contentList.indices) {
             return
         }
         if (nowSpeak > 0) {
@@ -340,11 +348,11 @@ abstract class BaseReadAloudService : BaseService(),
                 nowSpeak--
                 readAloudNumber -= contentList[nowSpeak].length + 1 + paragraphStartPos
                 paragraphStartPos = 0
-            } while (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
+            } while (nowSpeak > 0 && contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
             textChapter?.let {
                 if (readAloudByPage) {
                     val paragraphs = it.getParagraphs(true)
-                    if (!paragraphs[nowSpeak].isParagraphEnd) readAloudNumber++
+                    if (paragraphs.getOrNull(nowSpeak)?.isParagraphEnd == false) readAloudNumber++
                 }
                 if (readAloudNumber < it.getReadLength(pageIndex)) {
                     pageIndex--
@@ -361,7 +369,7 @@ abstract class BaseReadAloudService : BaseService(),
     }
 
     private fun nextP() {
-        if (waitNewReadAloud) {
+        if (waitNewReadAloud || nowSpeak !in contentList.indices) {
             return
         }
         if (nowSpeak < contentList.size - 1) {
@@ -372,7 +380,7 @@ abstract class BaseReadAloudService : BaseService(),
             textChapter?.let {
                 if (readAloudByPage) {
                     val paragraphs = it.getParagraphs(true)
-                    if (!paragraphs[nowSpeak].isParagraphEnd) readAloudNumber--
+                    if (paragraphs.getOrNull(nowSpeak)?.isParagraphEnd == false) readAloudNumber--
                 }
                 if (pageIndex + 1 < it.pageSize
                     && readAloudNumber >= it.getReadLength(pageIndex + 1)

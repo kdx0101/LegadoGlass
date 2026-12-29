@@ -1,5 +1,7 @@
 package io.legado.app.ui.main
 
+import io.legado.app.help.book.authoredTitle
+
 import androidx.compose.foundation.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,7 +64,7 @@ internal fun LakeDetail(book: Book?, saved: Boolean, shelf: () -> Unit, read: ()
     val last = LocalContext.current.getSharedPreferences("lake_shelf",0)
         .getString(ReadBookActivity.LAST_READER_BOOK,null)
     val started = book.durChapterIndex > 0 || book.durChapterPos > 0 ||
-        book.name in history || book.bookUrl == last
+        book.authoredTitle in history || book.name in history || book.bookUrl == last
     val raw = book.getDisplayIntro().orEmpty().trim()
     val (intro,service) = remember(raw,book.customIntro) {
         val heading = Regex("""书籍简介\s*[:：]""").find(raw)

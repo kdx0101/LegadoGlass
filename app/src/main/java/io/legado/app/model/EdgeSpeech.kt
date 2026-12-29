@@ -31,8 +31,7 @@ internal data class EdgeVoices(val narrator: String = "Yunxi", val dialogue: Str
         }
     }
 
-    fun parts(text: String): List<Pair<String,String>> = buildList {
-        val voices = Regex("“[^”]*”?|「[^」]*」?|『[^』]*』?|\"[^\"]+\"")
+    fun parts(text: String, initial: String = ""): List<Pair<String,String>> = buildList {
         fun segment(voice: String, start: Int, end: Int) {
             var i = start
             while (i < end) {
@@ -43,10 +42,15 @@ internal data class EdgeVoices(val narrator: String = "Yunxi", val dialogue: Str
             }
         }
         var pos = 0
-        if (dialogue != null && dialogue != narrator) for (match in voices.findAll(text)) {
-            segment(narrator,pos,match.range.first)
-            pos = match.range.last + 1
-            segment(dialogue,match.range.first,pos)
+        if (dialogue != null && dialogue != narrator) {
+            val end = DialogueContext.scan(text, initial) { boundary, speaking ->
+                segment(if (speaking) dialogue else narrator, pos, boundary)
+                pos = boundary
+            }
+            if (end.isNotEmpty()) {
+                segment(dialogue, pos, text.length)
+                pos = text.length
+            }
         }
         segment(narrator,pos,text.length)
     }
@@ -112,7 +116,13 @@ internal object EdgeSpeech {
 
     private suspend fun segment(voice: String, part: String, speed: Int): ByteArray {
         for (attempt in 0..1) {
-            val bytes = request(voice,part,speed)
+            val bytes = try {
+                request(voice, part, speed)
+            } catch (e: IOException) {
+                if (attempt == 1) throw e
+                delay(600)
+                continue
+            }
             if (bytes != null && bytes.size > 128 && bytes[0] != 33.toByte()) return bytes
             val reason = bytes?.takeIf { it.size < 100 }?.decodeToString() ?: "NoAudio"
             if (attempt == 1 || reason.contains("Handshake")) throw IOException("Edge TTS $reason")
@@ -121,9 +131,9 @@ internal object EdgeSpeech {
         throw IOException("没有可朗读文字")
     }
 
-    suspend fun render(voices: EdgeVoices, text: String, speed: Int): ByteArray = coroutineScope {
+    suspend fun render(voices: EdgeVoices, text: String, speed: Int, initial: String = ""): ByteArray = coroutineScope {
         val output = ByteArrayOutputStream()
-        voices.parts(text).filter { it.second.any(Char::isLetterOrDigit) }.chunked(3).forEach { group ->
+        voices.parts(text, initial).filter { it.second.any(Char::isLetterOrDigit) }.chunked(3).forEach { group ->
             val clips = group.map { (voice, part) -> async { segment(voice,part,speed) } }
             for (clip in clips) output.write(clip.await())
         }

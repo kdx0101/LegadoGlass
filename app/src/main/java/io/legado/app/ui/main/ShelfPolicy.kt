@@ -1,0 +1,82 @@
+package io.legado.app.ui.main
+
+import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookGroup
+import io.legado.app.help.book.*
+import java.text.Collator
+import java.util.Locale
+
+internal fun acceptDirectory(received: Int, stored: Int) = received > 0 && received >= stored
+
+private val statusField = Regex("""(?:书籍状态|连载状态|作品状态|状态)\s*[:：]\s*(已?完[结本]|连载中?)""")
+private val categoryField = Regex("""(?:书籍分类|作品分类|分类)\s*[:：]\s*([\p{L}]{2,10})""")
+private val tagBreak = Regex("""[,，、|/\s·]+""")
+
+internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0, val pinned: Boolean = false) {
+    private val tags = book.kind.orEmpty().split(tagBreak).filter { it.isNotBlank() }
+    private val state = tags.firstOrNull { it in listOf("连载","连载中","已完结","已完本","完结","完本") }
+        ?: statusField.find(book.intro.orEmpty())?.groupValues?.get(1)
+    val ongoing = state?.startsWith("连载") == true
+    val completed = state != null && !ongoing
+    val labels = listOfNotNull(
+        categoryField.find(book.intro.orEmpty())?.groupValues?.get(1)
+            ?: tags.firstOrNull { it != state && it.length in 2..8 && it.all(Char::isLetter) },
+        state?.let { if (ongoing) "连载中" else "已完结" }
+    ).distinct()
+    val total = book.totalChapterNum.coerceAtLeast(0)
+    // Loading the directory also fills durChapterTitle for unopened books.
+    val read = if (recorded || book.durChapterIndex > 0 || book.durChapterPos > 0)
+        (book.durChapterIndex + 1).coerceIn(0, total) else 0
+    val available = book.simulatedTotalChapterNum()
+    val unread = (available - maxOf(read,marked)).coerceAtLeast(0)
+    val progress = if (total == 0) 0f else read.toFloat() / total
+    val percent = when {
+        read == 0 -> "待读"
+        progress < .01f -> "<1%"
+        else -> "${(progress * 100).toInt()}%"
+    }
+    val updateCount = book.lastCheckCount.takeIf {
+        !book.isLocal && unread > 0 && it in 1 until total && book.latestChapterTime > book.durChapterTime
+    }?.coerceAtMost(unread) ?: 0
+    val hasUpdates = updateCount > 0
+    val latest = book.latestChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) }
+}
+
+internal val ShelfEntry.failed get() = book.isUpError
+internal val ShelfEntry.online get() = !book.isLocal && !book.isWebFile
+internal const val RECENT_GROUP = -101L
+internal const val UPDATED_GROUP = -102L
+internal val smartNames = linkedMapOf(RECENT_GROUP to "最近阅读",UPDATED_GROUP to "有更新",
+    BookGroup.IdError to "更新失败",BookGroup.IdLocal to "本地书籍")
+
+internal fun List<ShelfEntry>.inGroup(id: Long,mask: Long) = when(id) {
+    RECENT_GROUP -> filter { it.read > 0 }.sortedByDescending { it.book.durChapterTime }.take(20)
+    UPDATED_GROUP -> filter { it.hasUpdates }
+    BookGroup.IdError -> filter { it.failed }
+    BookGroup.IdLocal -> filter { it.book.isLocal }
+    BookGroup.IdAudio -> filter { it.book.isAudio }
+    else -> filter { inShelfGroup(it.book.group,id,mask) }
+}
+
+// Each category occupies two bits. Quick filters use the same values as the sheet.
+internal fun List<ShelfEntry>.shelfFilter(code: Int) = filter { e ->
+    val reading = when { e.read == 0 -> 2; e.total > 0 && e.read >= e.total -> 3; else -> 1 }
+    val state = when { e.ongoing -> 1; e.completed -> 2; else -> 3 }
+    val type = when { e.book.isAudio -> 3; e.book.isLocal -> 2; else -> 1 }
+    (code and 3 == 0 || code and 3 == reading) &&
+        (code shr 2 and 3 == 0 || code shr 2 and 3 == state) &&
+        (code shr 6 and 3 == 0 || code shr 6 and 3 == type) &&
+        when (code shr 4 and 3) { 1 -> e.hasUpdates; 2 -> e.unread > 0; 3 -> e.failed; else -> true }
+}
+
+internal fun List<ShelfEntry>.sortedForShelf(order: Int): List<ShelfEntry> = when (order) {
+    1 -> sortedByDescending { it.book.durChapterTime }
+    2 -> sortedByDescending { it.unread }
+    4 -> sortedBy { it.book.order }
+    5 -> sortedByDescending { maxOf(it.book.latestChapterTime,it.book.durChapterTime) }
+    3 -> {
+        val collator = Collator.getInstance(Locale.CHINA)
+        sortedWith { a,b -> collator.compare(a.book.name,b.book.name) }
+    }
+    else -> sortedByDescending { it.book.latestChapterTime }
+}

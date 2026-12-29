@@ -69,7 +69,8 @@ internal object ReaderHighlight {
     @Volatile var input = appCtx.getPrefString("inkCustomMatches").orEmpty()
         private set
     @Volatile private var rules = HighlightRanges.parse(input)
-    fun matches(text: String) = HighlightRanges.find(text, if (styles[2].mode == 0) emptyList() else rules)
+    private val matchesCache = HighlightCache()
+    fun matches(text: String) = matchesCache.find(text, if (styles[2].mode == 0) emptyList() else rules)
 
     fun saveMatches(value: String) {
         if (value == input) return
