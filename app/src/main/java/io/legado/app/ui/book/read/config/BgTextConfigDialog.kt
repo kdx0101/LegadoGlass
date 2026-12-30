@@ -268,6 +268,8 @@ class BgTextConfigDialog : ReaderPagePanel() {
         val assets = remember(context) { context.assets.list("bg")?.toList().orEmpty() }
         var pickingColor by remember { mutableStateOf(false) }
         ReadingColorPreview(config, layout, revision = revision)
+        Text(if (ReadingThemes.active != null) paletteScopeHint() else "正在编辑" + palettePeriod() + "背景",
+            fontSize = 12.sp, color = LocalContentColor.current.copy(.68f))
         ActionRow("选择本地图片", "相册或文件", !busy) {
             selectBgImage.launch { mode = HandleFileContract.IMAGE }
         }
@@ -289,7 +291,8 @@ class BgTextConfigDialog : ReaderPagePanel() {
                     val selected = config.curBgType() == 1 && config.curBgStr() == name
                     val shape = RoundedCornerShape(14.dp)
                     val preview = remember(name, revision) {
-                        config.copy(inkBrightness = 100, inkBlur = 0, inkMask = 0, bgAlpha = 100)
+                        config.copy(inkBrightness = 100, inkBlur = 0, inkMask = 0, bgAlpha = 100,
+                            inkBrightnessNight = 100, inkBlurNight = 0, inkMaskNight = 0, bgAlphaNight = 100)
                             .apply { setCurBg(1, name) }
                     }
                     Column(Modifier.width(94.dp).clip(shape)

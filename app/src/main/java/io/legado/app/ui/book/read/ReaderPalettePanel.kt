@@ -44,9 +44,7 @@ internal fun palettePeriod() = when {
 
 internal fun paletteScopeHint(): String = when {
     ReadingThemes.active == null -> "仅修改当前" + palettePeriod() + "配色"
-    ReadingThemes.mode == 1 -> "跟随应用：修改当前阅读主题，同一主题会保留改动"
-    ReadingThemes.mode == 2 -> "日夜联动：正在编辑" + palettePeriod() + "主题；同一主题共用改动"
-    else -> "独立主题：切换日夜仍使用这套主题"
+    else -> "正在编辑" + palettePeriod() + "配色；背景、文字与图片效果日夜独立"
 }
 
 private data class PreviewPaper(val image: Bitmap?, val base: Int)
@@ -64,11 +62,10 @@ internal fun ReadingColorPreview(
     val palette = LetteringPaint.palette()
     val type = config.curBgType()
     val source = config.curBgStr()
-    val alpha = layout.bgAlpha.coerceIn(0, 100)
+    val alpha = layout.currentBackgroundEffects.alpha.coerceIn(0, 100)
     val fallback = if (type == 0) runCatching { android.graphics.Color.parseColor(source) }
         .getOrDefault(ReadBookConfig.bgMeanColor) else ReadBookConfig.bgMeanColor
-    val paper by produceState<PreviewPaper?>(null, type, source, config.inkBrightness,
-        config.inkBlur, config.inkMask, compact, palettePeriod()) {
+    val paper by produceState<PreviewPaper?>(null, type, source, config.currentBackgroundEffects, compact, palettePeriod()) {
         value = null
         if (type != 0) {
             val snapshot = config.copy()
@@ -239,16 +236,16 @@ internal fun PaletteBackgroundEffects(config: ReadBookConfig.Config, onChanged: 
             ReadBookConfig.bgAlpha = it
             onChanged(intArrayOf(3, 9, 6))
         }
-        PageMeasure("亮度", config.inkBrightness.coerceIn(50, 150), 150, 50) {
-            config.inkBrightness = it
+        PageMeasure("亮度", config.currentBackgroundEffects.brightness.coerceIn(50, 150), 150, 50) {
+            config.currentBackgroundEffects = config.currentBackgroundEffects.copy(brightness = it)
             onChanged(intArrayOf(1, 9, 6))
         }
-        PageMeasure("模糊", config.inkBlur.coerceIn(0, 25), 25) {
-            config.inkBlur = it
+        PageMeasure("模糊", config.currentBackgroundEffects.blur.coerceIn(0, 25), 25) {
+            config.currentBackgroundEffects = config.currentBackgroundEffects.copy(blur = it)
             onChanged(intArrayOf(1, 9, 6))
         }
-        PageMeasure("遮罩", config.inkMask.coerceIn(0, 100), 100) {
-            config.inkMask = it
+        PageMeasure("遮罩", config.currentBackgroundEffects.mask.coerceIn(0, 100), 100) {
+            config.currentBackgroundEffects = config.currentBackgroundEffects.copy(mask = it)
             onChanged(intArrayOf(1, 9, 6))
         }
         if (ReadingThemes.active == null && ReadBookConfig.shareLayout) Text("透明度随共用排版设置",

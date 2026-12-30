@@ -52,24 +52,27 @@ private fun photoData(file: File): String {
 }
 
 internal fun ReadingPreset.json(portable: Boolean): JSONObject = JSONObject().apply {
-    put("format", "mozhou-reading-1")
+    put("format", "mozhou-reading-2")
     put("id", id)
     val copy = config.copy()
     if (portable) {
         // Never export a device path, content URI or font file.
         if (copy.textFont != "serif") copy.textFont = ""
-        if (copy.bgType == 2) {
-            val file = File(requireNotNull(config.getBgPath(0)))
-            if (file.isFile) {
-                put("photo", photoData(file))
-                copy.bgStr = ""
-                copy.bgStrNight = ""
+        for (night in listOf(false, true)) {
+            val type = if (night) copy.bgTypeNight else copy.bgType
+            if (type != 2) continue
+            val file = File(requireNotNull(config.getBgPath(if (night) 1 else 0)))
+            val key = if (night) "photoNight" else "photoDay"
+            val fallback = if (androidx.core.graphics.ColorUtils.calculateLuminance(config.textColorForPeriod(night)) > .45)
+                "#13212C" else "#F7F8F4"
+            val photo = if (file.isFile) photoData(file) else null
+            if (photo != null) put(key, photo)
+            if (night) {
+                copy.bgTypeNight = if (photo != null) 2 else 0
+                copy.bgStrNight = if (photo != null) "" else fallback
             } else {
-                copy.bgType = 0
-                copy.bgTypeNight = 0
-                copy.bgStr = if (androidx.core.graphics.ColorUtils.calculateLuminance(copy.curTextColor()) > .45)
-                    "#13212C" else "#F7F8F4"
-                copy.bgStrNight = copy.bgStr
+                copy.bgType = if (photo != null) 2 else 0
+                copy.bgStr = if (photo != null) "" else fallback
             }
         }
         copy.bgTypeEInk = 0
@@ -84,7 +87,8 @@ internal fun ReadingPreset.json(portable: Boolean): JSONObject = JSONObject().ap
 }
 
 internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
-    require(root.getString("format") == "mozhou-reading-1")
+    val legacy = root.getString("format") == "mozhou-reading-1"
+    require(legacy || root.getString("format") == "mozhou-reading-2")
     val data = root.getJSONObject("layout")
     require(data.toString().length <= 100_000)
     if (portable) {
@@ -116,25 +120,52 @@ internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
         require(c.letterSpacing in -1f..2f && c.lineSpacingExtra in 0..100 && c.paragraphSpacing in 0..100)
         require(c.paragraphIndent.length <= 40 && c.textBold in 0..2 && c.titleMode in 0..2)
         require(c.headerMode in 0..2 && c.footerMode in 0..2)
-        require(c.inkBlur in 0..25 && c.inkBrightness in 50..150 && c.inkMask in 0..100)
-        require(c.bgType == c.bgTypeNight && c.bgStr == c.bgStrNight)
+        require(c.inkBlur in 0..25 && c.inkBrightness in 50..150 && c.inkMask in 0..100 && c.bgAlpha in 0..100)
+        require(c.inkBlurNight == -1 || c.inkBlurNight in 0..25)
+        require(c.inkBrightnessNight == -1 || c.inkBrightnessNight in 50..150)
+        require(c.inkMaskNight == -1 || c.inkMaskNight in 0..100)
+        require(c.bgAlphaNight == -1 || c.bgAlphaNight in 0..100)
+        if (legacy) require(c.bgType == c.bgTypeNight && c.bgStr == c.bgStrNight)
         c.curTextColor()
-        when (c.bgType) {
-            0 -> Color.parseColor(c.bgStr)
-            1 -> require(c.bgStr in appCtx.assets.list("bg").orEmpty())
-            2 -> {
-                val bytes = Base64.decode(root.getString("photo"), Base64.DEFAULT)
-                require(bytes.size <= 2_400_000)
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-                require(opts.outMimeType == "image/jpeg" && opts.outWidth in 1..1920 && opts.outHeight in 1..1920)
-                val file = File(File(appCtx.externalFiles, "bg").apply { mkdirs() }, "${UUID.randomUUID()}.jpg")
-                file.writeBytes(bytes)
-                c.bgStr = file.name
-                c.bgStrNight = file.name
+        // Validate both periods before writing any imported image to disk. V1 used one shared photo.
+        fun validateBackground(night: Boolean): ByteArray? {
+            val type = if (night) c.bgTypeNight else c.bgType
+            val source = if (night) c.bgStrNight else c.bgStr
+            when (type) {
+                0 -> Color.parseColor(source)
+                1 -> require(source in appCtx.assets.list("bg").orEmpty())
+                2 -> {
+                    val key = if (legacy) "photo" else if (night) "photoNight" else "photoDay"
+                    val encoded = root.getString(key)
+                    require(encoded.length <= 3_200_000)
+                    val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                    require(bytes.size <= 2_400_000)
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    require(opts.outMimeType == "image/jpeg" && opts.outWidth in 1..1920 && opts.outHeight in 1..1920)
+                    return bytes
+                }
+                3 -> Scene.valueOf(source)
+                else -> error("未知背景类型")
             }
-            3 -> Scene.valueOf(c.bgStr)
-            else -> error("未知背景类型")
+            return null
+        }
+        val dayPhoto = validateBackground(false)
+        val nightPhoto = if (legacy) dayPhoto else validateBackground(true)
+        val created = mutableListOf<File>()
+        fun savePhoto(bytes: ByteArray): String {
+            val file = File(File(appCtx.externalFiles, "bg").apply { mkdirs() }, "${UUID.randomUUID()}.jpg")
+            created.add(file)
+            file.writeBytes(bytes)
+            return file.name
+        }
+        try {
+            if (dayPhoto != null) c.bgStr = savePhoto(dayPhoto)
+            if (nightPhoto != null) c.bgStrNight = if (legacy || dayPhoto?.contentEquals(nightPhoto) == true)
+                c.bgStr else savePhoto(nightPhoto)
+        } catch (e: Exception) {
+            created.forEach { it.delete() }
+            throw e
         }
     }
     return ReadingPreset(root.getString("id"), c, styles, matches,

@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import com.google.gson.Gson
+import io.legado.app.help.config.ReadBookConfig.Config
 import io.legado.app.ui.main.Scene
 import io.legado.app.ui.main.contrast
 import org.junit.Assert.*
@@ -31,6 +33,45 @@ class ReadingThemeTest {
                 assertTrue(scene.name, contrast(color, theme.paper) >= 4.5)
             }
         }
+    }
+
+    @Test fun legacySharedBackgroundEffectsBecomeIndependentWithoutChangingColors() {
+        val gson = Gson()
+        val old = gson.fromJson(
+            """{"inkBlur":4,"inkBrightness":110,"inkMask":12,"bgAlpha":80,"bgType":2,"bgStr":"day.jpg","bgTypeNight":2,"bgStrNight":"night.jpg"}""",
+            Config::class.java
+        )
+        val original = old.backgroundEffects(false)
+        assertEquals(original, old.backgroundEffects(true))
+        old.initializeNightBackgroundEffects()
+        old.setBackgroundEffects(false, Config.BackgroundEffects(0, 120, 0, 95))
+        assertEquals(original, old.backgroundEffects(true))
+        assertEquals("day.jpg", old.bgStr)
+        assertEquals("night.jpg", old.bgStrNight)
+        old.setBackgroundEffects(true, Config.BackgroundEffects(12, 65, 35, 55))
+        old.initializeNightBackgroundEffects()
+        val restored = gson.fromJson(gson.toJson(old), Config::class.java)
+        assertEquals(Config.BackgroundEffects(0, 120, 0, 95), restored.backgroundEffects(false))
+        assertEquals(Config.BackgroundEffects(12, 65, 35, 55), restored.backgroundEffects(true))
+        assertEquals("day.jpg", restored.bgStr)
+        assertEquals("night.jpg", restored.bgStrNight)
+    }
+
+    @Test fun samePresetKeepsBothBackgroundsAndLetteringWhenCopied() {
+        val preset = ReadingPreset.builtIn(Scene.JADE)
+        preset.config.bgType = 2
+        preset.config.bgStr = "sun.jpg"
+        preset.config.bgTypeNight = 2
+        preset.config.bgStrNight = "moon.jpg"
+        preset.config.letteringDay = "day lettering"
+        preset.config.letteringNight = "night lettering"
+        val copy = preset.duplicate("副本").config
+        assertEquals("sun.jpg", copy.bgStr)
+        assertEquals("moon.jpg", copy.bgStrNight)
+        assertEquals("day lettering", copy.letteringDay)
+        assertEquals("night lettering", copy.letteringNight)
+        copy.bgStrNight = "new-night.jpg"
+        assertEquals("moon.jpg", preset.config.bgStrNight)
     }
 
     @Test fun copiedLayoutAndCustomRulesDoNotModifyOriginal() {

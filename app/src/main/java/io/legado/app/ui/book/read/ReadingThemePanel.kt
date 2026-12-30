@@ -78,7 +78,7 @@ internal fun ReadingThemePanel() {
                     while (true) {
                         val count = reader.read(chunk)
                         if (count < 0) break
-                        require(json.length + count <= 5_000_000)
+                        require(json.length + count <= 7_000_000)
                         json.append(chunk, 0, count)
                     }
                 }
@@ -92,7 +92,7 @@ internal fun ReadingThemePanel() {
     val hint = when (themes.mode) {
         1 -> "当前跟随应用主题，手动选取将切回独立设置"
         2 -> if (AppConfig.isNightTheme) "正在设置夜间主题" else "正在设置日间主题"
-        else -> "独立保存，切换日夜时保持当前排版"
+        else -> "同一主题共用排版，日夜配色独立保存"
     }
     Text(hint, color = Ink.copy(.72f), fontSize = 12.sp)
     Scene.entries.chunked(3).forEach { group ->
@@ -150,7 +150,7 @@ internal fun ReadingThemePanel() {
             }
         }
     }
-    Text("主题文件包含当前背景和高亮规则。外部字体需在目标设备重新选择。",
+    Text("主题文件包含日夜背景、文字配色及高亮规则。外部字体需在目标设备重新选择。",
         color = Ink.copy(.65f), fontSize = 12.sp)
     pending?.let { preset ->
         InkSheet({ pending = null }) {
@@ -196,7 +196,10 @@ private fun ThemeTile(preset: ReadingPreset, selected: Boolean, modifier: Modifi
         else -> scheme.colors(0, palette).map { Color(it) }
     }
     fun brush(stops: List<Color>) = if (stops.size > 1) Brush.horizontalGradient(stops) else SolidColor(stops.first())
-    val image by produceState<ImageBitmap?>(null, preset, c.curBgStr()) {
+    val image by produceState<ImageBitmap?>(null, preset, c.curBgType(), c.curBgStr(),
+        c.currentBackgroundEffects, palettePeriod()) {
+        value = null
+        if (c.curBgType() == 0) return@produceState
         value = withContext(Dispatchers.IO) {
             (c.curBgDrawable(320, 210) as? android.graphics.drawable.BitmapDrawable)?.bitmap?.asImageBitmap()
         }
@@ -214,7 +217,7 @@ private fun ThemeTile(preset: ReadingPreset, selected: Boolean, modifier: Modifi
         .border(if (selected) 2.dp else 1.dp, if (selected) Jade else Ink.copy(.12f), shape)
         .selectable(selected, onClick = click), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height(66.dp).background(paper), contentAlignment = Alignment.Center) {
-            image?.let { Image(it, null, Modifier.matchParentSize(), alpha = c.bgAlpha.coerceIn(0, 100) / 100f,
+            image?.let { Image(it, null, Modifier.matchParentSize(), alpha = c.currentBackgroundEffects.alpha.coerceIn(0, 100) / 100f,
                 contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("山水之间", style = TextStyle(brush = brush(scheme.colors(0, palette).map { Color(it) }),

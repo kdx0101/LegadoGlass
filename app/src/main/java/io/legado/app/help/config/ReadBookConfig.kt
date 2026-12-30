@@ -280,9 +280,9 @@ object ReadBookConfig {
     val config get() = ReadingThemes.active?.config ?: originalLayout
 
     var bgAlpha: Int
-        get() = config.bgAlpha
+        get() = config.currentBackgroundEffects.alpha
         set(value) {
-            config.bgAlpha = value
+            config.currentBackgroundEffects = config.currentBackgroundEffects.copy(alpha = value)
         }
 
     var pageAnim: Int
@@ -593,6 +593,11 @@ object ReadBookConfig {
         var inkBrightness: Int = 100,
         var inkMask: Int = 0,
         var bgAlpha: Int = 100,//背景透明度
+        // -1 preserves the old shared effect until a reading preset is initialized.
+        var inkBlurNight: Int = -1,
+        var inkBrightnessNight: Int = -1,
+        var inkMaskNight: Int = -1,
+        var bgAlphaNight: Int = -1,
         var bgType: Int = 0,//白天背景类型 0:颜色, 1:assets图片, 2其它图片
         var bgTypeNight: Int = 0,//夜间背景类型
         var bgTypeEInk: Int = 0,//EInk背景类型
@@ -738,20 +743,48 @@ object ReadBookConfig {
             }
         }
 
-        internal fun mirrorReadingColors() {
-            val color = curTextColor()
-            textColorInt = color
-            textColorIntNight = color
-            textColor = "#${color.hexString}"
-            textColorNight = textColor
-            darkStatusIcon = curStatusIconDark()
-            darkStatusIconNight = darkStatusIcon
-            bgStr = curBgStr()
-            bgStrNight = bgStr
-            bgType = curBgType()
-            bgTypeNight = bgType
-            letteringDay = currentLettering
-            letteringNight = letteringDay
+        data class BackgroundEffects(val blur: Int, val brightness: Int, val mask: Int, val alpha: Int)
+
+        fun backgroundEffects(night: Boolean): BackgroundEffects = if (night) {
+            BackgroundEffects(
+                inkBlurNight.takeIf { it >= 0 } ?: inkBlur,
+                inkBrightnessNight.takeIf { it >= 0 } ?: inkBrightness,
+                inkMaskNight.takeIf { it >= 0 } ?: inkMask,
+                bgAlphaNight.takeIf { it >= 0 } ?: bgAlpha
+            )
+        } else BackgroundEffects(inkBlur, inkBrightness, inkMask, bgAlpha)
+
+        fun setBackgroundEffects(night: Boolean, effects: BackgroundEffects) {
+            if (night) {
+                inkBlurNight = effects.blur
+                inkBrightnessNight = effects.brightness
+                inkMaskNight = effects.mask
+                bgAlphaNight = effects.alpha
+            } else {
+                inkBlur = effects.blur
+                inkBrightness = effects.brightness
+                inkMask = effects.mask
+                bgAlpha = effects.alpha
+            }
+        }
+
+        internal fun initializeNightBackgroundEffects() {
+            // Read the old shared values once, before either period can be edited.
+            setBackgroundEffects(true, backgroundEffects(true))
+        }
+
+        private val independentBackgroundEffects get() =
+            inkBlurNight >= 0 || inkBrightnessNight >= 0 || inkMaskNight >= 0 || bgAlphaNight >= 0
+
+        var currentBackgroundEffects: BackgroundEffects
+            get() = backgroundEffects(AppConfig.isNightTheme && !AppConfig.isEInkMode)
+            set(value) = setBackgroundEffects(
+                independentBackgroundEffects && AppConfig.isNightTheme && !AppConfig.isEInkMode, value
+            )
+
+        internal fun textColorForPeriod(night: Boolean): Int {
+            if (!initColorInt) initColorInt()
+            return if (night) textColorIntNight else textColorInt
         }
 
         fun setCurBg(bgType: Int, bg: String) {
@@ -790,6 +823,7 @@ object ReadBookConfig {
         }
 
         private fun renderPaper(source: android.graphics.Bitmap, w: Int, h: Int): android.graphics.Bitmap {
+            val (inkBlur, inkBrightness, inkMask) = currentBackgroundEffects
             if (inkBrightness == 100 && inkMask == 0 && inkBlur == 0) return source.resizeAndRecycle(w, h)
             val scale = if (inkBlur > 0) minOf(1f, 680f / maxOf(w, h)) else 1f
             val small = source.resizeAndRecycle((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))

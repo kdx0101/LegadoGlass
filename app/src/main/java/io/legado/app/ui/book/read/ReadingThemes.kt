@@ -18,6 +18,8 @@ internal class ReadingPreset(
     val id: String, var config: Config, var highlights: List<HighlightStyle>,
     matches: String, var protection: ReaderHighlight.Protection
 ) {
+    init { config.initializeNightBackgroundEffects() }
+
     var matches = matches
         set(value) {
             field = value
@@ -124,14 +126,14 @@ internal object ReadingThemes {
 
     fun backup(file: File) = file.writeText(pack(true).toString())
     fun restore(file: File) {
-        require(file.length() <= 64_000_000)
+        require(file.length() <= 128_000_000)
         load(JSONObject(file.readText()), true)
         save()
     }
 
     fun save() {
         active?.let { current ->
-            current.config.mirrorReadingColors()
+            current.config.initializeNightBackgroundEffects()
             if (current.id in defaults && current !in items) items = items + current
         }
         prefs.edit().putString("data", pack(false).toString()).apply()
@@ -162,7 +164,7 @@ internal object ReadingThemes {
 
     fun snapshot(): ReadingPreset {
         active?.let { return it }
-        return ReadingPreset("", ReadBookConfig.getExportConfig().apply { mirrorReadingColors() },
+        return ReadingPreset("", ReadBookConfig.getExportConfig(),
             ReaderHighlight.styles, ReaderHighlight.input, ReaderHighlight.protection)
     }
 
