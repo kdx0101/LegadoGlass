@@ -151,7 +151,7 @@ internal fun ColorStopEditor(rule: Int, style: HighlightStyle, palette: IntArray
             palette.forEachIndexed { i, color ->
                 Box(Modifier.weight(1f).height(44.dp).clip(CircleShape)
                     .semantics { contentDescription = title + ReaderHighlight.names[i] }
-                    .clickable(role = Role.RadioButton) { pick(i) },
+                    .clickable(role = Role.RadioButton) { RecentInkColors.add(color); pick(i) },
                     contentAlignment = Alignment.Center) {
                     Box(Modifier.size(31.dp)
                         .border(1.dp, if (i == selected) Color(color) else Color.Transparent, CircleShape)

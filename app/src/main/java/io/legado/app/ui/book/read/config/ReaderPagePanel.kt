@@ -31,6 +31,7 @@ import kotlin.math.roundToInt
 abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_panel) {
     protected abstract val panelTitle: String
     protected abstract val sections: List<String>
+    protected open val initialSection: Int = 0
     private var revision by mutableIntStateOf(0)
 
     protected fun update(vararg flags: Int) {
@@ -56,7 +57,7 @@ abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_
         view.background = null
         view.clipToOutline = false
         (view as ComposeView).setContent {
-            var tab by rememberSaveable { mutableIntStateOf(0) }
+            var tab by rememberSaveable { mutableIntStateOf(initialSection.coerceIn(sections.indices)) }
             val night = isSystemInDarkTheme()
             val colors = if (night) darkColorScheme(primary = Jade, onSurface = Ink)
                 else lightColorScheme(primary = Jade, onSurface = Ink)

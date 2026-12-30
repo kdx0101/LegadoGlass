@@ -1,247 +1,201 @@
 package io.legado.app.ui.book.read.config
 
-import android.annotation.SuppressLint
 import android.content.DialogInterface
-import android.graphics.PorterDuff
 import android.net.Uri
 import android.os.Bundle
-import io.legado.app.ui.main.*
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
-import android.widget.SeekBar
-import androidx.appcompat.widget.TooltipCompat
-import androidx.core.graphics.toColorInt
-import androidx.core.view.isGone
-import androidx.compose.ui.platform.ComposeView
-import io.legado.app.ui.book.read.HighlightPicker
-import io.legado.app.ui.book.read.ReaderAppearanceHost
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.*
 import io.legado.app.R
-import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
-import io.legado.app.databinding.DialogEditTextBinding
-import io.legado.app.databinding.DialogReadBgTextBinding
-import io.legado.app.databinding.ItemBgImageBinding
 import io.legado.app.help.DefaultData
 import io.legado.app.help.book.isImage
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.http.newCallResponseBody
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.lib.dialogs.SelectItem
-import io.legado.app.lib.dialogs.alert
-import io.legado.app.lib.dialogs.selector
-import io.legado.app.lib.theme.bottomBackground
-import io.legado.app.lib.theme.getPrimaryTextColor
-import io.legado.app.lib.theme.getSecondaryTextColor
 import io.legado.app.model.ReadBook
-import io.legado.app.ui.book.read.ReadBookActivity
+import io.legado.app.ui.book.read.*
 import io.legado.app.ui.file.HandleFileContract
-import io.legado.app.ui.widget.seekbar.SeekBarChangeListener
-import io.legado.app.utils.ColorUtils
-import io.legado.app.utils.FileDoc
-import io.legado.app.utils.FileUtils
-import io.legado.app.utils.GSON
-import io.legado.app.utils.MD5Utils
+import io.legado.app.ui.main.*
+import io.legado.app.utils.*
 import io.legado.app.utils.compress.ZipUtils
-import io.legado.app.utils.createFileIfNotExist
-import io.legado.app.utils.createFileReplace
-import io.legado.app.utils.createFolderReplace
-import io.legado.app.utils.delete
-import io.legado.app.utils.externalCache
-import io.legado.app.utils.externalFiles
-import io.legado.app.utils.find
-import io.legado.app.utils.getFile
-import io.legado.app.utils.inputStream
-import io.legado.app.utils.longToast
-import io.legado.app.utils.openInputStream
-import io.legado.app.utils.openOutputStream
-import io.legado.app.utils.outputStream
-import io.legado.app.utils.postEvent
-import io.legado.app.utils.printOnDebug
-import io.legado.app.utils.readBytes
-import io.legado.app.utils.readUri
-import io.legado.app.utils.stackTraceStr
-import io.legado.app.utils.toastOnUi
-import io.legado.app.utils.viewbindingdelegate.viewBinding
 import splitties.init.appCtx
 import java.io.File
 import java.io.FileOutputStream
 
-class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
-
+/** Secondary management and picture selection; the high-frequency controls live on the color tab. */
+class BgTextConfigDialog : ReaderPagePanel() {
     companion object {
         const val BG_COLOR = 122
+        fun backgrounds() = BgTextConfigDialog().apply {
+            arguments = Bundle().apply { putBoolean("backgrounds", true) }
+        }
     }
 
-    private val binding by viewBinding(DialogReadBgTextBinding::bind)
+    override val panelTitle get() = when {
+        ReadingThemes.active != null -> "主题背景"
+        arguments?.getBoolean("backgrounds") == true -> "背景图片"
+        else -> "配色管理"
+    }
+    override val sections get() = if (ReadingThemes.active == null) listOf("管理配色", "背景图片")
+        else listOf("背景图片")
+    override val initialSection get() = if (arguments?.getBoolean("backgrounds") == true && sections.size > 1) 1 else 0
     private val configFileName = "readConfig.zip"
-    private val adapter by lazy { BgAdapter(requireContext(), secondaryTextColor) }
-    private var primaryTextColor = 0
-    private var secondaryTextColor = 0
     private val importFormNet = "网络导入"
-    private val selectBgImage = registerForActivityResult(HandleFileContract()) {
-        it.uri?.let { uri ->
-            setBgFromUri(uri)
-        }
-    }
-    private val selectExportDir = registerForActivityResult(HandleFileContract()) {
-        it.uri?.let { uri ->
-            exportConfig(uri)
-        }
-    }
-    private val selectImportDoc = registerForActivityResult(HandleFileContract()) {
-        it.uri?.let { uri ->
-            if (uri.path == "/$importFormNet") {
-                importNetConfigAlert()
-            } else {
-                importConfig(uri)
-            }
-        }
-    }
+    private var busy by mutableStateOf(false)
+    private var networkImport by mutableStateOf(false)
+    private var counted = false
 
-    override fun onStart() {
-        super.onStart()
-        dialog?.window?.run {
-            inkBottom()
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    private val selectBgImage = registerForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let(::setBgFromUri)
+    }
+    private val selectExportDir = registerForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let(::exportConfig)
+    }
+    private val selectImportDoc = registerForActivityResult(HandleFileContract()) { result ->
+        result.uri?.let { uri ->
+            if (uri.path == "/$importFormNet") networkImport = true else importConfig(uri)
         }
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
-        (activity as? ReadBookActivity)?.let { it.bottomDialog++ }
-        initView()
-        initData()
-        initEvent()
+        (activity as? ReadBookActivity)?.let {
+            if (!counted) { it.bottomDialog++; counted = true }
+        }
+        super.onFragmentCreated(view, savedInstanceState)
     }
 
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
+        if (counted) {
+            (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
+            counted = false
+        }
+    }
+
+    private fun changed(vararg flags: Int) {
         ReadBookConfig.save()
-        (activity as? ReadBookActivity)?.let { it.bottomDialog-- }
+        update(*flags)
+        if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
     }
 
-    private fun initView() = binding.run {
-        val bg = requireContext().bottomBackground
-        val isLight = ColorUtils.isColorLight(bg)
-        primaryTextColor = requireContext().getPrimaryTextColor(isLight)
-        secondaryTextColor = requireContext().getSecondaryTextColor(isLight)
-        (tvName.parent as android.view.View).inkCard(3, 4)
-        (tvTextColor.parent as android.view.View).inkCard(3, 4)
-        rootView.inkChoices()
-        rootView.inkSurface(26, !isLight)
-        rootView.addView(requireContext().inkHeader("编辑配色") { dismiss() }, 0)
-        sbBgAlpha.apply {
-            progressTintList = android.content.res.ColorStateList.valueOf(InkPalette.accent)
-            thumbTintList = progressTintList
-        }
-        tvNameTitle.setTextColor(primaryTextColor)
-        tvName.setTextColor(secondaryTextColor)
-        ivEdit.setColorFilter(secondaryTextColor, PorterDuff.Mode.SRC_IN)
-        tvRestore.setTextColor(primaryTextColor)
-        swDarkStatusIcon.setTextColor(primaryTextColor)
-        swUnderline.setTextColor(primaryTextColor)
-        ivImport.setColorFilter(primaryTextColor, PorterDuff.Mode.SRC_IN)
-        ivExport.setColorFilter(primaryTextColor, PorterDuff.Mode.SRC_IN)
-        ivDelete.setColorFilter(primaryTextColor, PorterDuff.Mode.SRC_IN)
-        tvBgAlpha.setTextColor(primaryTextColor)
-        tvBgImage.setTextColor(primaryTextColor)
-        swUnderline.isGone = ReadBook.book?.isImage == true
-        recyclerView.adapter = adapter
-        adapter.addHeaderView {
-            ItemBgImageBinding.inflate(layoutInflater, it, false).apply {
-                tvName.setTextColor(secondaryTextColor)
-                tvName.text = getString(R.string.select_image)
-                ivBg.setImageResource(R.drawable.ic_image)
-                ivBg.setColorFilter(primaryTextColor, PorterDuff.Mode.SRC_IN)
-                root.setOnClickListener {
-                    selectBgImage.launch {
-                        mode = HandleFileContract.IMAGE
+    @Composable
+    override fun Controls(tab: Int, revision: Int) {
+        if (ReadingThemes.active != null || tab == 1) Backgrounds(revision)
+        else Manage(revision)
+        if (networkImport) {
+            var address by remember { mutableStateOf("") }
+            InkSheet({ networkImport = false }) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("网络导入配色", fontWeight = FontWeight.Medium)
+                    InkInput(address, "ZIP 文件链接") { address = it }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton({ networkImport = false }) { Text("取消") }
+                        val url = address.trim()
+                        TextButton({
+                            networkImport = false
+                            importNetConfig(url)
+                        }, enabled = url.startsWith("https://", true) || url.startsWith("http://", true)) {
+                            Text("导入")
+                        }
                     }
                 }
             }
         }
-        requireContext().assets.list("bg")?.let {
-            adapter.setItems(it.toList())
-        }
     }
 
-    @SuppressLint("InflateParams")
-    private fun initData() = with(ReadBookConfig.durConfig) {
-        if (io.legado.app.ui.book.read.ReadingThemes.active != null) {
-            binding.ivEdit.visibility = View.GONE
-            binding.ivImport.visibility = View.GONE
-            binding.tvRestore.visibility = View.GONE
-            binding.ivDelete.visibility = View.GONE
-            binding.ivExport.visibility = View.GONE
-        }
-        binding.tvName.text = name.ifBlank { "文字" }
-        binding.swDarkStatusIcon.isChecked = curStatusIconDark()
-        binding.swUnderline.isChecked = ReadBookConfig.config.underline
-        binding.sbBgAlpha.progress = ReadBookConfig.bgAlpha
-    }
-
-    @SuppressLint("InflateParams")
-    private fun initEvent() = with(ReadBookConfig.durConfig) {
-        binding.ivEdit.setOnClickListener {
-            alert(R.string.style_name) {
-                val alertBinding = DialogEditTextBinding.inflate(layoutInflater).apply {
-                    editView.hint = "name"
-                    editView.setText(ReadBookConfig.durConfig.name)
-                }
-                customView { alertBinding.root }
-                okButton {
-                    alertBinding.editView.text?.toString()?.let {
-                        binding.tvName.text = it
-                        ReadBookConfig.durConfig.name = it
+    @Composable
+    private fun Manage(revision: Int) {
+        val config = ReadBookConfig.durConfig
+        val layout = ReadBookConfig.config
+        val ink = LocalContentColor.current
+        val jade = MaterialTheme.colorScheme.primary
+        var rename by remember { mutableStateOf(false) }
+        var sorting by remember { mutableStateOf(false) }
+        var restoring by remember { mutableStateOf(false) }
+        var preset by remember { mutableStateOf<ReadBookConfig.Config?>(null) }
+        var deleting by remember { mutableStateOf(false) }
+        val configs = ReadBookConfig.configList
+        Text(config.name.ifBlank { "当前配色" }, fontSize = 17.sp, fontWeight = FontWeight.Medium,
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(paletteScopeHint(), fontSize = 12.sp, color = ink.copy(.7f))
+        ReadingColorPreview(config, layout, revision = revision)
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (sorting) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("长按拖动排序", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                TextButton({ sorting = false }) { Text("完成") }
+            }
+            configs.toList().forEachIndexed { i, item ->
+                key(System.identityHashCode(item)) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).pointerInput(item) {
+                        var distance = 0f
+                        detectDragGesturesAfterLongPress(onDragStart = { distance = 0f }) { event, drag ->
+                            event.consume()
+                            distance += drag.y
+                            if (kotlin.math.abs(distance) >= size.height * .65f) {
+                                val from = configs.indexOfFirst { it === item }
+                                if (from >= 0) {
+                                    val to = (from + if (distance > 0) 1 else -1).coerceIn(configs.indices)
+                                    if (from != to) {
+                                        ReadBookConfig.moveStyle(from, to)
+                                        update()
+                                    }
+                                }
+                                distance = 0f
+                            }
+                        }
+                    }, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_toc), "拖动", Modifier.size(20.dp), tint = jade)
+                        Text(item.name.ifBlank { "配色 " + (i + 1) },
+                            Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (i == ReadBookConfig.styleSelect) Icon(painterResource(R.drawable.ic_check),
+                            "当前配色", Modifier.size(18.dp), tint = jade)
+                        TextButton({
+                            ReadBookConfig.moveStyle(i, i - 1)
+                            update()
+                        }, enabled = i > 0) { Text("上移") }
+                        TextButton({
+                            ReadBookConfig.moveStyle(i, i + 1)
+                            update()
+                        }, enabled = i < configs.lastIndex) { Text("下移") }
                     }
-                }
-                cancelButton()
-            }
-        }
-        binding.tvRestore.setOnClickListener {
-            val defaultConfigs = DefaultData.readConfigs
-            val layoutNames = defaultConfigs.map { it.name }
-            context?.selector("选择预设布局", layoutNames) { _, i ->
-                if (i >= 0) {
-                    ReadBookConfig.durConfig = defaultConfigs[i].copy()
-                    initData()
-                    postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 5))
+                    HorizontalDivider(color = jade.copy(.1f))
                 }
             }
+            return
         }
-        binding.swDarkStatusIcon.setOnCheckedChangeListener { _, isChecked ->
-            ReadBookConfig.durConfig.setCurStatusIconDark(isChecked)
-            (activity as? ReadBookActivity)?.upSystemUiVisibility()
+        ActionRow("新增配色", "创建并应用", !busy) {
+            configs.add(ReadBookConfig.Config(name = "配色 " + (configs.size + 1)))
+            ReadBookConfig.styleSelect = configs.lastIndex
+            changed(1, 2, 8, 5, 9, 11)
         }
-        binding.swUnderline.setOnCheckedChangeListener { _, isChecked ->
-            ReadBookConfig.config.underline = isChecked
-            postEvent(EventBus.UP_CONFIG, arrayListOf(6, 9, 11))
+        ActionRow("复制配色", "保留当前样式", !busy) {
+            configs.add(config.copy(name = config.name.ifBlank { "配色" } + " 副本"))
+            ReadBookConfig.styleSelect = configs.lastIndex
+            changed(1, 2, 8, 5, 9, 11)
         }
-        val picker = ComposeView(requireContext())
-        binding.rootView.addView(picker, 0, 0)
-        fun pick(id: Int, initial: Int) {
-            picker.setContent {
-                HighlightPicker(initial, { picker.setContent {} }) { color ->
-                    (activity as? ReaderAppearanceHost)?.onColorSelected(id, color)
-                    picker.setContent {}
-                }
-            }
-        }
-        binding.tvTextColor.text = "文字配色"
-        binding.tvTextColor.setOnClickListener {
-            if (childFragmentManager.findFragmentByTag("lettering") == null) {
-                LetteringDialog().show(childFragmentManager, "lettering")
-            }
-        }
-        binding.tvBgColor.setOnClickListener {
-            pick(BG_COLOR, with(ReadBookConfig.durConfig) { if (curBgType() == 0) curBgStr().toColorInt() else ReadBookConfig.bgMeanColor })
-        }
-        binding.tvBgColor.apply {
-            TooltipCompat.setTooltipText(this, text)
-        }
-        binding.ivImport.setOnClickListener {
+        ActionRow("重命名", enabled = !busy) { rename = true }
+        ActionRow("调整顺序", enabled = !busy) { sorting = true }
+        HorizontalDivider(color = jade.copy(.12f))
+        ActionRow("导入配色", "本地或网络 ZIP", !busy) {
             selectImportDoc.launch {
                 mode = HandleFileContract.FILE
                 title = getString(R.string.import_str)
@@ -249,163 +203,232 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
                 otherActions = arrayListOf(SelectItem(importFormNet, -1))
             }
         }
-        binding.ivExport.setOnClickListener {
-            selectExportDir.launch {
-                title = getString(R.string.export_str)
+        ActionRow("导出配色", "ZIP", !busy) {
+            selectExportDir.launch { title = getString(R.string.export_str) }
+        }
+        ActionRow("恢复预设布局", enabled = !busy) { restoring = true }
+        ActionRow("删除当前配色", "至少保留 5 套", !busy && configs.size > 5) { deleting = true }
+        HorizontalDivider(color = jade.copy(.12f))
+        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("所有配色共用排版")
+                Text(if (ReadBookConfig.shareLayout) "切换配色时保持字体与间距" else "每套配色单独保存排版",
+                    color = ink.copy(.65f), fontSize = 12.sp)
+            }
+            InkToggle(ReadBookConfig.shareLayout) {
+                ReadBookConfig.shareLayout = it
+                changed(1, 2, 8, 10, 5, 9, 11)
             }
         }
-        binding.ivDelete.setOnClickListener {
-            if (ReadBookConfig.deleteDur()) {
-                postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 12, 5))
-                dismissAllowingStateLoss()
-            } else {
-                toastOnUi("数量已是最少,不能删除.")
+        if (rename) {
+            var name by remember { mutableStateOf(config.name) }
+            InkSheet({ rename = false }) {
+                Column(Modifier.padding(18.dp)) {
+                    Text("重命名配色", fontWeight = FontWeight.Medium)
+                    InkInput(name, "配色名称") { name = it.take(80) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton({ rename = false }) { Text("取消") }
+                        TextButton({
+                            config.name = name.trim()
+                            rename = false
+                            changed()
+                        }, enabled = name.isNotBlank()) { Text("保存") }
+                    }
+                }
             }
         }
-        binding.sbBgAlpha.setOnSeekBarChangeListener(object : SeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                ReadBookConfig.bgAlpha = progress
-                postEvent(EventBus.UP_CONFIG, arrayListOf(3))
+        if (restoring) InkSheet({ restoring = false }) {
+            Column(Modifier.padding(18.dp)) {
+                Text("选择预设布局", fontWeight = FontWeight.Medium)
+                DefaultData.readConfigs.forEach { item ->
+                    ActionRow(item.name) { restoring = false; preset = item }
+                }
             }
+        }
+        preset?.let { selected ->
+            InkConfirm("恢复预设", "将替换当前配色的设置。", "恢复", { preset = null }) {
+                ReadBookConfig.durConfig = selected.copy()
+                preset = null
+                changed(1, 2, 8, 5, 9, 11)
+            }
+        }
+        if (deleting) InkConfirm("删除配色", "确定删除当前配色？", "删除", { deleting = false }) {
+            deleting = false
+            if (ReadBookConfig.deleteDur()) changed(1, 2, 12, 5, 9, 11)
+            else toastOnUi("至少保留 5 套配色")
+        }
+    }
 
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                postEvent(EventBus.UP_CONFIG, arrayListOf(3))
+    @Composable
+    private fun Backgrounds(revision: Int) {
+        val config = ReadBookConfig.durConfig
+        val layout = ReadBookConfig.config
+        val jade = MaterialTheme.colorScheme.primary
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val assets = remember(context) { context.assets.list("bg")?.toList().orEmpty() }
+        var pickingColor by remember { mutableStateOf(false) }
+        ReadingColorPreview(config, layout, revision = revision)
+        ActionRow("选择本地图片", "相册或文件", !busy) {
+            selectBgImage.launch { mode = HandleFileContract.IMAGE }
+        }
+        ActionRow("使用纯色背景", enabled = !busy) { pickingColor = true }
+        if (pickingColor) {
+            val current = if (config.curBgType() == 0) runCatching {
+                android.graphics.Color.parseColor(config.curBgStr())
+            }.getOrDefault(ReadBookConfig.bgMeanColor) else ReadBookConfig.bgMeanColor
+            HighlightPicker(current, { pickingColor = false }) {
+                config.setCurBg(0, "#" + it.hexRgb())
+                pickingColor = false
+                changed(1, 9, 6, 11)
             }
-        })
+        }
+        if (assets.isNotEmpty()) {
+            Text("内置背景", fontWeight = FontWeight.Medium)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(assets, key = { it }) { name ->
+                    val selected = config.curBgType() == 1 && config.curBgStr() == name
+                    val shape = RoundedCornerShape(14.dp)
+                    val preview = remember(name, revision) {
+                        config.copy(inkBrightness = 100, inkBlur = 0, inkMask = 0, bgAlpha = 100)
+                            .apply { setCurBg(1, name) }
+                    }
+                    Column(Modifier.width(94.dp).clip(shape)
+                        .border(if (selected) 2.dp else 1.dp, jade.copy(if (selected) 1f else .18f), shape)
+                        .clickable(enabled = !busy) {
+                            config.setCurBg(1, name)
+                            changed(1, 9, 6, 11)
+                        }.padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        ReadingColorPreview(preview, preview, compact = true, revision = revision)
+                        Text((if (selected) "✓ " else "") + name.substringBeforeLast("."),
+                            fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        PaletteBackgroundEffects(config) { flags -> changed(*flags) }
+        HorizontalDivider(color = jade.copy(.12f))
+        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("深色状态栏图标", Modifier.weight(1f))
+            InkToggle(config.curStatusIconDark()) {
+                config.setCurStatusIconDark(it)
+                (activity as? ReadBookActivity)?.upSystemUiVisibility()
+                changed(2)
+            }
+        }
+        if (ReadBook.book?.isImage != true) {
+            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("正文下划线", Modifier.weight(1f))
+                InkToggle(layout.underline) {
+                    layout.underline = it
+                    changed(6, 9, 11)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ActionRow(title: String, detail: String = "", enabled: Boolean = true, action: () -> Unit) {
+        val jade = MaterialTheme.colorScheme.primary
+        val ink = LocalContentColor.current
+        Row(Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = action)
+            .heightIn(min = 48.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), color = ink.copy(if (enabled) 1f else .4f))
+            if (detail.isNotEmpty()) Text(detail, fontSize = 12.sp, color = ink.copy(.6f))
+            Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(18.dp), tint = jade.copy(if (enabled) 1f else .4f))
+        }
     }
 
     private fun exportConfig(uri: Uri) {
-        val exportFileName = if (ReadBookConfig.config.name.isBlank()) {
-            configFileName
-        } else {
-            "${ReadBookConfig.config.name}.zip"
-        }
+        if (busy) return
+        val snapshot = ReadBookConfig.getExportConfig()
+        val exportFileName = snapshot.name.ifBlank { "readConfig" }
+            .replace('/', '_').replace('\\', '_') + ".zip"
+        busy = true
         execute {
             val exportFiles = arrayListOf<File>()
-            val configDir = requireContext().externalCache.getFile("readConfig")
+            val configDir = appCtx.externalCache.getFile("readConfig")
             configDir.createFolderReplace()
             val configFile = configDir.getFile("readConfig.json")
             configFile.createFileReplace()
-            val config = ReadBookConfig.getExportConfig()
-            val fontPath = ReadBookConfig.textFont
-            if (fontPath.isNotEmpty()) {
+            val fontPath = snapshot.textFont
+            if (fontPath.isNotEmpty() && fontPath != "serif") {
                 val fontDoc = FileDoc.fromFile(fontPath)
                 val fontName = fontDoc.name
-                val fontInputStream = fontDoc.openInputStream().getOrNull()
-                fontInputStream?.use {
+                fontDoc.openInputStream().getOrNull()?.use {
                     val fontExportFile = FileUtils.createFileIfNotExist(configDir, fontName)
-                    fontExportFile.outputStream().use { out ->
-                        it.copyTo(out)
-                    }
-                    config.textFont = fontName
+                    fontExportFile.outputStream().use { out -> it.copyTo(out) }
+                    snapshot.textFont = fontName
                     exportFiles.add(fontExportFile)
                 }
             }
-            configFile.writeText(GSON.toJson(config))
+            configFile.writeText(GSON.toJson(snapshot))
             exportFiles.add(configFile)
             repeat(3) {
-                val path = ReadBookConfig.durConfig.getBgPath(it) ?: return@repeat
+                val path = snapshot.getBgPath(it) ?: return@repeat
                 val bgExportFile = copyBgImage(path, configDir) ?: return@repeat
                 exportFiles.add(bgExportFile)
             }
-            val configZipPath = FileUtils.getPath(requireContext().externalCache, configFileName)
-            if (ZipUtils.zipFiles(exportFiles, File(configZipPath))) {
-                val exportDir = FileDoc.fromDir(uri)
-                exportDir.find(exportFileName)?.delete()
-                val exportFileDoc = exportDir.createFileIfNotExist(exportFileName)
-                exportFileDoc.openOutputStream().getOrThrow().use { out ->
-                    File(configZipPath).inputStream().use {
-                        it.copyTo(out)
-                    }
-                }
-            }
+            val zip = File(FileUtils.getPath(appCtx.externalCache, configFileName))
+            check(ZipUtils.zipFiles(exportFiles, zip)) { "压缩配色失败" }
+            val exportDir = FileDoc.fromDir(uri)
+            exportDir.find(exportFileName)?.delete()
+            val exportFileDoc = exportDir.createFileIfNotExist(exportFileName)
+            exportFileDoc.openOutputStream().getOrThrow().use { out -> zip.inputStream().use { it.copyTo(out) } }
         }.onSuccess {
-            toastOnUi("导出成功, 文件名为 $exportFileName")
+            toastOnUi("导出成功，文件名为 $exportFileName")
         }.onError {
-            it.printOnDebug()
-            AppLog.put("导出失败:${it.localizedMessage}", it)
-            longToast("导出失败:${it.localizedMessage}")
-        }
+            AppLog.put("导出失败:" + it.localizedMessage, it)
+            longToast("导出失败:" + it.localizedMessage)
+        }.onFinally { busy = false }
     }
 
     private fun copyBgImage(path: String, configDir: File): File? {
         val bgName = FileUtils.getName(path)
         val bgFile = File(path)
         if (bgFile.exists()) {
-            val bgExportFile = File(FileUtils.getPath(configDir, bgName))
-            if (!bgExportFile.exists()) {
-                bgFile.copyTo(bgExportFile)
-                return bgExportFile
+            val target = File(FileUtils.getPath(configDir, bgName))
+            if (!target.exists()) {
+                bgFile.copyTo(target)
+                return target
             }
         }
         return null
     }
 
-    @SuppressLint("InflateParams")
-    private fun importNetConfigAlert() {
-        alert("输入地址") {
-            val alertBinding = DialogEditTextBinding.inflate(layoutInflater)
-            customView { alertBinding.root }
-            okButton {
-                alertBinding.editView.text?.toString()?.let { url ->
-                    importNetConfig(url)
-                }
-            }
-            cancelButton()
-        }
+    private fun importNetConfig(url: String) = importBytes {
+        okHttpClient.newCallResponseBody { url(url) }.bytes()
     }
 
-    private fun importNetConfig(url: String) {
-        execute {
-            okHttpClient.newCallResponseBody {
-                url(url)
-            }.bytes().let {
-                importConfig(it)
-            }
-        }.onError {
-            longToast(it.stackTraceStr)
-        }
+    private fun importConfig(uri: Uri) = importBytes {
+        uri.inputStream(appCtx).getOrThrow().use { it.readBytes() }
     }
 
-    private fun importConfig(uri: Uri) {
-        execute {
-            importConfig(uri.readBytes(requireContext()))
-        }.onError {
-            it.printOnDebug()
-            longToast("导入失败:${it.localizedMessage}")
-        }
-    }
-
-    private fun importConfig(byteArray: ByteArray) {
-        execute {
-            ReadBookConfig.import(byteArray)
-        }.onSuccess {
+    private fun importBytes(read: suspend () -> ByteArray) {
+        if (busy || ReadingThemes.active != null) return
+        busy = true
+        execute { ReadBookConfig.import(read()) }.onSuccess {
             ReadBookConfig.durConfig = it
-            postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 5))
+            changed(1, 2, 8, 5, 9, 11)
             toastOnUi("导入成功")
         }.onError {
-            it.printOnDebug()
-            longToast("导入失败:${it.localizedMessage}")
-        }
+            AppLog.put("导入失败:" + it.localizedMessage, it)
+            longToast("导入失败:" + it.localizedMessage)
+        }.onFinally { busy = false }
     }
 
     private fun setBgFromUri(uri: Uri) {
         readUri(uri) { fileDoc, inputStream ->
             kotlin.runCatching {
-                var file = requireContext().externalFiles
-                val suffix = fileDoc.name.substringAfterLast(".")
+                val suffix = fileDoc.name.substringAfterLast(".").lowercase()
                 val fileName = uri.inputStream(requireContext()).getOrThrow().use {
-                    MD5Utils.md5Encode(it) + ".$suffix"
+                    MD5Utils.md5Encode(it) + "." + suffix
                 }
-                file = FileUtils.createFileIfNotExist(file, "bg", fileName)
-                FileOutputStream(file).use { outputStream ->
-                    inputStream.copyTo(outputStream)
-                }
+                val file = FileUtils.createFileIfNotExist(requireContext().externalFiles, "bg", fileName)
+                FileOutputStream(file).use { outputStream -> inputStream.copyTo(outputStream) }
                 ReadBookConfig.durConfig.setCurBg(2, fileName)
-                postEvent(EventBus.UP_CONFIG, arrayListOf(1))
-            }.onFailure {
-                appCtx.toastOnUi(it.localizedMessage)
-            }
+                changed(1, 9, 6, 11)
+            }.onFailure { appCtx.toastOnUi(it.localizedMessage) }
         }
     }
 }

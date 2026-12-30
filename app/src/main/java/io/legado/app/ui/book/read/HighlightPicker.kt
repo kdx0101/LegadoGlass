@@ -24,7 +24,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import io.legado.app.ui.main.InkPanel
+import splitties.init.appCtx
 import kotlin.math.roundToInt
+
+internal object RecentInkColors {
+    private val prefs = appCtx.getSharedPreferences("readerRecentColors", 0)
+    var colors by mutableStateOf(prefs.getString("colors", "").orEmpty()
+        .split(",").mapNotNull { parseInkHex(it) }.distinct().take(8))
+        private set
+
+    fun add(color: Int) {
+        colors = mergeRecentInkColors(colors, color)
+        prefs.edit().putString("colors", colors.joinToString(",") { it.hexRgb() }).apply()
+    }
+}
 
 @Composable
 internal fun HighlightPicker(initial: Int, cancel: () -> Unit, apply: (Int) -> Unit) {
@@ -44,13 +57,25 @@ internal fun HighlightPicker(initial: Int, cancel: () -> Unit, apply: (Int) -> U
                     TextButton(onClick = cancel) { Text("取消") }
                     Text("自定义选色", Modifier.weight(1f), fontSize = 18.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    TextButton(enabled = valid, onClick = { apply(rgb) }) { Text("确定") }
+                    TextButton(enabled = valid, onClick = { RecentInkColors.add(rgb); apply(rgb) }) { Text("确定") }
                 }
                 ReaderTabs(listOf("网格", "光谱", "滑块"), tab, Modifier.fillMaxWidth()) { tab = it }
                 when (tab) {
                     0 -> ColorGrid(rgb, ::update)
                     1 -> Spectrum(rgb, ::update)
                     else -> Channels(rgb, ::update)
+                }
+                if (RecentInkColors.colors.isNotEmpty()) {
+                    Text("最近使用", fontSize = 12.sp, color = LocalContentColor.current.copy(.7f))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RecentInkColors.colors.forEach { color ->
+                            Box(Modifier.size(36.dp).clip(CircleShape).clickable { update(color) }
+                                .padding(3.dp).background(Color(color), CircleShape)
+                                .border(1.dp, LocalContentColor.current.copy(.25f), CircleShape)
+                                .semantics { contentDescription = "最近颜色 #" + color.hexRgb() })
+                        }
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(50.dp).clip(CircleShape).background(Color(rgb))

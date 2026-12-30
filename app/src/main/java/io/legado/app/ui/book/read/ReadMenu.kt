@@ -248,6 +248,12 @@ class ReadMenu @JvmOverloads constructor(
                             }
                             15 -> runMenuOut { (activity as? ReadBookActivity)?.showPaddingConfig() }
                             10 -> runMenuOut { (activity as? ReadBookActivity)?.chooseReaderFont() }
+                            17 -> runMenuOut {
+                                (activity as? ReadBookActivity)?.let {
+                                    io.legado.app.ui.book.read.config.BgTextConfigDialog.backgrounds()
+                                        .show(it.supportFragmentManager, "readerBackgrounds")
+                                }
+                            }
                             2 -> binding.llFont.performClick()
                             3 -> binding.llSetting.performClick()
                         }

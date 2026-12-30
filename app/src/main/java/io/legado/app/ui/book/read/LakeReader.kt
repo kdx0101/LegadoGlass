@@ -316,36 +316,6 @@ private fun refreshStyle() {
     ReadBookConfig.save()
 }
 
-@Composable
-private fun BoxScope.BackgroundThumbnail(config: ReadBookConfig.Config, index: Int) {
-    val type = config.curBgType()
-    val source = config.curBgStr()
-    val width = with(LocalDensity.current) { 62.dp.roundToPx() }
-    val height = with(LocalDensity.current) { 78.dp.roundToPx() }
-    key(type, source, width, height, config.inkMask, config.inkBrightness, config.inkBlur) {
-        var loading by remember { mutableStateOf(true) }
-        val preview by produceState<ImageBitmap?>(null) {
-            value = withContext(Dispatchers.IO) {
-                val drawable = config.curBgDrawable(width, height) as? BitmapDrawable
-                drawable?.bitmap?.asImageBitmap()
-            }
-            loading = false
-        }
-        val image = preview
-        when {
-            image != null -> {
-                Image(image, "背景图 $index", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                Text("图 $index", Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
-                    .background(Color.Black.copy(.52f), CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
-                    color = Color.White, fontSize = 11.sp, lineHeight = 14.sp)
-            }
-            loading -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            else -> Text("图片不可用", color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 11.sp, lineHeight = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-    }
-}
-
 internal val typographyTitles = listOf("字体与排版", "背景与配色", "页面布局", "翻页动画", "高亮", "阅读主题")
 
 @Composable
@@ -457,7 +427,7 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                     }, Modifier.align(Alignment.CenterHorizontally)) { Text("恢复默认排版") }
                     }
                 }
-                1 -> ColorSchemes { open(2) }
+                1 -> ReaderPalettePanel(open, onThemes = { select(5) })
                 2 -> ReaderLayoutCards(open)
                 4 -> HighlightPanel()
                 3 -> {
@@ -499,169 +469,6 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
 private fun StyleGroup(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(.055f),
         RoundedCornerShape(18.dp)).padding(horizontal = 12.dp, vertical = 4.dp), content = content)
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ColorSchemes(edit: () -> Unit) {
-    val jade = MaterialTheme.colorScheme.primary
-    val themed = ReadingThemes.active
-    if (themed != null) {
-        StyleGroup {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(themed.config.name, Modifier.weight(1f))
-                TextButton(edit) { Text("编辑主题配色") }
-            }
-        }
-        BackgroundEffects(themed.config)
-        return
-    }
-    var choice by remember { mutableIntStateOf(ReadBookConfig.styleSelect) }
-    val configs = ReadBookConfig.configList
-    var order by remember { mutableStateOf(configs.toList()) }
-    var effects by remember { mutableIntStateOf(0) }
-    var sorting by remember { mutableStateOf(false) }
-    val strip = rememberLazyListState(initialFirstVisibleItemIndex = choice.coerceAtLeast(0))
-    LaunchedEffect(choice) {
-        if (strip.layoutInfo.visibleItemsInfo.none { it.index == choice }) strip.scrollToItem(choice.coerceAtLeast(0))
-    }
-    fun select(index: Int) {
-        choice = index
-        ReadBookConfig.styleSelect = index
-        postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 8, 5))
-        postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
-        ReadBookConfig.save()
-    }
-    StyleGroup {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(ReadBookConfig.getConfig(choice).name.ifBlank { "配色 " + (choice + 1) },
-                Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(edit) { Text("编辑当前配色") }
-        }
-        LazyRow(state = strip,
-            horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            itemsIndexed(order) { i, config ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                val solid = config.curBgType() == 0
-                val paper = if (solid) {
-                    runCatching { Color(android.graphics.Color.parseColor(config.curBgStr())) }
-                        .getOrDefault(MaterialTheme.colorScheme.surface)
-                } else jade.copy(.09f)
-                val shape = RoundedCornerShape(14.dp)
-                Box(Modifier.size(62.dp, 78.dp).clip(shape).background(paper)
-                    .border(if (choice == i) 2.dp else 1.dp, if (choice == i) jade else jade.copy(.2f), shape)
-                    .combinedClickable(onClick = { select(i) }, onLongClick = {
-                        select(i)
-                        edit()
-                    }), contentAlignment = Alignment.Center) {
-                    if (solid) Text("文", color = Color(config.curTextColor()))
-                    else key(if (choice == i) effects else 0) { BackgroundThumbnail(config, i + 1) }
-                    if (choice == i) Icon(painterResource(R.drawable.ic_check), "当前配色",
-                        Modifier.align(Alignment.TopEnd).padding(4.dp).size(16.dp)
-                            .background(jade, CircleShape).padding(2.dp), tint = Color.White)
-                }
-                Text(config.name.ifBlank { "配色 " + (i + 1) }, Modifier.width(62.dp).padding(top = 4.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (choice == i) jade else LocalContentColor.current.copy(.72f))
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton({
-                val selected = ReadBookConfig.durConfig
-                configs.add(selected.copy(name = selected.name.ifBlank { "配色" } + " 副本"))
-                order = configs.toList()
-                select(configs.lastIndex)
-            }) { Text("复制配色") }
-            TextButton({ sorting = true }) { Text("调整顺序") }
-        }
-    }
-    if (sorting) {
-        io.legado.app.ui.main.InkSheet({ sorting = false }) {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("长按拖动排序", Modifier.weight(1f), fontSize = 19.sp)
-                    TextButton({ sorting = false }) { Text("完成", color = jade) }
-                }
-                LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                    itemsIndexed(order, key = { _, item -> System.identityHashCode(item) }) { i, item ->
-                        val currentIndex by rememberUpdatedState(i)
-                        Row(Modifier.fillMaxWidth().height(54.dp).pointerInput(item) {
-                            var distance = 0f
-                            detectDragGesturesAfterLongPress(onDragStart = { distance = 0f }) { event, delta ->
-                                event.consume()
-                                distance += delta.y
-                                if (kotlin.math.abs(distance) >= size.height * .65f) {
-                                    val from = currentIndex
-                                    val to = (from + if (distance > 0) 1 else -1).coerceIn(configs.indices)
-                                    ReadBookConfig.moveStyle(from, to)
-                                    order = configs.toList()
-                                    choice = ReadBookConfig.styleSelect
-                                    distance = 0f
-                                }
-                            }
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(painterResource(R.drawable.ic_toc), "拖动", Modifier.size(20.dp), tint = jade)
-                            Text(item.name.ifBlank { "配色 " + (i + 1) }, Modifier.weight(1f).padding(start = 10.dp))
-                            if (choice == i) Icon(painterResource(R.drawable.ic_check), "当前", tint = jade)
-                        }
-                    }
-                }
-            }
-        }
-    }
-    BackgroundEffects(ReadBookConfig.durConfig) { effects++ }
-    LegacyColorControls(configs, ::select, edit)
-}
-
-@Composable
-private fun BackgroundEffects(active: ReadBookConfig.Config, changed: () -> Unit = {}) {
-    if (active.curBgType() != 0) key(active.curBgStr()) {
-        StyleGroup {
-            fun adjust(write: () -> Unit) {
-                write()
-                changed()
-                ReadBookConfig.save()
-                postEvent(EventBus.UP_CONFIG, arrayListOf(1, 9, 6))
-            }
-            val measure = active.inkBrightness.coerceIn(50, 150)
-            io.legado.app.ui.book.read.config.PageMeasure("亮度", measure, 150, 50) { adjust { active.inkBrightness = it } }
-            io.legado.app.ui.book.read.config.PageMeasure("模糊", active.inkBlur, 25) { adjust { active.inkBlur = it } }
-            io.legado.app.ui.book.read.config.PageMeasure("遮罩", active.inkMask, 100) { adjust { active.inkMask = it } }
-        }
-    }
-}
-
-@Composable
-private fun LegacyColorControls(configs: MutableList<ReadBookConfig.Config>, select: (Int) -> Unit, edit: () -> Unit) {
-    val jade = MaterialTheme.colorScheme.primary
-    StyleGroup {
-        Row(Modifier.fillMaxWidth().inkClick {
-            configs.add(ReadBookConfig.Config())
-            select(configs.lastIndex)
-            edit()
-        }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            AdjustGlyph("+")
-            Text("新增配色", Modifier.weight(1f).padding(start = 10.dp))
-            Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(18.dp), tint = jade)
-        }
-        HorizontalDivider(color = jade.copy(.12f))
-        var shared by remember { mutableStateOf(ReadBookConfig.shareLayout) }
-        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("所有配色共用排版")
-                Text(if (shared) "切换配色时保持字体与间距" else "每套配色单独保存排版",
-                    color = LocalContentColor.current.copy(.65f), fontSize = 12.sp)
-            }
-            InkToggle(shared) {
-                shared = it
-                ReadBookConfig.shareLayout = it
-                postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 8, 10, 5))
-                ReadBookConfig.save()
-            }
-        }
-    }
 }
 
 @Composable

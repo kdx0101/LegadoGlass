@@ -63,3 +63,7 @@ internal data class HighlightStyle(
         }
     }
 }
+
+/** Most recently confirmed color first, opaque and unique; bounded for the picker. */
+internal fun mergeRecentInkColors(previous: List<Int>, color: Int): List<Int> =
+    (listOf(color or 0xff000000.toInt()) + previous.map { it or 0xff000000.toInt() }).distinct().take(8)
