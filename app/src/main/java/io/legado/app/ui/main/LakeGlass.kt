@@ -76,8 +76,7 @@ internal fun GlassPane(
     val elevated = navigation || source != null
     val live = source != null && Build.VERSION.SDK_INT >= 31
     val tint = if (dark) Color(InkThemes.darkColors.glass) else if (navigation) Color.White else Color(InkThemes.lightColors.glass)
-    val alpha = InkGlass.opacity(if (live && !navigation) .76f else InkGlass.surfaceAlpha,
-        if (navigation) .93f else .66f)
+    val alpha = glassTintAlpha(InkAppearance.transparency, live, navigation)
     // Ordinary cards are readable and visually flat; navigation and actual floating
     // surfaces retain the layered glass effect and stronger shadow.
     val elevation = when {

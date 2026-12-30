@@ -47,5 +47,14 @@ internal data class InkStyle(
 
 internal data class InkScheme(val paper: Int, val ink: Int, val accent: Int, val glass: Int)
 
+// Keep the original tint at 10%, reaching the readability limit only at 40%.
+internal fun glassTintAlpha(transparency: Int, live: Boolean, navigation: Boolean): Float {
+    val base = if (live && !navigation) .76f else .94f
+    val floor = if (navigation) .93f else .66f
+    val level = transparency.coerceIn(0, 40)
+    return if (level <= 10) base + (1f - base) * (10 - level) / 10f
+    else base - (base - floor) * (level - 10) / 30f
+}
+
 internal fun scheduledNight(now: Int, dawn: Int, dusk: Int) =
     if (dawn < dusk) now < dawn || now >= dusk else now in dusk until dawn

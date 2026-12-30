@@ -26,7 +26,7 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 @Composable
-internal fun SceneArt(style: InkStyle, night: Boolean, modifier: Modifier, header: Boolean) {
+internal fun SceneArt(style: InkStyle, night: Boolean, modifier: Modifier, header: Boolean, preview: Boolean = false) {
     val base = Color(remember(style.scene, night) { style.scheme(night).paper })
     Box(modifier.background(base)) {
         if (style.strength == 0) return@Box
@@ -47,6 +47,7 @@ internal fun SceneArt(style: InkStyle, night: Boolean, modifier: Modifier, heade
             Image(painterResource(style.scene.image), null, Modifier.matchParentSize(),
                 contentScale = ContentScale.FillBounds, alpha = alpha)
         }
+        if (preview) return@Box
         Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
             0f to base.copy(.90f), .21f to base.copy(if (header) .54f else .28f),
             .47f to base.copy(.06f), (if (header) .9f else .78f) to base
@@ -120,8 +121,7 @@ internal fun ThemeStudio(host: MainActivity) {
         }
     }
 
-    LandscapePreview()
-    SettingsGroup("显示模式") {
+    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
         ThemeSelector(host)
         if (AppConfig.themeMode == "4") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -150,7 +150,7 @@ internal fun ThemeStudio(host: MainActivity) {
         Text("墨水屏使用高对比纯色，退出后恢复山水与玻璃效果。", Modifier.padding(16.dp), color = Ink)
         return
     }
-    SettingsGroup(if (night) "夜间主题 · 单独保存" else "日间主题 · 单独保存") {
+    SettingsGroup(if (night) "夜间主题" else "日间主题") {
         Scene.values().toList().chunked(3).forEach { row ->
             Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,12 +187,14 @@ internal fun ThemeStudio(host: MainActivity) {
         InteractionRow("阅读配色跟随主题", themes.follow) { themes.follow = it }
     }
     SettingsGroup("液态玻璃") {
-        GlassLevel("透明度", style.transparency, 40f) { themes.select(night, style.copy(transparency = it), false) }
-        if (Build.VERSION.SDK_INT >= 31) {
-            GlassLevel("背景模糊", style.blur, 180f) { themes.select(night, style.copy(blur = it), false) }
+        GlassPreviewGroup(style, night) {
+            GlassLevel("透明度", style.transparency, 40f) { themes.select(night, style.copy(transparency = it), false) }
+            if (Build.VERSION.SDK_INT >= 31) {
+                GlassLevel("背景模糊", style.blur, 180f) { themes.select(night, style.copy(blur = it), false) }
+            }
+            GlassLevel("卡片圆角", style.radius, 140f) { themes.select(night, style.copy(radius = it), false) }
+            GlassLevel("阴影", style.shadow, 180f) { themes.select(night, style.copy(shadow = it), false) }
         }
-        GlassLevel("卡片圆角", style.radius, 140f) { themes.select(night, style.copy(radius = it), false) }
-        GlassLevel("阴影", style.shadow, 180f) { themes.select(night, style.copy(shadow = it), false) }
         TextButton({ themes.select(night, InkStyle(if (night) Scene.MOON else Scene.JADE)) },
             Modifier.align(Alignment.CenterHorizontally)) { Text("恢复当前模式默认外观", color = Jade) }
     }

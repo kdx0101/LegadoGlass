@@ -658,42 +658,38 @@ private val themeLabels = listOf("跟随系统", "浅色", "深色", "墨水屏"
 @Composable
 internal fun ThemeSelector(host: MainActivity) {
     var mode by remember { mutableStateOf(AppConfig.themeMode) }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val stack = maxWidth < 60.dp + 390.dp * scale
-        val choices: @Composable (Modifier) -> Unit = { modifier ->
-            Row(modifier.selectableGroup().clip(CircleShape).background(Ink.copy(.035f))
-                .border(1.dp,Ink.copy(.065f),CircleShape).padding(2.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                themeLabels.forEachIndexed { index, name ->
-                    val selected = mode == index.toString()
-                    Box(Modifier.weight(if (index == 0) 1.55f else 1f).clip(CircleShape)
-                        .background(if (selected) Jade.copy(.16f) else Color.Transparent)
-                        .selectable(selected, role = Role.RadioButton) {
-                            if (!selected) {
-                                host.window.decorView.inkTick()
-                                mode = index.toString()
-                                host.putPrefString(PreferKey.themeMode,mode)
-                                ThemeConfig.applyDayNight(host)
-                            }
-                        }.heightIn(min = 35.dp),contentAlignment = Alignment.Center) {
-                        Text(name,color = if (selected) Jade else Ink.copy(.72f),
-                            textAlign = TextAlign.Center,fontSize = 13.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val compact = maxWidth < 294.dp * LocalDensity.current.fontScale
+        val rows = if (compact) listOf(0..2, 3..4) else listOf(themeLabels.indices)
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            rows.forEach { indices ->
+                Row(Modifier.fillMaxWidth().clip(CircleShape).background(Paper.copy(.94f))
+                    .border(1.dp, Ink.copy(.10f), CircleShape).padding(3.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    indices.forEach { index ->
+                        val selected = mode == index.toString()
+                        val weight = when (index) {
+                            0 -> 1.6f
+                            3 -> 1.3f
+                            else -> 1f
+                        }
+                        Box(Modifier.weight(weight).clip(CircleShape)
+                            .background(if (selected) Jade else Color.Transparent)
+                            .selectable(selected, role = Role.RadioButton) {
+                                if (!selected) {
+                                    host.window.decorView.inkTick()
+                                    mode = index.toString()
+                                    host.putPrefString(PreferKey.themeMode, mode)
+                                    ThemeConfig.applyDayNight(host)
+                                }
+                            }.heightIn(min = 42.dp), contentAlignment = Alignment.Center) {
+                            Text(themeLabels[index], color = if (selected) Paper else Ink.copy(.8f),
+                                textAlign = TextAlign.Center, fontSize = 13.5.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                        }
                     }
                 }
             }
-        }
-        Column {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),verticalAlignment = Alignment.CenterVertically) {
-                SettingsIcon()
-                Text("主题",Modifier.padding(start = 14.dp),color = Ink,fontSize = 16.sp,fontWeight = FontWeight.Medium)
-                if (!stack) {
-                    Spacer(Modifier.weight(1f))
-                    choices(Modifier.width(350.dp * scale))
-                }
-            }
-            if (stack) choices(Modifier.fillMaxWidth().padding(bottom = 12.dp))
         }
     }
 }

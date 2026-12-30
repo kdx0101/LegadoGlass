@@ -34,7 +34,6 @@ internal object InkGlass {
     const val actionHeight = 48
     const val secondaryTextAlpha = .76f
     val modalDim get() = if (AppConfig.isEInkMode) 0f else dim
-    const val surfaceAlpha = .94f
     const val darkLakeAlpha = .52f
     const val motion = 210
 }
