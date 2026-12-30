@@ -9,6 +9,7 @@ import io.legado.app.ui.main.inkTick
 import io.legado.app.ui.main.InkAppearance
 import io.legado.app.ui.main.InkToggle
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.book.isImage
 import io.legado.app.constant.PreferKey
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefBoolean
