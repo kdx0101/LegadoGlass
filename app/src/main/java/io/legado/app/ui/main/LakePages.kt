@@ -4,6 +4,8 @@ import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.putPrefString
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ThemeConfig
+import io.legado.app.help.config.ReadBookConfig
+import androidx.compose.ui.graphics.graphicsLayer
 import io.legado.app.constant.PreferKey
 import androidx.compose.foundation.*
 import androidx.compose.ui.draw.alpha
@@ -491,100 +493,110 @@ internal fun SettingRow(label: String, icon: Int? = null, action: () -> Unit) {
 @Composable
 internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
     var themeMode by remember { mutableStateOf(AppConfig.themeMode) }
-    var discoveryVisible by remember { mutableStateOf(AppConfig.showDiscovery) }
-    val stats = readingStats()
-    val rssCount by remember { appDb.rssSourceDao.countFlow() }.collectAsStateWithLifecycle(0)
-    val rssStats by remember { appDb.rssArticleDao.counts() }.collectAsStateWithLifecycle(emptyList())
+    var animation by remember { mutableIntStateOf(ReadBookConfig.pageAnim) }
+    var recording by remember { mutableStateOf(AppConfig.enableReadRecord) }
+    val sources by remember { appDb.bookSourceDao.enabledNovelCount() }.collectAsStateWithLifecycle(null)
+    val backup = backupStatus(host)
     var revision by remember { mutableIntStateOf(0) }
-    var usage by remember { mutableStateOf<Usage?>(null) }
-    var backup by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(revision) {
-        if (revision > 0) try {
-            usage = measureStorage(host)
-        } catch (e: java.io.IOException) { usage = null }
-    }
-    fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(host,bytes)
-    var hasDirectory by remember { mutableStateOf(!AppConfig.backupPath.isNullOrBlank()) }
+    var usage by remember { mutableStateOf(cachedStorage()) }
+    var refreshCache by rememberSaveable { mutableStateOf(false) }
     LifecycleResumeEffect(Unit) {
         revision++
-        backup = host.getSharedPreferences("lake_backup_status",0).getLong("localSuccess",0L)
         themeMode = AppConfig.themeMode
-        discoveryVisible = AppConfig.showDiscovery
-        hasDirectory = !AppConfig.backupPath.isNullOrBlank()
+        recording = AppConfig.enableReadRecord
+        animation = ReadBookConfig.pageAnim
         onPauseOrDispose {}
+    }
+    LaunchedEffect(revision) {
+        if (revision == 0) return@LaunchedEffect
+        try {
+            usage = measureStorage(host, refreshCache)
+            refreshCache = false
+        } catch (_: java.io.IOException) { usage = null }
     }
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val paper = if (isSystemInDarkTheme()) Paper else GridPaper
-    Box(Modifier.fillMaxSize().background(paper).shelfFade(top,bottom,paper)) {
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            LakeArt(Modifier.fillMaxWidth().height(top + 166.dp),grid = true)
-            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 580.dp).fillMaxWidth()
-                .padding(start = 16.dp,end = 16.dp,top = top + 16.dp,bottom = bottom + (PRIMARY_DOCK_OCCUPIED + 20).dp)) {
-                ReadingCard(stats) { open("readingFootprint") }
-                GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 24.dp, dark = isSystemInDarkTheme()) {
-                    Row(Modifier.fillMaxWidth()) {
-                        listOf("书签与书摘" to R.drawable.ic_bookmark, "阅读记录" to R.drawable.ic_history,
-                            "离线缓存" to R.drawable.ic_download_line).forEachIndexed { index, (title, icon) ->
-                            Column(Modifier.weight(1f).clickable(role = Role.Button) {
-                                when (index) {
-                                    0 -> open("collection")
-                                    1 -> open("readingHistory")
-                                    else -> host.startActivity<io.legado.app.ui.book.cache.CacheActivity>()
-                                }
-                            }.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(painterResource(icon), null, Modifier.size(23.dp), tint = Jade)
-                                Text(title, Modifier.padding(top = 6.dp), color = Ink, fontSize = 13.sp)
-                            }
-                        }
-                    }
+    val list = rememberLazyListState()
+    Box(Modifier.fillMaxSize().background(paper).shelfFade(top, bottom, paper), contentAlignment = Alignment.TopCenter) {
+        LakeArt(Modifier.fillMaxWidth().height(top + 175.dp).graphicsLayer {
+            alpha = if (list.firstVisibleItemIndex == 0)
+                (1f - list.firstVisibleItemScrollOffset / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f) else 0f
+        }, grid = true)
+        LazyColumn(Modifier.widthIn(max = 580.dp).fillMaxSize(), state = list,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = top + 12.dp,
+                bottom = bottom + (PRIMARY_DOCK_OCCUPIED + 20).dp)) {
+            item("footprint") {
+                ReadingCard(recording, open = { open("readingFootprint") }, enable = {
+                    AppConfig.enableReadRecord = true
+                    recording = true
+                })
+            }
+            item("shortcuts") {
+                PersonalShortcuts(usage?.offlineBooks, open) {
+                    refreshCache = true
+                    host.startActivity<io.legado.app.ui.book.cache.CacheActivity>()
                 }
-                SettingsGroup("阅读与内容") {
-                    SettingsLink("阅读设置", R.drawable.ic_lake_open_book) { open("readingSettings") }
+            }
+            item("preferences") {
+                ProfileGroup("阅读偏好") {
+                    SettingsLink("阅读设置", R.drawable.ic_lake_open_book,
+                        listOf("覆盖翻页", "滑动翻页", "仿真翻页", "滚动阅读", "无动画").getOrNull(animation)) { open("readingSettings") }
                     SettingsLine()
                     SettingsLink("外观设置", R.drawable.ic_image,
-                        if (themeMode == "3") "墨水屏" else themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)
-                    ) { open("appearance") }
+                        themeLabels.getOrNull(themeMode?.toIntOrNull() ?: 0)) { open("appearance") }
                     SettingsLine()
-                    SettingsLink("RSS 订阅", R.drawable.ic_bottom_rss_feed_e,
-                        "$rssCount 个订阅 · ${rssStats.sumOf { it.unread }} 篇未读") { open("rss") }
-                    if (!discoveryVisible) {
-                        SettingsLine()
-                        SettingsLink("书源管理", R.drawable.ic_cfg_source, "发现页已隐藏") { host.sourceManagerVisible = true }
+                    SettingsLink("书源管理", R.drawable.ic_cfg_source, sources?.let { "已启用 $it 个" }) {
+                        host.sourceManagerVisible = true
                     }
                 }
-                SettingsGroup("应用与数据") {
+            }
+            item("data") {
+                ProfileGroup("数据管理") {
+                    SettingsLink("备份与同步", R.drawable.ic_outline_cloud_24, backup.summary) { open("backup") }
+                    SettingsLine()
+                    SettingsLink("存储与缓存", R.drawable.ic_folder_outline,
+                        usage?.let { android.text.format.Formatter.formatShortFileSize(host, it.total) }) { open("storage") }
+                }
+            }
+            item("app") {
+                ProfileGroup("应用设置") {
                     SettingsLink("通用设置", R.drawable.ic_settings) { open("general") }
                     SettingsLine()
-                    SettingsLink("备份与同步",R.drawable.ic_outline_cloud_24,
-                        if (backup > 0) "本地 · ${android.text.format.DateUtils.getRelativeTimeSpanString(backup)}" else if (hasDirectory) "已设置目录" else "未设置目录") { open("backup") }
-                    SettingsLine()
-                    SettingsLink("存储与缓存", R.drawable.ic_folder_outline, usage?.let { size(it.total) }) { open("storage") }
-                }
-                SettingsGroup("其他") {
                     SettingsLink("高级设置", R.drawable.ic_more, "规则、网络与日志") { open("advancedSettings") }
                     SettingsLine()
+                    val status = host.updates.downloadStatus
+                    val newer = host.updates.release != null && status == null
                     SettingsLink("版本与更新", R.drawable.ic_update,
-                        host.updates.downloadStatus
-                            ?: io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-', '.')) {
-                        open("versionUpdate")
-                    }
+                        status ?: if (newer) "有新版本" else io.legado.app.BuildConfig.VERSION_NAME.removeSuffix("debug").trimEnd('-', '.'),
+                        badge = newer) { open("versionUpdate") }
                     SettingsLine()
-                    SettingsLink("关于墨舟", R.drawable.ic_lake_open_book, "开源许可与声明") { open("about") }
+                    SettingsLink("关于墨舟", R.drawable.mozhou_sail) { open("about") }
                 }
-                Text(host.getString(R.string.ink_launch_tagline), Modifier.align(Alignment.CenterHorizontally)
-                    .padding(vertical = 6.dp), color = Jade.copy(.8f), fontFamily = FontFamily.Serif,
+            }
+            item("tagline") {
+                Text(host.getString(R.string.ink_launch_tagline), Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    textAlign = TextAlign.Center, color = Jade.copy(.8f), fontFamily = FontFamily.Serif,
                     fontSize = 13.sp, letterSpacing = 1.5.sp)
             }
         }
     }
 }
 
+private val LocalProfile = staticCompositionLocalOf { false }
+
+@Composable
+private fun ProfileGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    CompositionLocalProvider(LocalProfile provides true) { SettingsGroup(title, content) }
+}
+
 @Composable
 internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    val profile = LocalProfile.current
     Text(title,Modifier.padding(start = 7.dp, bottom = 9.dp).semantics { heading() },
-        color = Jade, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold,
-        fontSize = 16.sp, lineHeight = 24.sp)
+        color = if (profile) Ink.copy(.68f) else Jade, fontFamily = FontFamily.Serif,
+        fontWeight = if (profile) FontWeight.Medium else FontWeight.Bold,
+        fontSize = if (profile) 14.sp else 16.sp, lineHeight = if (profile) 19.sp else 24.sp)
     GlassPane(Modifier.fillMaxWidth(),23.dp,dark = isSystemInDarkTheme()) {
         Column(Modifier.fillMaxWidth(),content = content)
     }
@@ -593,7 +605,9 @@ internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() ->
 
 @Composable
 internal fun SettingsLine() {
-    HorizontalDivider(Modifier.padding(start = 68.dp,end = 16.dp),thickness = .7.dp,color = Ink.copy(.10f))
+    val profile = LocalProfile.current
+    HorizontalDivider(Modifier.padding(start = if (profile) 52.dp else 68.dp,end = 16.dp),
+        thickness = if (profile) .5.dp else .7.dp,color = Ink.copy(if (profile) .08f else .10f))
 }
 
 @Composable
@@ -610,24 +624,32 @@ internal fun SettingsIcon(icon: Int? = null) {
 }
 
 @Composable
-internal fun SettingsLink(label: String, icon: Int, detail: String? = null, action: () -> Unit) {
+internal fun SettingsLink(label: String, icon: Int, detail: String? = null, badge: Boolean = false, action: () -> Unit) {
+    val profile = LocalProfile.current
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button,onClick = action)
         .heightIn(min = InkGlass.settingHeight.dp).padding(horizontal = 16.dp,vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        SettingsIcon(icon)
+        if (profile) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.requiredSize(if (icon == R.drawable.mozhou_sail) 40.dp else 21.dp), tint = Jade)
+        } else SettingsIcon(icon)
         BoxWithConstraints(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
             val detailWidth = maxWidth * .56f
-            val stack = detail != null && maxWidth < 235.dp * LocalDensity.current.fontScale
+            val stack = detail != null && (maxWidth < 235.dp * LocalDensity.current.fontScale ||
+                (profile && detail.length > 12) || '\n' in detail)
+            val detailStyle = if (badge) Modifier.background(Jade.copy(.12f), CircleShape)
+                .padding(horizontal = 9.dp, vertical = 3.dp) else Modifier
             if (stack) Column {
                 Text(label, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                Text(detail.orEmpty(), color = Ink.copy(.68f), fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(detail.orEmpty(), detailStyle, color = if (badge) Jade else Ink.copy(.68f),
+                    fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                if (detail != null) Text(detail, Modifier.widthIn(max = detailWidth), maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = Ink.copy(.68f), fontSize = 13.sp)
+                if (detail != null) Text(detail, Modifier.widthIn(max = detailWidth).then(detailStyle),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (badge) Jade else Ink.copy(.68f), fontSize = 13.sp)
             }
         }
-        Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(18.dp),tint = Ink.copy(.55f))
+        Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(if (profile) 16.dp else 18.dp),
+            tint = Ink.copy(if (profile) .42f else .55f))
     }
 }
 

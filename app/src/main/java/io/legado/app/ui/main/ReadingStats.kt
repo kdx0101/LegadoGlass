@@ -104,10 +104,11 @@ private fun Bars(values: List<Long>, labels: List<String>, active: Int, compact:
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.height(if (compact) 28.dp else 96.dp).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                     val fill = if (value == 0L) Ink.copy(.11f) else color
-                    Spacer(Modifier.widthIn(max = if (compact) 16.dp else 22.dp).fillMaxWidth()
+                    Spacer(Modifier.widthIn(max = if (compact) 9.dp else 22.dp).fillMaxWidth()
                         .heightIn(min = if (value == 0L) 2.dp else 5.dp)
                         .fillMaxHeight(value.toFloat() / max)
-                        .background(Brush.verticalGradient(listOf(fill,fill.copy(alpha = fill.alpha * .48f))),RoundedCornerShape(5.dp)))
+                        .background(Brush.verticalGradient(listOf(fill,fill.copy(alpha = fill.alpha * .48f))),
+                            if (compact) CircleShape else RoundedCornerShape(5.dp)))
                 }
                 if (values.size <= 12) Text(labels[i], color = if (i == active) Jade else Ink.copy(.63f),
                     fontSize = 11.sp, lineHeight = 17.sp)
@@ -117,34 +118,72 @@ private fun Bars(values: List<Long>, labels: List<String>, active: Int, compact:
 }
 
 @Composable
-internal fun ReadingCard(stats: ReadingStats?, open: () -> Unit) {
+internal fun ReadingCard(recording: Boolean, open: () -> Unit, enable: () -> Unit) {
     val today = currentDay()
-    GlassPane(Modifier.fillMaxWidth().padding(bottom = 14.dp), 24.dp, dark = isSystemInDarkTheme()) {
-        LakeArt(Modifier.matchParentSize().alpha(.16f),grid = true)
-        Column(Modifier.fillMaxWidth().inkClick { open() }.padding(horizontal = 18.dp, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val summary = remember(today) {
+        appDb.readRecordDao.homeDays(today.monday().toEpochDay(), today.toEpochDay()).map { rows ->
+            ReadingStats(rows.associate { LocalDate.ofEpochDay(it.day) to it.millis }, emptyList())
+        }.flowOn(Dispatchers.Default)
+    }.collectAsStateWithLifecycle(null).value
+    val week = remember(today, summary) { summary?.week(today) }
+    val eink = AppConfig.isEInkMode
+    GlassPane(Modifier.fillMaxWidth().padding(bottom = 12.dp), 24.dp, dark = isSystemInDarkTheme()) {
+        if (!eink) {
+            LakeArt(Modifier.matchParentSize().alpha(.21f), grid = true)
+            Icon(painterResource(R.drawable.mozhou_sail), null,
+                Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 14.dp).size(82.dp), tint = Jade.copy(.24f))
+        }
+        Column(Modifier.fillMaxWidth().inkClick { open() }.padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_lake_open_book), null, Modifier.size(19.dp), tint = Jade)
-                Text("阅读足迹", Modifier.weight(1f).padding(start = 7.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text(if (AppConfig.enableReadRecord) "本周" else "记录已关闭", color = Jade, fontSize = 12.sp)
-                Icon(painterResource(R.drawable.ic_arrow_right), "查看阅读足迹", Modifier.size(18.dp), tint = Jade)
+                Text("阅读足迹", Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("详情", color = Jade, fontSize = 13.sp)
+                Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(17.dp), tint = Jade)
             }
-            if (stats == null) InkRipple() else {
-                var selected by remember(today) { mutableIntStateOf(today.dayOfWeek.value - 1) }
-                val week = List(7) { stats.days[today.monday().plusDays(it.toLong())] ?: 0L }
+            if (!recording) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (selected == today.dayOfWeek.value - 1) "今日阅读" else "周${weekdays[selected]}阅读",color = Jade,fontSize = 12.sp)
-                        Text(duration(week[selected]),color = Ink,fontSize = 22.sp,fontWeight = FontWeight.Bold)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("连续 ${stats.streak(today)} 天",color = Jade,fontSize = 14.sp)
-                        Text("累计 ${duration(stats.total)}",color = Ink.copy(.7f),fontSize = 12.sp)
+                    Text("已暂停记录阅读时长", Modifier.weight(1f), color = Ink.copy(.76f), fontSize = 14.sp)
+                    Text("开启记录", Modifier.background(Jade.copy(.12f), CircleShape).inkClick(true, enable)
+                        .padding(horizontal = 14.dp, vertical = 12.dp), color = Jade, fontSize = 14.sp)
+                }
+            } else if (week == null || summary == null) {
+                Column(Modifier.fillMaxWidth().height(149.dp).semantics { contentDescription = "加载阅读统计" },
+                    verticalArrangement = Arrangement.SpaceEvenly) {
+                    listOf(.45f,.25f,1f,.82f).forEachIndexed { i, width ->
+                        Spacer(Modifier.fillMaxWidth(width).height(if (i == 2) 38.dp else 16.dp)
+                            .background(Ink.copy(.065f), RoundedCornerShape(8.dp)))
                     }
                 }
-                Bars(week,weekdays.map { it.toString() },selected,true) { selected = it }
+            } else {
+                var selected by remember(today) { mutableIntStateOf(today.dayOfWeek.value - 1) }
+                Text(readingDuration(week[selected]), color = Ink, fontSize = 29.sp, lineHeight = 36.sp,
+                    fontWeight = FontWeight.SemiBold, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+                Text(if (selected == today.dayOfWeek.value - 1) "今日阅读" else "周${weekdays[selected]}阅读",
+                    color = Jade, fontSize = 13.sp, lineHeight = 17.sp)
+                Bars(week, weekdays.map { it.toString() }, selected, true) { selected = it }
+                val streak = remember(summary, today) { summary.streak(today) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("连续阅读 $streak 天", Modifier.weight(1f), color = Ink.copy(.78f), fontSize = 13.sp)
+                    Text("本周 ${duration(week.sum())}", color = Jade, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                }
             }
         }
+    }
+}
+
+internal fun ReadingStats.week(today: LocalDate): List<Long> {
+    val start = today.monday()
+    return List(7) { days[start.plusDays(it.toLong())] ?: 0L }
+}
+
+internal fun readingDuration(ms: Long): String {
+    val minutes = ms / 60000
+    return when {
+        ms <= 0 -> "0 分钟"
+        minutes == 0L -> "不足 1 分钟"
+        minutes < 60 -> "$minutes 分钟"
+        minutes % 60 == 0L -> "${minutes / 60} 小时"
+        else -> "${minutes / 60} 小时 ${minutes % 60} 分钟"
     }
 }
 

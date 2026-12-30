@@ -10,11 +10,24 @@ import io.legado.app.data.entities.ReadRecordShow
 
 @Dao
 interface ReadRecordDao {
+    @Query("SELECT COUNT(DISTINCT bookName) FROM readRecord WHERE readTime > 0")
+    fun titleCount(): Flow<Int>
+
     @Query("SELECT bookName, SUM(readTime) AS readTime, MAX(lastRead) AS lastRead FROM readRecord WHERE readTime > 0 GROUP BY bookName ORDER BY readTime DESC, bookName")
     fun ranking(): Flow<List<ReadRecordShow>>
 
     @Query("SELECT day, SUM(millis) AS millis FROM dailyReading GROUP BY day ORDER BY day")
     fun days(): Flow<List<DayTotal>>
+
+    // Keep this week plus the most recent uninterrupted run, even across Monday.
+    // The (day, bookName) primary key supports both the range and previous-day lookup.
+    @Query("""SELECT day, SUM(millis) AS millis FROM dailyReading
+        WHERE day BETWEEN min(:monday, coalesce((
+            SELECT d.day FROM dailyReading d WHERE d.day <= :today
+            AND NOT EXISTS (SELECT 1 FROM dailyReading prev WHERE prev.day = d.day - 1)
+            ORDER BY d.day DESC LIMIT 1
+        ), :monday)) AND :today GROUP BY day""")
+    fun homeDays(monday: Long, today: Long): Flow<List<DayTotal>>
 
     @Query("SELECT millis FROM dailyReading WHERE day=:day AND bookName=:title")
     fun dayTime(day: Long, title: String): Long?

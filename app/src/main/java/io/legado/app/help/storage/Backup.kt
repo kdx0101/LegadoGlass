@@ -234,13 +234,16 @@ object Backup {
                     copyBackup(File(path), backupFileName)
                 }
             }
-            context.getSharedPreferences("lake_backup_status",0).edit()
-                .putLong("localSuccess",System.currentTimeMillis()).apply()
-            try {
+            val status = context.getSharedPreferences("lake_backup_status", 0)
+            status.edit().putLong("localSuccess", System.currentTimeMillis()).remove("upload").apply()
+            val upload = try {
                 AppWebDav.backUpWebDav(zipFileName)
             } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
                 AppLog.put("上传备份至webdav失败\n$e", e)
+                AppWebDav.BackupUpload.FAILED
             }
+            status.edit().putString("upload", upload.name).apply()
         }
         FileUtils.delete(backupPath)
         FileUtils.delete(zipFilePath)

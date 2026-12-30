@@ -31,6 +31,9 @@ interface RssArticleDao {
     @Query("select origin, sum(1 - read) as unread, max(`order`) as updated from (" + articleRows + ") group by origin")
     fun counts(): Flow<List<RssCount>>
 
+    @Query("select count(*) from (" + articleRows + ") where read = 0")
+    fun unreadCount(): Flow<Int>
+
     @Query(articleRows + " order by a.`order` desc")
     fun timeline(): Flow<List<RssArticle>>
 

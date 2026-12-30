@@ -230,7 +230,8 @@ internal fun LakeBackup(host: MainActivity) {
             putExtra("glassAction",action)
         }
     }
-    var last by remember { mutableLongStateOf(0L) }
+    val backup = backupStatus(host)
+    val last = backup.local
     var directory by remember { mutableStateOf(AppConfig.backupPath) }
     var remote by remember { mutableStateOf(false) }
     var sync by remember { mutableStateOf(AppConfig.syncBookProgress) }
@@ -242,9 +243,8 @@ internal fun LakeBackup(host: MainActivity) {
         }
     }
     LifecycleResumeEffect(Unit) {
-        last = io.legado.app.help.config.LocalConfig.lastBackup
         directory = AppConfig.backupPath
-        remote = !host.getPrefString(PreferKey.webDavUrl).isNullOrBlank()
+        remote = !host.getPrefString(PreferKey.webDavAccount).isNullOrBlank()
         sync = AppConfig.syncBookProgress
         onPauseOrDispose { }
     }
@@ -260,11 +260,12 @@ internal fun LakeBackup(host: MainActivity) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SettingsIcon(R.drawable.ic_outline_cloud_24)
-                        Text("最近备份", Modifier.padding(start = 10.dp), color = Jade, fontSize = 15.sp)
+                        Text("最近本地备份", Modifier.padding(start = 10.dp), color = Jade, fontSize = 15.sp)
                     }
                     Text(if (last > 0) java.text.SimpleDateFormat("yyyy年M月d日  HH:mm", java.util.Locale.CHINA)
                         .format(java.util.Date(last)) else "暂无备份记录", color = Ink, fontSize = 22.sp,
                         fontWeight = FontWeight.Bold)
+                    backup.cloud?.let { Text("本次 WebDAV 备份 · $it", color = Jade, fontSize = 13.sp) }
                     Text("包含书架、阅读记录、书签、书源、订阅与配色设置。离线章节需重新缓存。",
                         color = Ink.copy(.7f), fontSize = 13.sp, lineHeight = 19.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

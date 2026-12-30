@@ -87,6 +87,9 @@ interface BookSourceDao {
         order by customOrder asc""")
     fun flowNovelSources(): Flow<List<BookSourcePart>>
 
+    @Query("SELECT COUNT(*) FROM book_sources WHERE enabled = 1 AND bookSourceType IN (0, 3)")
+    fun enabledNovelCount(): Flow<Int>
+
     @Query("select * from book_sources_part where enabled = 0 order by customOrder asc")
     fun flowDisabled(): Flow<List<BookSourcePart>>
 

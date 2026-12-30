@@ -39,23 +39,39 @@ private fun ManagementFrame(title: String, back: () -> Unit, body: @Composable C
     }
 }
 
-internal data class Usage(val images: Long, val books: Long, val database: Long) {
+internal data class Usage(val images: Long, val books: Long, val database: Long, val offlineBooks: Int) {
     val total get() = images + books + database
 }
 
-private suspend fun File.bytesUsed(): Long {
+private suspend fun File.bytesUsed(chapterFolders: MutableSet<File>? = null): Long {
     val context = currentCoroutineContext()
     return walkTopDown().onFail { _, error -> throw error }.sumOf {
         context.ensureActive()
-        if (it.isFile) it.length() else 0L
+        if (!it.isFile) return@sumOf 0L
+        if (chapterFolders != null && it.extension == "nb") it.parentFile?.let(chapterFolders::add)
+        it.length()
     }
 }
 
-internal suspend fun measureStorage(host: MainActivity) = withContext(Dispatchers.IO) {
-                Usage(File(host.cacheDir, DiskCache.Factory.DEFAULT_DISK_CACHE_DIR).bytesUsed(),
-                    File(BookHelp.cachePath).bytesUsed(),
-                    host.getDatabasePath("main").parentFile?.bytesUsed() ?: 0L)
-            }
+private data class StorageSnapshot(val usage: Usage, val measuredAt: Long)
+@Volatile private var storageSnapshot: StorageSnapshot? = null
+
+internal fun cachedStorage() = storageSnapshot?.usage
+
+internal suspend fun measureStorage(host: MainActivity, refresh: Boolean = true): Usage = withContext(Dispatchers.IO) {
+    val last = storageSnapshot
+    if (!refresh && last != null && android.os.SystemClock.elapsedRealtime() - last.measuredAt < 300_000L)
+        return@withContext last.usage
+    val folders = hashSetOf<File>()
+    val usage = Usage(
+        File(host.cacheDir, DiskCache.Factory.DEFAULT_DISK_CACHE_DIR).bytesUsed(),
+        File(BookHelp.cachePath).bytesUsed(folders),
+        host.getDatabasePath("main").parentFile?.bytesUsed() ?: 0L,
+        folders.size
+    )
+    storageSnapshot = StorageSnapshot(usage, android.os.SystemClock.elapsedRealtime())
+    usage
+}
 
 @Composable
 internal fun StoragePage(host: MainActivity, back: () -> Unit) {

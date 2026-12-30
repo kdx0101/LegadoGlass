@@ -155,17 +155,21 @@ object AppWebDav {
         }
     }
 
+    enum class BackupUpload { UNCONFIGURED, OFFLINE, UNAVAILABLE, SUCCESS, FAILED }
+
     /**
      * webDav备份
      * @param fileName 备份文件名
      */
     @Throws(Exception::class)
-    suspend fun backUpWebDav(fileName: String) {
-        if (!NetworkUtils.isAvailable()) return
-        authorization?.let {
-            val putUrl = "$rootWebDavUrl$fileName"
-            WebDav(putUrl, it).upload(Backup.zipFilePath)
-        }
+    suspend fun backUpWebDav(fileName: String): BackupUpload {
+        val auth = authorization
+        if (auth == null && appCtx.getPrefString(PreferKey.webDavAccount).isNullOrBlank())
+            return BackupUpload.UNCONFIGURED
+        if (!NetworkUtils.isAvailable()) return BackupUpload.OFFLINE
+        if (auth == null) return BackupUpload.UNAVAILABLE
+        WebDav("$rootWebDavUrl$fileName", auth).upload(Backup.zipFilePath)
+        return BackupUpload.SUCCESS
     }
 
     /**

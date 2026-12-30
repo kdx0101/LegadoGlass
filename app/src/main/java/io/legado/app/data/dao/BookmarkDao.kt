@@ -7,6 +7,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BookmarkDao {
+    @Query("SELECT COUNT(*) FROM bookmarks")
+    fun totalCount(): Flow<Int>
+
 
     @Query("""SELECT EXISTS(SELECT 1 FROM bookmarks WHERE bookName = :name
         AND bookAuthor = :author AND chapterIndex = :chapter AND chapterPos = :position)""")
