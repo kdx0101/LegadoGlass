@@ -52,14 +52,16 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
     val unread = entry.unread
     val dark = isSystemInDarkTheme()
     val reading = current && entry.read > 0
-    val secondary = Ink.copy(.70f)
-    val surface = if (dark) Color(0xff192b2c) else Color.White
+    val eink = io.legado.app.help.config.AppConfig.isEInkMode
+    val tools = LocalShelfTools.current
+    val secondary = if (eink) Ink else Ink.copy(.74f)
+    val surface = if (dark && !eink) Color(0xff192b2c) else Color.White
     // Contiguous lazy rows share one surface, including when only a window of the list is composed.
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)
         .padding(top = if (first) 7.dp else 0.dp)
         .clip(RoundedCornerShape(top,top,bottom,bottom)).background(surface)
         .background(Brush.horizontalGradient(listOf(
-            Jade.copy(if (reading) .13f else 0f), Jade.copy(if (reading) .035f else 0f)))).then(action)
+            Jade.copy(if (reading && !eink) .10f else 0f), Jade.copy(if (reading && !eink) .025f else 0f)))).then(action)
         .padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = (5 + 4 * densityIndex).dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -96,15 +98,19 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                     book.wordCount?.trim()?.takeIf { it.any(Char::isDigit) }?.let { if (it.endsWith("字")) it else "${it}字" },
                     if (entry.total > 0) "共${entry.total}章" else null
                 )
-                if (densityIndex > 0 && info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
+                if (densityIndex == 2 && info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
                     fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                 if (style.show(ShelfOption.Progress) && entry.read > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (reading) ListTag("在读", true)
-                    Text(if (entry.read == entry.total) "已读至最新" else "读至第${entry.read}章",Modifier.padding(start = if (reading) 6.dp else 0.dp),color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
+                    Text(entry.endLabel ?: "读至第${entry.read}章",Modifier.padding(start = if (reading) 6.dp else 0.dp),color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
                     ReadTrack(entry,Modifier.padding(start = 9.dp).weight(1f).height(3.dp))
                     Text(entry.percent, Modifier.padding(start = 7.dp), color = Jade, fontSize = 12.sp)
                 }
-                if (style.show(ShelfOption.Latest) || (style.show(ShelfOption.Updates) && entry.hasUpdates)) Row(verticalAlignment = Alignment.CenterVertically) {
+                if (style.show(ShelfOption.Latest) || (style.show(ShelfOption.Updates) && entry.hasUpdates)) Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                        .combinedClickable(onClickLabel = "定位最新章", onClick = { tools.latest(book) },
+                            onLongClick = { tools.open(entry) }).heightIn(min = 32.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     if (style.show(ShelfOption.Updates) && entry.hasUpdates) ChapterUpdateBadge(entry.updateCount) else ListTag("最新",true)
                     if (style.show(ShelfOption.Latest)) Text(entry.latest ?: "暂无章节信息",Modifier.weight(1f).padding(start = 7.dp),
                         color = Ink,fontSize = 13.5.sp,lineHeight = 19.sp,
@@ -121,6 +127,7 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                 }
             }
         }
-        if (!last) HorizontalDivider(Modifier.padding(start = (68 + 8 * densityIndex).dp),thickness = 1.dp,color = Ink.copy(.09f))
+        if (!last) HorizontalDivider(Modifier.padding(start = (64 + 7 * densityIndex).dp),
+            thickness = if (eink) 1.dp else .6.dp, color = Ink.copy(if (eink) .5f else .075f))
     }
 }

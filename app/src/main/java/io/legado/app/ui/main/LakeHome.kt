@@ -22,6 +22,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
+import io.legado.app.ui.book.toc.TocActivityResult
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
@@ -339,21 +340,24 @@ internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean)
                     layer.record { this@drawWithContent.drawContent() }
                     drawLayer(layer)
                 }, ratio = .76f,framed = false)
-        if (entry.hasUpdates && style.show(ShelfOption.Updates)) {
-            ChapterUpdateBadge(entry.updateCount, Modifier.align(Alignment.BottomStart).padding(if (compact) 3.dp else 6.dp),compact)
-        }
-        ShelfFlags(entry,Modifier.align(Alignment.TopStart).padding(3.dp))
-        val unread = entry.unread
-        if (unread > 0 && style.show(ShelfOption.Unread)) {
-            GlassPane(Modifier.align(if (entry.pinned || entry.failed) Alignment.CenterEnd else Alignment.TopEnd).padding(4.dp)
-                .clearAndSetSemantics { contentDescription = "未读 $unread 章" },
-                12.dp, layer, dark = true, sourceOrigin = { origin }) {
-                Row(Modifier.background(if (eink) Color.White else Color.Black.copy(.16f)).padding(horizontal = if (compact) 4.dp else 6.dp,vertical = if (compact) 1.dp else 2.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (!compact) Spacer(Modifier.size(6.dp).background(if (eink) Color.Black else Color(0xffb5e8e0),RoundedCornerShape(50)))
-                    Text(if (compact && unread > 9999) "9999+" else unread.toString(),Modifier.padding(start = if (compact) 0.dp else 4.dp),maxLines = 1,fontSize = if (compact) 10.sp else 11.sp,lineHeight = 15.sp,
-                        fontFamily = FontFamily.Monospace,fontWeight = FontWeight.Medium,color = if (eink) Color.Black else Color.White)
+        Column(Modifier.matchParentSize().padding(if (compact) 3.dp else 5.dp)) {
+            ShelfFlags(entry,Modifier.align(Alignment.Start).padding(bottom = 2.dp))
+            val unread = entry.unread
+            if (unread > 0 && style.show(ShelfOption.Unread)) {
+                GlassPane(Modifier.align(Alignment.End)
+                    .clearAndSetSemantics { contentDescription = "未读 $unread 章" },
+                    12.dp, layer, dark = true, sourceOrigin = { origin }) {
+                    Row(Modifier.background(if (eink) Color.White else Color.Black.copy(.16f)).padding(horizontal = if (compact) 4.dp else 6.dp,vertical = if (compact) 1.dp else 2.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (!compact) Spacer(Modifier.size(6.dp).background(if (eink) Color.Black else Color(0xffb5e8e0),RoundedCornerShape(50)))
+                        Text(if (compact && unread > 9999) "9999+" else unread.toString(),Modifier.padding(start = if (compact) 0.dp else 4.dp),maxLines = 1,fontSize = if (compact) 10.sp else 11.sp,lineHeight = 15.sp,
+                            fontFamily = FontFamily.Monospace,fontWeight = FontWeight.Medium,color = if (eink) Color.Black else Color.White)
+                    }
                 }
+            }
+            Spacer(Modifier.weight(1f))
+            if (entry.hasUpdates && style.show(ShelfOption.Updates)) {
+                ChapterUpdateBadge(entry.updateCount, Modifier.align(Alignment.Start),compact)
             }
         }
     }
@@ -402,7 +406,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     var unknown by remember { mutableStateOf(prefs.getBoolean("check_unknown",false)) }
     var currentTools by remember { mutableStateOf<String?>(null) }
     var target by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    val toc = androidx.activity.compose.rememberLauncherForActivityResult(io.legado.app.ui.book.toc.TocActivityResult()) { result ->
+    val handleChapter: (Triple<Int, Int, Boolean>?) -> Unit = { result ->
         val b = books.find { it.bookUrl == target }
         if (b != null && result != null) host.startActivityForBook(b) {
             putExtra("shelfChapter",result.first)
@@ -410,8 +414,12 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         }
         target = null
     }
-    val tools = remember(toc) { ShelfTools({ currentTools = it.book.bookUrl },
-        { target = it.bookUrl; toc.launch(it.bookUrl) },{ report = true }) }
+    val toc = androidx.activity.compose.rememberLauncherForActivityResult(TocActivityResult(), handleChapter)
+    val latest = androidx.activity.compose.rememberLauncherForActivityResult(
+        TocActivityResult(TocActivityResult.Destination.LATEST), handleChapter)
+    val tools = remember(toc, latest) { ShelfTools({ currentTools = it.book.bookUrl },
+        { target = it.bookUrl; toc.launch(it.bookUrl) },
+        { target = it.bookUrl; latest.launch(it.bookUrl) }, { report = true }) }
     val manager: io.legado.app.ui.book.manage.BookshelfManageViewModel = viewModel()
     if (appearance) ShelfAppearance(style) { appearance = false }
     var mode by remember(prefs) {
@@ -444,7 +452,14 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     }
     val history by remember { appDb.readRecordDao.watchedTitles().map { it.toSet() } }
         .collectAsStateWithLifecycle(emptySet())
-    val lastUrl = prefs.getString(ReadBookActivity.LAST_READER_BOOK,null)
+    var lastUrl by remember { mutableStateOf(prefs.getString(ReadBookActivity.LAST_READER_BOOK,null)) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { store, key ->
+            if (key == ReadBookActivity.LAST_READER_BOOK) lastUrl = store.getString(key, null)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     DisposableEffect(marks) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             if (key == "revision") revision++
@@ -485,7 +500,10 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         val arranged = if (positions.isEmpty()) ordered else ordered.sortedBy { positions[it.book.bookUrl] ?: Int.MAX_VALUE }
         arranged.sortedByDescending { it.pinned }
     }
-    val recent = entries.firstOrNull { it.book.bookUrl == lastUrl } ?: entries.firstOrNull { it.read > 0 }
+    val recentBooks = remember(entries,lastUrl) { entries.recentReading(lastUrl) }
+    val recent = recentBooks.firstOrNull()
+    var expandedRow by remember(mode, groupId, filter, sort) { mutableStateOf<String?>(null) }
+    LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) expandedRow = null }
     val count = if (listMode) 1 else 3 + style[ShelfOption.Columns]
     val dark = isSystemInDarkTheme()
     var importing by remember { mutableStateOf(false) }
@@ -544,14 +562,25 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
             val selected = layout == mode
             Row(Modifier.fillMaxWidth().clickable {
                 if (layout != mode) {
-                    if (carousel) {
-                        val target = displayed.indexOfFirst { it.book.bookUrl == focusUrl }
-                        // The toolbar and hero occupy the first two lazy items. Position
-                        // the focused book immediately below the pinned toolbar.
-                        if (target >= (if (layout == "list") 3 else 2 * (3 + style[ShelfOption.Columns]))) {
-                            grid.requestScrollToItem(target + SHELF_HEADER_ITEM_COUNT, -toolbarHeightPx)
-                        } else grid.requestScrollToItem(0)
-                    } else if (layout == "carousel") grid.requestScrollToItem(0)
+                    val previous = displayed.indexOfFirst { it.book.bookUrl == focusUrl }
+                    val visible = grid.layoutInfo.visibleItemsInfo.filter { it.key.toString().startsWith("book:") }
+                    val first = visible.firstOrNull { it.offset.y >= toolbarHeightPx }
+                        ?: visible.firstOrNull { it.offset.y + it.size.height > toolbarHeightPx }
+                    // Near the end the grid may not scroll far enough to put the target row first.
+                    val anchor = when {
+                        carousel -> previous.coerceAtLeast(0)
+                        !grid.canScrollForward && previous >= 0 && visible.any {
+                            it.key == "book:$focusUrl" && it.offset.y >= toolbarHeightPx
+                        } -> previous
+                        else -> shelfAnchor((first?.index ?: SHELF_HEADER_ITEM_COUNT) - SHELF_HEADER_ITEM_COUNT,
+                            previous, count, displayed.size)
+                    }
+                    focusUrl = displayed.getOrNull(anchor)?.book?.bookUrl
+                    if (layout != "carousel") {
+                        val columns = if (layout == "list") 1 else 3 + style[ShelfOption.Columns]
+                        if (anchor < 0 || (anchor == 0 && !compact)) grid.requestScrollToItem(0)
+                        else grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + anchor / columns * columns, -toolbarHeightPx)
+                    }
                     mode = layout
                     prefs.edit().putString("layout",layout).apply()
                 }
@@ -602,6 +631,16 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                             fontWeight = FontWeight.Bold,maxLines = 1,overflow = TextOverflow.Ellipsis)
                         Icon(painterResource(R.drawable.ic_arrow_drop_down),"切换书架分组",Modifier.size(24.dp),tint = Ink)
                     }
+                    if (compact && style.show(ShelfOption.Filters)) {
+                        Box(Modifier.height(48.dp).widthIn(max = 84.dp).clip(CircleShape)
+                            .clickable(onClickLabel = "筛选书架") { filteringFromToolbar = true },
+                            contentAlignment = Alignment.Center) {
+                            Text(shelfFilterLabel(filter), Modifier.background(Jade.copy(.12f), CircleShape)
+                                .padding(horizontal = 9.dp, vertical = 6.dp), fontSize = 12.sp,
+                                color = Jade, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Bubble(layouts.firstOrNull { it.first == mode }?.second ?: R.drawable.ic_shelf_grid,
                         "切换书架布局") { choosingLayout = true }
                     Spacer(Modifier.width(4.dp))
@@ -623,10 +662,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                             groups = { io.legado.app.ui.book.group.GroupManageDialog().show(host.supportFragmentManager,"shelfGroups") },
                             importFile = { importing = true },
                             cache = { manage(true) },
-                            appearance = { appearance = true },
-                            filter = if (compact && style.show(ShelfOption.Filters)) {
-                                { filteringFromToolbar = true }
-                            } else null
+                            appearance = { appearance = true }
                         )
                     }
                 }
@@ -642,7 +678,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     LakeArt(Modifier.fillMaxWidth().height(180.dp), carousel = true)
                     androidx.compose.runtime.key(groupId) {
                         ShelfCarousel(host,entries,displayed,Modifier.fillMaxSize().padding(top = 4.dp),
-                            filter,{ filter = it },sort,focusUrl,{ filter = 0; groupId = -1L }) { focusUrl = it }
+                            filter,{ filter = it },sort,focusUrl,{ filter = 0; if (entries.isEmpty()) groupId = -1L }) { focusUrl = it }
                     }
                 }
             }
@@ -657,7 +693,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     Box(Modifier.fillMaxWidth()) {
                         if (standard) {
                             LakeArt(Modifier.matchParentSize(),grid = true)
-                            ShelfHeader(host,entries,recent,filter,{ filter = it })
+                            ShelfHeader(host,entries,recentBooks,filter,{ filter = it })
                         } else {
                             LakeArt(Modifier.matchParentSize())
                             GlassPane(Modifier.padding(start = 18.dp,end = 18.dp,top = 76.dp,bottom = 20.dp)
@@ -700,7 +736,12 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                 }
                 if (books.isNotEmpty() && displayed.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        InkStatus(if (entries.isEmpty()) "这个分组还没有书籍" else "没有符合筛选条件的书籍", action = "查看全部书籍") { filter = 0; groupId = -1L }
+                        InkStatus(if (entries.isEmpty()) "这个分组还没有书籍" else "没有符合筛选条件的书籍",
+                            action = if (entries.isEmpty()) "查看全部书籍" else "清除筛选") {
+                            filter = 0
+                            if (entries.isEmpty()) groupId = -1L
+                            grid.requestScrollToItem(0)
+                        }
                     }
                 }
                 itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
@@ -710,7 +751,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                         onLongClick = { tools.open(entry) }
                     )
                     if (listMode) {
-                        SwipeShelfRow(entry) {
+                        SwipeShelfRow(entry, expandedRow == book.bookUrl, { expandedRow = if (it) book.bookUrl else null }) {
                             ShelfListRow(entry, index == 0, index == displayed.lastIndex,
                                 recent?.book?.bookUrl == book.bookUrl, action)
                         }
@@ -737,6 +778,7 @@ private fun ShelfPull(refresh: MainViewModel.ShelfRefresh, top: Dp, enabled: Boo
         val message = when {
             dragging && distance >= 1f -> "松开检查连载"
             dragging -> "下拉检查连载"
+            refresh.failed.isNotEmpty() -> refresh.message + " · 点此查看并重试"
             else -> refresh.message
         }
         if (enabled && message.isNotEmpty()) {

@@ -78,7 +78,12 @@ internal fun GridBook(entry: ShelfEntry, current: Boolean, modifier: Modifier) {
         if (!LocalShelf.current.show(ShelfOption.Progress)) return@Column
         ReadTrack(entry,Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp))
         val read = entry.read
-        Text(if (read == 0) "待读" else if (entry.total == read) "已读至最新" else "第${read}章 · ${entry.percent}",
+        if (LocalShelf.current[ShelfOption.Columns] == 2) return@Column
+        Text(entry.endLabel ?: when {
+            read == 0 -> "待读"
+            LocalShelf.current[ShelfOption.Columns] == 1 -> entry.percent
+            else -> "第${read}章 · ${entry.percent}"
+        },
             Modifier.padding(top = 2.dp),color = if (current) Jade else Ink.copy(.76f),fontSize = 12.sp,
             lineHeight = 15.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
     }
@@ -106,7 +111,7 @@ private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) Text(chapter,Modifier.weight(1f,fill = false).combinedClickable(onLongClick = { tools.open(entry) },onClick = { tools.toc(book) }),color = Ink.copy(.78f),
                         fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                    if (LocalShelf.current.show(ShelfOption.Unread)) Text((if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) " · " else "") + if (book.totalChapterNum > 0) "${entry.unread}章未读" else "暂无目录",
+                    if (LocalShelf.current.show(ShelfOption.Unread)) Text((if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) " · " else "") + (entry.endLabel ?: if (book.totalChapterNum > 0) "${entry.unread}章未读" else "暂无目录"),
                         color = Ink.copy(.75f),fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1)
                 }
                 if (LocalShelf.current.show(ShelfOption.Progress)) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -147,12 +152,12 @@ internal fun ShelfSummary(entries: List<ShelfEntry>) {
     val tools = LocalShelfTools.current
     val failed = entries.count { it.failed }
     Text("共 ${entries.size} 本" + (if (style.show(ShelfOption.Unread)) " · ${entries.count { it.unread > 0 }} 本有未读" else "") +
-        (if (failed > 0) " · $failed 本失败" else ""),
+        (if (failed > 0) " · $failed 本更新失败，点此查看" else ""),
         Modifier.padding(start = 23.dp,end = 12.dp).inkClick(true,tools.report), color = Ink,fontSize = 14.sp,lineHeight = 19.sp,maxLines = 2)
 }
 
 @Composable
-internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: ShelfEntry?,
+internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recentBooks: List<ShelfEntry>,
                         filter: Int, choose: (Int) -> Unit) {
     // This area scrolls away under the fixed shelf toolbar. Lay out only the sections
     // the user enabled rather than reserving blank space for hidden cards.
@@ -161,12 +166,8 @@ internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recent: 
             ShelfSummary(entries)
             Spacer(Modifier.height(9.dp))
         }
-        if (recent != null && LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
-            val recentBooks = remember(entries,recent) {
-                (listOf(recent) + entries.filter { it.read > 0 }.sortedByDescending { it.book.durChapterTime })
-                    .distinctBy { it.book.bookUrl }.take(5)
-            }
-            key(recent.book.bookUrl) {
+        if (recentBooks.isNotEmpty() && LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
+            key(recentBooks.first().book.bookUrl) {
                 val pager = androidx.compose.foundation.pager.rememberPagerState { recentBooks.size }
                 androidx.compose.foundation.pager.HorizontalPager(state = pager,pageSpacing = 10.dp) { i ->
                     val item = recentBooks[i]

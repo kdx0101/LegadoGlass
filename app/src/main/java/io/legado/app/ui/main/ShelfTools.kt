@@ -57,7 +57,7 @@ internal object ManualShelfOrder {
 }
 
 private val criteria = listOf(
-    "阅读状态" to listOf("全部","在读","待读","已读完"),
+    "阅读状态" to listOf("全部","在读","待读","已读至末章"),
     "连载状态" to listOf("全部","连载中","已完结","未知"),
     "更新状态" to listOf("全部","有更新","有未读","更新失败"),
     "书籍类型" to listOf("全部","网络小说","本地书籍")
@@ -88,7 +88,20 @@ internal fun AdvancedShelfFilter(current: Int, close: () -> Unit, apply: (Int) -
     }
 }
 
-internal class ShelfTools(val open: (ShelfEntry) -> Unit,val toc: (Book) -> Unit,val report: () -> Unit)
+internal fun shelfFilterLabel(code: Int): String {
+    val labels = criteria.mapIndexedNotNull { i, group ->
+        val option = code shr (2 * i) and 3
+        if (option == 0) null else group.second.getOrNull(option)
+    }
+    return when (labels.size) {
+        0 -> "全部"
+        1 -> labels.first()
+        else -> "${labels.first()} +${labels.size - 1}"
+    }
+}
+
+internal class ShelfTools(val open: (ShelfEntry) -> Unit, val toc: (Book) -> Unit,
+    val latest: (Book) -> Unit, val report: () -> Unit)
 internal val LocalShelfTools = staticCompositionLocalOf<ShelfTools> { error("Missing shelf controls") }
 
 @Composable
@@ -114,22 +127,22 @@ internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier, showFinished: Bool
 }
 
 @Composable
-internal fun SwipeShelfRow(entry: ShelfEntry,content: @Composable () -> Unit) {
+internal fun SwipeShelfRow(entry: ShelfEntry, expanded: Boolean, expand: (Boolean) -> Unit, content: @Composable () -> Unit) {
     val tools = LocalShelfTools.current
     val distance = with(LocalDensity.current) { 144.dp.toPx() }
-    var expanded by remember(entry.book.bookUrl) { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
-    val offset by androidx.compose.animation.core.animateFloatAsState(if (expanded) -distance else 0f,label = "书籍操作")
+    val offset by androidx.compose.animation.core.animateFloatAsState(if (expanded) -distance else 0f,
+        if (InkAppearance.motionEnabled) androidx.compose.animation.core.spring() else androidx.compose.animation.core.snap(), label = "书籍操作")
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
         if (offset + drag < -1f) Row(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)) {
-            TextButton({ expanded = false; ShelfPins.toggle(listOf(entry.book)) }) { Text(if (entry.pinned) "取消置顶" else "置顶",color = Jade) }
-            TextButton({ expanded = false; tools.open(entry) }) { Text("更多",color = Jade) }
+            TextButton({ expand(false); ShelfPins.toggle(listOf(entry.book)) }) { Text(if (entry.pinned) "取消置顶" else "置顶",color = Jade) }
+            TextButton({ expand(false); tools.open(entry) }) { Text("更多",color = Jade) }
         }
         Box(Modifier.offset { IntOffset((offset+drag).coerceIn(-distance,0f).roundToInt(),0) }
             .draggable(rememberDraggableState { delta ->
                 drag = (offset + drag + delta).coerceIn(-distance,0f) - offset
-            },Orientation.Horizontal,onDragStopped = { velocity ->
-                expanded = when { velocity < -600 -> true; velocity > 600 -> false; else -> offset + drag < -distance * .4f }
+            },Orientation.Horizontal,onDragStarted = { if (!expanded) expand(false) },onDragStopped = { velocity ->
+                expand(when { velocity < -600 -> true; velocity > 600 -> false; else -> offset + drag < -distance * .4f })
                 drag = 0f
             })) { content() }
     }

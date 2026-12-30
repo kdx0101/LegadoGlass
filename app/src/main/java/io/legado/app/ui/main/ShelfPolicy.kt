@@ -30,6 +30,11 @@ internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0, va
     val available = book.simulatedTotalChapterNum()
     val unread = (available - maxOf(read,marked)).coerceAtLeast(0)
     val progress = if (total == 0) 0f else read.toFloat() / total
+    val endLabel = when {
+        read == 0 || read < total -> null
+        completed || book.isLocal -> "已读完"
+        else -> "已追至最新"
+    }
     val percent = when {
         read == 0 -> "待读"
         progress < .01f -> "<1%"
@@ -43,6 +48,19 @@ internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0, va
 }
 
 internal val ShelfEntry.failed get() = book.isUpError
+
+internal fun List<ShelfEntry>.recentReading(lastUrl: String?) =
+    asSequence().filter { it.read > 0 }
+        .sortedWith(compareByDescending<ShelfEntry> { it.book.durChapterTime }
+            .thenByDescending { it.book.bookUrl == lastUrl })
+        .take(5).toList()
+
+// Keep the exact column when returning from a carousel, until that row scrolls away.
+internal fun shelfAnchor(first: Int, previous: Int, columns: Int, size: Int): Int {
+    if (size == 0) return -1
+    val start = first.coerceIn(0, size - 1)
+    return if (previous in start until minOf(size, start + columns)) previous else start
+}
 internal val ShelfEntry.online get() = !book.isLocal && !book.isWebFile
 internal const val RECENT_GROUP = -101L
 internal const val UPDATED_GROUP = -102L

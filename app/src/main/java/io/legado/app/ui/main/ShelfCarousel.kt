@@ -1,6 +1,5 @@
 package io.legado.app.ui.main
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -30,7 +29,6 @@ import io.legado.app.R
 import io.legado.app.data.entities.Book
 import io.legado.app.help.book.isLocal
 import io.legado.app.ui.book.info.BookInfoActivity
-import io.legado.app.ui.book.toc.TocActivityResult
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 import kotlinx.coroutines.launch
@@ -52,7 +50,7 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
         } else {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 InkStatus(if (entries.isEmpty()) "这个分组还没有书籍" else "没有符合筛选条件的书籍",
-                    action = "查看全部书籍", showLandscape = false, onAction = clearFilter)
+                    action = if (entries.isEmpty()) "查看全部书籍" else "清除筛选", showLandscape = false, onAction = clearFilter)
             }
         }
     }
@@ -80,23 +78,17 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
         if (count > 1 && (pager.settledPage == 0 || pager.settledPage == pager.pageCount - 1))
             pager.scrollToPage(middle + index)
     }
-    var tocBook by rememberSaveable { mutableStateOf<String?>(null) }
-    val toc = rememberLauncherForActivityResult(TocActivityResult()) { result ->
-        val target = items.firstOrNull { it.book.bookUrl == tocBook }?.book
-        tocBook = null
-        if (target != null && result != null) {
-            host.startActivityForBook(target) {
-                putExtra("shelfChapter",result.first)
-                putExtra("shelfPosition",result.second)
-            }
-        }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    if (picking) MiniShelf(items, index, { picking = false }) { target ->
+        picking = false
+        scope.launch { pager.scrollToPage(middle + target) }
     }
     fun details(book: Book) = host.startActivity<BookInfoActivity> {
         putExtra("name",book.name)
         putExtra("author",book.author)
         putExtra("bookUrl",book.bookUrl)
     }
-    @Composable fun CoverPager(area: Modifier) {
+    @Composable fun CoverPager(area: Modifier, compactCard: Boolean) {
         BoxWithConstraints(area, contentAlignment = Alignment.Center) {
             // Measure after the fixed summary, indicator, detail card and dock have taken
             // their actual space. Respect the size preference without overflowing the viewport.
@@ -105,7 +97,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
             if (availableHeight < 12.dp) return@BoxWithConstraints
             val width = carouselCoverWidth(maxWidth.value, availableHeight.value, style[ShelfOption.Size]).dp
             val shift = (maxWidth - width * .86f) * (if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1f else -1f)
-            if (!eink && android.os.Build.VERSION.SDK_INT >= 31) {
+            if (depthEnabled && android.os.Build.VERSION.SDK_INT >= 31) {
                 // A blurred copy follows the actual cover palette, including offline artwork.
                 androidx.compose.animation.Crossfade(selected.book, Modifier.align(Alignment.Center),
                     animationSpec = if (motion) androidx.compose.animation.core.tween(220) else androidx.compose.animation.core.snap(),
@@ -129,7 +121,8 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
                 Box(Modifier.fillMaxWidth().zIndex(2f - abs(distance)).graphicsLayer {
                     translationX = -distance * shift.toPx()
                 },contentAlignment = Alignment.Center) {
-                    val shape = RoundedCornerShape(11.dp)
+                    val shape = RoundedCornerShape((6 + style[ShelfOption.Radius] * 5).dp)
+                    val shadow = !eink && style.show(ShelfOption.Shadow)
                     Box(Modifier.width(width).graphicsLayer {
                         cameraDistance = 12f * density
                         rotationY = -tilt * angle
@@ -138,9 +131,9 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
                         alpha = 1f - .32f * depth
                         translationY = 4.dp.toPx() * depth
                     }.then(if (depth > .35f) Modifier.blur(((depth - .35f) * 1.8f).dp) else Modifier)
-                         .shadow(if (eink) 0.dp else (15f - 7f * depth).dp, shape, clip = false,
+                         .shadow(if (!shadow) 0.dp else (15f - 7f * depth).dp, shape, clip = false,
                             ambientColor = Color(0x40334846), spotColor = Color(0x6042352d))
-                        .shadow(if (eink) 0.dp else 2.dp,shape).background(Paper).combinedClickable(
+                        .shadow(if (shadow) 2.dp else 0.dp,shape).clip(shape).background(Paper).combinedClickable(
                             onLongClick = { tools.open(entry) },
                             onClick = {
                                 if (page == pager.currentPage) host.startActivityForBook(book)
@@ -153,13 +146,13 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
                                 layer.record { this@drawWithContent.drawContent() }
                                 drawLayer(layer)
                             }, framed = false)
-                        Spacer(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                        if (!eink) Spacer(Modifier.matchParentSize().background(Brush.horizontalGradient(
                             0f to Color.Black.copy(.28f), .018f to Color.White.copy(.28f),
                             .04f to Color.Black.copy(.19f), .065f to Color.Transparent,
                             .975f to Color.Transparent, 1f to Color.White.copy(.18f)
                         )).border(.7.dp, Color.White.copy(.28f),shape))
                         ShelfFlags(entry,Modifier.align(Alignment.TopStart).padding(7.dp))
-                        if (!style.show(ShelfOption.Card) && style.show(ShelfOption.Updates) &&
+                        if ((!style.show(ShelfOption.Card) || !style.show(ShelfOption.Latest) || compactCard) && style.show(ShelfOption.Updates) &&
                             entry.hasUpdates && page == pager.currentPage) {
                             ChapterUpdateBadge(entry.updateCount,Modifier.align(Alignment.BottomStart).padding(9.dp))
                         }
@@ -199,8 +192,10 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
                     Spacer(Modifier.size(length,7.dp).background(lerp(Ink.copy(.21f),accent,weight),CircleShape))
                 }
             }
-            Text("${index + 1} / $count", Modifier.padding(start = 9.dp),
-                color = Ink.copy(.64f), fontSize = 14.sp, maxLines = 1)
+            Text("${index + 1} / $count", Modifier.padding(start = 6.dp).clip(CircleShape)
+                .background(accent.copy(.09f)).clickable(role = Role.Button, onClickLabel = "打开迷你书架") { picking = true }
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+                color = accent, fontSize = 14.sp, maxLines = 1)
         }
     }
     @Composable fun DetailCard(compact: Boolean) {
@@ -209,7 +204,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
         }) {
             ShelfCard(selected,accent,compact,details = { details(selected.book) },
                 read = { host.startActivityForBook(selected.book) },
-                chapters = { tocBook = selected.book.bookUrl; toc.launch(selected.book.bookUrl) },
+                chapters = { tools.toc(selected.book) },
                 change = { host.chooseShelfSource(selected.book) })
         }
     }
@@ -220,16 +215,68 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
         if (wide) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    CoverPager(Modifier.weight(1f).fillMaxWidth())
+                    CoverPager(Modifier.weight(1f).fillMaxWidth(), compact)
                     PageIndicator()
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { DetailCard(compact) }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
-                CoverPager(Modifier.weight(1f).fillMaxWidth())
+                CoverPager(Modifier.weight(1f).fillMaxWidth(), compact)
                 PageIndicator()
                 DetailCard(compact)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniShelf(entries: List<ShelfEntry>, index: Int, close: () -> Unit, pick: (Int) -> Unit) {
+    InkSheet(close) {
+        val style = LocalShelf.current
+        val scroll = rememberLazyListState(initialFirstVisibleItemIndex = (index - 2).coerceAtLeast(0))
+        var query by rememberSaveable { mutableStateOf("") }
+        val matches = remember(entries, query) {
+            val term = query.trim()
+            entries.indices.filter { i ->
+                val book = entries[i].book
+                book.name.contains(term, true) || book.author.contains(term, true)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("迷你书架 · ${matches.size} 本", Modifier.weight(1f), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            TextButton(close) { Text("关闭", color = Jade) }
+        }
+        if (entries.size > 12) androidx.compose.foundation.text.BasicTextField(query, { query = it },
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().background(Jade.copy(.09f), CircleShape)
+                .padding(horizontal = 16.dp, vertical = 12.dp), singleLine = true,
+            textStyle = LocalTextStyle.current.copy(color = Ink, fontSize = 15.sp),
+            cursorBrush = SolidColor(Jade), decorationBox = { input ->
+                if (query.isEmpty()) Text("查找书名或作者", color = Ink.copy(.62f), fontSize = 15.sp)
+                input()
+            })
+        LaunchedEffect(query) { if (query.isNotBlank()) scroll.scrollToItem(0) }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp),
+            state = scroll, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+            if (matches.isEmpty()) item { InkStatus("当前书架没有匹配的书籍", showLandscape = false) }
+            items(matches.size, key = { entries[matches[it]].book.bookUrl }) { position ->
+                val i = matches[position]
+                val entry = entries[i]
+                val book = entry.book
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(if (i == index) Jade.copy(.13f) else Color.Transparent)
+                    .clickable { pick(i) }.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Jacket(book.name, book.author, book.getDisplayCover(), book.origin, Modifier.width(36.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(book.name, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
+                        val info = listOfNotNull(book.author.takeIf { style.show(ShelfOption.Author) && it.isNotBlank() },
+                            (entry.endLabel ?: entry.percent).takeIf { style.show(ShelfOption.Progress) })
+                        if (info.isNotEmpty()) Text(info.joinToString(" · "), color = Ink.copy(.74f), fontSize = 12.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (i == index) InkCheck(true) else Text("${i + 1}", color = Ink.copy(.66f), fontSize = 13.sp)
+                }
             }
         }
     }
@@ -249,16 +296,15 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                 fontWeight = FontWeight.Bold,maxLines = if (compact) 1 else 2,overflow = TextOverflow.Ellipsis,
                 style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
             if (!compact) {
-                Row(Modifier.fillMaxWidth().padding(top = 5.dp).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),verticalAlignment = Alignment.CenterVertically) {
-                    if (book.author.isNotBlank()) Text(book.author,color = Ink.copy(.8f),fontSize = 14.sp)
-                    entry.labels.forEach {
-                        Text(it,Modifier.background(accent.copy(.1f),CircleShape)
-                            .padding(horizontal = 8.dp,vertical = 2.dp),color = Ink.copy(.78f),
-                            fontSize = 12.sp,lineHeight = 17.sp)
-                    }
-                }
                 val style = LocalShelf.current
+                val tools = LocalShelfTools.current
+                val meta = listOfNotNull(
+                    book.author.takeIf { style.show(ShelfOption.Author) && it.isNotBlank() },
+                    entry.labels.firstOrNull { it != "已完结" && it != "连载中" }?.takeIf { style.show(ShelfOption.Labels) },
+                    book.originName.takeIf { style.show(ShelfOption.Source) && it.isNotBlank() }
+                )
+                if (meta.isNotEmpty()) Text(meta.joinToString(" · "), Modifier.padding(top = 4.dp),
+                    color = Ink.copy(.74f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (style.show(ShelfOption.Progress)) {
                     val progress = entry.progress
                     Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).clip(CircleShape)
@@ -268,20 +314,19 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                     }
                     Row(Modifier.padding(top = 4.dp).fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
                         val chapter = book.durChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) } ?: "第${entry.read}章"
-                        Text(if (entry.read == 0) "待读" else "读至 $chapter",
+                        Text(entry.endLabel ?: if (entry.read == 0) "待读" else "读至 $chapter",
                             Modifier.weight(1f).padding(end = 8.dp),maxLines = 1,overflow = TextOverflow.Ellipsis,
                             fontSize = 13.sp,color = Ink.copy(.78f))
                         Text(when {
                             entry.total == 0 -> "暂无目录"
                             entry.read == 0 -> ""
-                            book.durChapterTime <= 0 -> entry.percent
-                            else -> "${entry.percent} · ${android.text.format.DateUtils.getRelativeTimeSpanString(book.durChapterTime)}"
+                            else -> entry.percent
                         }, Modifier.weight(.85f, fill = false), fontSize = 12.sp, color = Ink.copy(.72f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                     }
                 }
-                Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(.075f)).clickable(onClick = chapters).heightIn(min = 44.dp)
+                if (style.show(ShelfOption.Latest)) Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(.075f)).clickable(onClickLabel = "定位最新章") { tools.latest(book) }.heightIn(min = 44.dp)
                     .padding(horizontal = 11.dp),verticalAlignment = Alignment.CenterVertically) {
                     if (entry.hasUpdates && style.show(ShelfOption.Updates)) ChapterUpdateBadge(entry.updateCount)
                     else Text("最新",Modifier.background(accent.copy(.1f),RoundedCornerShape(6.dp))
@@ -289,6 +334,9 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                     Text(entry.latest ?: if (entry.total > 0) "共 ${entry.total} 章" else "查看目录",
                         Modifier.weight(1f).padding(horizontal = 8.dp),color = Ink,
                         fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
+                    if (style.show(ShelfOption.Time) && book.latestChapterTime > 0)
+                        Text(android.text.format.DateUtils.getRelativeTimeSpanString(book.latestChapterTime).toString(),
+                            color = Ink.copy(.7f), fontSize = 11.sp, maxLines = 1)
                     Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(18.dp),tint = Ink.copy(.42f))
                 }
             }

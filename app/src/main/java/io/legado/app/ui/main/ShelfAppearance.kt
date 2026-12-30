@@ -52,13 +52,14 @@ internal class ShelfStyle(private val prefs: SharedPreferences) {
 internal val LocalShelf = staticCompositionLocalOf<ShelfStyle> { error("Missing shelf style") }
 
 private enum class StyleSection(val title: String, val icon: Int, val detail: String, val options: List<ShelfOption>) {
-    Common("通用设置",R.drawable.ic_settings,"阅读卡片、筛选与提示",listOf(
+    Common("通用设置",R.drawable.ic_settings,"阅读卡片、筛选、角标与书籍信息",listOf(
         ShelfOption.Recent,ShelfOption.Summary,ShelfOption.Filters,ShelfOption.Unread,ShelfOption.Updates,ShelfOption.Progress,
-        ShelfOption.Finished,ShelfOption.Cached)),
-    Grid("九宫格",R.drawable.ic_shelf_grid,"列数、书名与封面",listOf(
-        ShelfOption.Columns,ShelfOption.Lines,ShelfOption.Radius,ShelfOption.Shadow)),
-    ListMode("列表",R.drawable.ic_shelf_list,"信息密度与显示内容",listOf(
-        ShelfOption.Density,ShelfOption.Author,ShelfOption.Latest,ShelfOption.Labels,ShelfOption.Time,ShelfOption.Source)),
+        ShelfOption.Finished,ShelfOption.Cached,ShelfOption.Author,ShelfOption.Latest,ShelfOption.Labels,
+        ShelfOption.Time,ShelfOption.Source,ShelfOption.Radius,ShelfOption.Shadow)),
+    Grid("九宫格",R.drawable.ic_shelf_grid,"列数与书名行数",listOf(
+        ShelfOption.Columns,ShelfOption.Lines)),
+    ListMode("列表",R.drawable.ic_shelf_list,"紧凑、标准与宽松",listOf(
+        ShelfOption.Density)),
     Carousel("3D 轮播",R.drawable.ic_shelf_depth,"角度、景深与动画",listOf(
         ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.Motion,ShelfOption.Card))
 }
@@ -200,7 +201,7 @@ internal fun ShelfImport(close: () -> Unit, local: () -> Unit, scan: () -> Unit,
 
 @Composable
 internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, groups: () -> Unit,
-    importFile: () -> Unit, cache: () -> Unit, appearance: () -> Unit, filter: (() -> Unit)? = null) {
+    importFile: () -> Unit, cache: () -> Unit, appearance: () -> Unit) {
     Popup(Alignment.TopEnd, IntOffset(0,with(LocalDensity.current) { 48.dp.roundToPx() }),
         onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         val reveal = remember { Animatable(if (InkAppearance.motionEnabled) 0f else 1f) }
@@ -213,7 +214,6 @@ internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, groups: () -> Uni
         }) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                if (filter != null) ShelfCardRow("筛选当前书架",R.drawable.ic_sort) { close(); filter() }
                 ShelfCardRow("书籍管理",R.drawable.ic_lake_open_book) { close(); manage() }
                 ShelfCardRow("分组管理",R.drawable.ic_groups) { close(); groups() }
                 ShelfCardRow("书籍导入",R.drawable.ic_folder_outline) { close(); importFile() }

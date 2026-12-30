@@ -8,6 +8,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShelfRulesTest {
+    @Test fun layoutAnchorKeepsTheSelectedColumnOnlyInTheVisibleRow() {
+        assertEquals(7, shelfAnchor(5, 7, 5, 9))
+        assertEquals(5, shelfAnchor(5, 3, 5, 9))
+        assertEquals(5, shelfAnchor(5, 7, 1, 9))
+        assertEquals(-1, shelfAnchor(0, 0, 3, 0))
+        assertEquals(8, shelfAnchor(10, 12, 3, 9))
+    }
+
+    @Test fun recentBooksUseReadingTimeAndIgnoreUnopenedBooks() {
+        fun recent(id: String, time: Long, read: Boolean = true) = ShelfEntry(
+            Book(bookUrl = id, durChapterTime = time, totalChapterNum = 5), read)
+        val books = listOf(recent("old",1), recent("first",3), recent("new",3), recent("unread",4,false))
+        assertEquals(listOf("first","new","old"), books.recentReading("old").map { it.book.bookUrl })
+        assertEquals("new", books.recentReading("new").first().book.bookUrl)
+    }
+
+    @Test fun lastChapterDoesNotImplyCompletedSerialization() {
+        fun last(status: String) = ShelfEntry(Book(origin = "source", kind = status,
+            durChapterIndex = 9, totalChapterNum = 10), true)
+        assertEquals("已追至最新", last("连载中").endLabel)
+        assertEquals("已读完", last("已完结").endLabel)
+        assertNull(entry(marked = 10, recorded = true).endLabel)
+    }
+
+    @Test fun collapsedFilterDescribesSelectedCriteria() {
+        assertEquals("全部", shelfFilterLabel(0))
+        assertEquals("有更新", shelfFilterLabel(16))
+        assertEquals("在读 +2", shelfFilterLabel(1 or 4 or 16))
+    }
+
     private fun entry(group: Long = 0, added: Int = 0, marked: Int = 0,
                       type: Int = BookType.text, recorded: Boolean = false) = ShelfEntry(
         Book(name = "样书",origin = "source",bookUrl = "book",group = group,type = type,
