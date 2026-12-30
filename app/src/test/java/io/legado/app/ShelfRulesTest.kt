@@ -8,6 +8,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ShelfRulesTest {
+    @Test fun serializationLabelComesFromSourceRatherThanReadingProgress() {
+        val ongoing = ShelfEntry(Book(kind = "都市,连载", totalChapterNum = 1), true)
+        assertEquals("都市", ongoing.category)
+        assertEquals("连载中", ongoing.serialLabel)
+        assertEquals("已完结", ShelfEntry(Book(intro = "作品状态：已完本"), false).serialLabel)
+        assertNull(ShelfEntry(Book(totalChapterNum = 1, latestChapterTitle = "大结局"), true).serialLabel)
+    }
+
     @Test fun layoutAnchorKeepsTheSelectedColumnOnlyInTheVisibleRow() {
         assertEquals(7, shelfAnchor(5, 7, 5, 9))
         assertEquals(5, shelfAnchor(5, 3, 5, 9))

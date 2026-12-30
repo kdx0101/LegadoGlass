@@ -289,22 +289,41 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
     GlassPane(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 4.dp),
         21.dp,dark = isSystemInDarkTheme()) {
         val eink = io.legado.app.help.config.AppConfig.isEInkMode
+        val style = LocalShelf.current
+        val status = entry.serialLabel?.takeIf {
+            style.show(ShelfOption.Labels) && (!entry.completed || style.show(ShelfOption.Finished))
+        }
+        @Composable fun tag(label: String) {
+            Text(label, Modifier.background(accent.copy(.11f), CircleShape)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+                color = if (eink) Ink else accent, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 1)
+        }
         Column(Modifier.fillMaxWidth().padding(horizontal = if (compact) 12.dp else 16.dp,
             vertical = if (compact) 7.dp else 9.dp)) {
-            Text(book.name,Modifier.fillMaxWidth().clickable(onClick = details),
-                color = Ink,fontSize = if (compact) 17.sp else 20.sp,lineHeight = if (compact) 22.sp else 25.sp,
-                fontWeight = FontWeight.Bold,maxLines = if (compact) 1 else 2,overflow = TextOverflow.Ellipsis,
-                style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
+            Row(Modifier.fillMaxWidth().clickable(onClick = details), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(book.name, Modifier.weight(1f),
+                    color = Ink,fontSize = if (compact) 17.sp else 20.sp,lineHeight = if (compact) 22.sp else 25.sp,
+                    fontWeight = FontWeight.Bold,maxLines = if (compact) 1 else 2,overflow = TextOverflow.Ellipsis,
+                    style = LocalTextStyle.current.copy(lineBreak = LineBreak.Heading))
+                if (compact && status != null) tag(status)
+            }
             if (!compact) {
-                val style = LocalShelf.current
                 val tools = LocalShelfTools.current
-                val meta = listOfNotNull(
-                    book.author.takeIf { style.show(ShelfOption.Author) && it.isNotBlank() },
-                    entry.labels.firstOrNull { it != "已完结" && it != "连载中" }?.takeIf { style.show(ShelfOption.Labels) },
-                    book.originName.takeIf { style.show(ShelfOption.Source) && it.isNotBlank() }
-                )
-                if (meta.isNotEmpty()) Text(meta.joinToString(" · "), Modifier.padding(top = 4.dp),
-                    color = Ink.copy(.74f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val author = book.author.takeIf { style.show(ShelfOption.Author) && it.isNotBlank() }
+                val category = entry.category?.takeIf { style.show(ShelfOption.Labels) && it != entry.serialLabel }
+                val source = book.originName.takeIf { style.show(ShelfOption.Source) && it.isNotBlank() }
+                if (author != null || category != null || status != null || source != null) {
+                    Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (author != null) Text(author, Modifier.weight(1f, fill = false), color = Ink.copy(.8f),
+                            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (status != null) tag(status)
+                        if (category != null || source != null) Text(listOfNotNull(category, source).joinToString(" · "),
+                            Modifier.weight(1f, fill = false), color = Ink.copy(.74f), fontSize = 13.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
                 if (style.show(ShelfOption.Progress)) {
                     val progress = entry.progress
                     Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).clip(CircleShape)

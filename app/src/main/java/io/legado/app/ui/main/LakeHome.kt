@@ -5,6 +5,9 @@ import io.legado.app.help.book.ambiguousTitles
 
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
 import android.widget.ImageView
 import io.legado.app.utils.toastOnUi
 import androidx.compose.animation.core.*
@@ -674,7 +677,11 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
             Column(Modifier.fillMaxSize().background(shelfPaper)
                 .padding(bottom = bottom + (PRIMARY_DOCK_OCCUPIED + 2).dp)) {
                 toolbar()
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                // Dispatch vertical gestures to ShelfPull without moving the fixed carousel.
+                // The pager continues to handle horizontal drags, even with a single book.
+                val verticalDrag = rememberScrollableState { 0f }
+                Box(Modifier.weight(1f).fillMaxWidth()
+                    .scrollable(verticalDrag, Orientation.Vertical, enabled = !searching)) {
                     LakeArt(Modifier.fillMaxWidth().height(180.dp), carousel = true)
                     androidx.compose.runtime.key(groupId) {
                         ShelfCarousel(host,entries,displayed,Modifier.fillMaxSize().padding(top = 4.dp),

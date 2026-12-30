@@ -18,11 +18,10 @@ internal class ShelfEntry(val book: Book, recorded: Boolean, marked: Int = 0, va
         ?: statusField.find(book.intro.orEmpty())?.groupValues?.get(1)
     val ongoing = state?.startsWith("连载") == true
     val completed = state != null && !ongoing
-    val labels = listOfNotNull(
-        categoryField.find(book.intro.orEmpty())?.groupValues?.get(1)
-            ?: tags.firstOrNull { it != state && it.length in 2..8 && it.all(Char::isLetter) },
-        state?.let { if (ongoing) "连载中" else "已完结" }
-    ).distinct()
+    val serialLabel = state?.let { if (ongoing) "连载中" else "已完结" }
+    val category = categoryField.find(book.intro.orEmpty())?.groupValues?.get(1)
+        ?: tags.firstOrNull { it != state && it.length in 2..8 && it.all(Char::isLetter) }
+    val labels = listOfNotNull(category, serialLabel).distinct()
     val total = book.totalChapterNum.coerceAtLeast(0)
     // Loading the directory also fills durChapterTitle for unopened books.
     val read = if (recorded || book.durChapterIndex > 0 || book.durChapterPos > 0)
