@@ -42,6 +42,7 @@ import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.SearchKeyword
+import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
 import io.legado.app.ui.book.search.SearchRunStatus
@@ -175,17 +176,27 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         match = next
         host.putPrefString(SearchMatch.PREF, next.name)
     }
-    val local = remember(books,query,match) {
+    var filters by rememberSaveable { mutableStateOf(SearchFilters()) }
+    var showFilters by remember { mutableStateOf(false) }
+    val shelfMatches = remember(books,query,match) {
         val keyword = query.trim()
         if (keyword.isEmpty()) emptyList() else
             books.filter { match.matches(keyword, it.name, it.author) }
                 .sortedBy { searchRank(keyword, it.name, it.author) }
     }
+    val local = remember(shelfMatches, filters) { filters.local(shelfMatches) }
     val searched = submitted.isNotEmpty() && query.trim() == submitted &&
         selectedSourceUrls.isNotEmpty() && progress.matches(submitted, selectedSourceUrls)
-    val remote = remember(searched, progress, submitted, match) {
+    val onlineMatches = remember(searched, progress.results, submitted, match) {
         if (searched) progress.results.filter { match.matches(submitted, it.name, it.author, online = true) }
-            .sortedBy { searchRank(submitted, it.name, it.author) } else emptyList()
+            else emptyList()
+    }
+    val remote = remember(onlineMatches, filters, shelfKeys, submitted) {
+        val results = filters.online(onlineMatches, shelfKeys)
+        if (filters.order == ResultOrder.DEFAULT) results.sortedWith(
+            compareBy<SearchBook> { searchRank(submitted, it.name, it.author) }
+                .thenByDescending { it.origins.size }
+        ) else results
     }
     val busy = searched && progress.isRunning
     var confirmClear by remember { mutableStateOf(false) }
@@ -221,6 +232,11 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     }
     val requester = remember { FocusRequester() }
     BackHandler(onBack = close)
+    if (showFilters) SearchFilterSheet(filters, close = { showFilters = false }) {
+        filters = it
+        if (it.shelf == OnShelf.NO && section == 1) section = 0
+        showFilters = false
+    }
     DisposableEffect(vm) { onDispose { vm.stop() } }
     LaunchedEffect(Unit) { if (seed.isBlank()) requester.requestFocus() }
     LaunchedEffect(seedPending, sources) {
@@ -276,7 +292,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         Spacer(Modifier.height(5.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f, fill = false)) {
+            Box(Modifier.weight(1f)) {
                 SearchSourcePicker(
                     sources, selectedRange, pickerExpanded,
                     onExpand = {
@@ -309,6 +325,12 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     focus.clearFocus()
                     keyboard?.hide()
                 }, select = ::chooseMatch)
+            }
+            SearchFilterButton(filters.count) {
+                pickerExpanded = false
+                focus.clearFocus()
+                keyboard?.hide()
+                showFilters = true
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -386,13 +408,18 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 }
             }
         }
-        val resultScroll = remember(query.trim(), section, submitted, match) { LazyListState() }
+        val resultScroll = remember(query.trim(), section, submitted, match, filters) { LazyListState() }
         LazyColumn(state = resultScroll, contentPadding = PaddingValues(bottom = 12.dp)) {
-            if (selectedSources.isNotEmpty() && local.isEmpty() && query.trim() != submitted) item {
+            if (filters.shelf == OnShelf.NO && (!searched || section == 1)) item {
+                InkStatus(if (!searched && selectedSources.isNotEmpty()) "点击搜索查找未加入书架的书籍" else "已筛选未加入书架的书籍",
+                    action = "取消书架限制", onAction = { filters = filters.copy(shelf = OnShelf.ALL) })
+            } else if ((!searched || section == 1) && local.isEmpty() && shelfMatches.isNotEmpty()) item {
+                InkStatus("书架中没有符合筛选条件的书籍", action = "重置筛选", onAction = { filters = SearchFilters() })
+            } else if (selectedSources.isNotEmpty() && local.isEmpty() && query.trim() != submitted) item {
                 Text("书架暂无匹配，点击搜索查找在线书籍", Modifier.padding(vertical = 14.dp), color = Ink.copy(.7f), fontSize = 14.sp)
             }
             if (!searched || section != 2) {
-                if (searched && section == 1 && local.isEmpty()) item {
+                if (searched && section == 1 && shelfMatches.isEmpty() && filters.shelf != OnShelf.NO) item {
                     InkStatus("书架中没有匹配的书籍")
                 }
                 if (local.isNotEmpty()) item { Text("我的书架 · ${local.size}",color = Jade, fontSize = 14.sp,fontWeight = FontWeight.Medium) }
@@ -412,6 +439,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                         progress.status == SearchRunStatus.FAILED -> progress.error ?: "搜索失败，请重试"
                         progress.status == SearchRunStatus.STOPPED -> if (remote.isEmpty()) "搜索已停止，暂无结果" else "已保留 ${remote.size} 个在线结果"
                         busy -> "正在搜索 · 已找到 ${remote.size} 本"
+                        remote.isEmpty() && onlineMatches.isNotEmpty() -> "已加载的在线结果中没有符合筛选条件的书籍"
                         remote.isEmpty() && progress.results.isNotEmpty() -> "已加载的结果中没有符合「${match.label}」的书籍"
                         remote.isEmpty() -> "暂无在线结果，试试其他书名或作者"
                         else -> "在线结果 · ${remote.size} 本"
@@ -419,7 +447,9 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                 }
                 if (remote.isEmpty() || progress.status == SearchRunStatus.FAILED ||
                     progress.status == SearchRunStatus.STOPPED) item {
-                    if (busy) InkRipple() else if (remote.isEmpty() && progress.results.isNotEmpty() && match != SearchMatch.SMART) {
+                    if (busy) InkRipple() else if (remote.isEmpty() && onlineMatches.isNotEmpty()) {
+                        TextButton({ filters = SearchFilters() }) { Text("重置筛选", color = Jade) }
+                    } else if (remote.isEmpty() && progress.results.isNotEmpty() && match != SearchMatch.SMART) {
                         TextButton({ chooseMatch(SearchMatch.SMART) }) { Text("查看全部相关结果", color = Jade) }
                     } else TextButton({ submit() }) {
                         Text("重新搜索", color = Jade)

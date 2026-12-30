@@ -56,7 +56,7 @@ internal fun SearchSourcePicker(
     val eink = AppConfig.isEInkMode
     val label = remember(selected, sources) { SearchSourceRange.labelWithCount(selected, sources) }
     Box {
-        SearchPill(label, R.drawable.ic_ink_source_layers, "书源", expanded, onExpand)
+        SearchPill(label, R.drawable.ic_ink_source_layers, "书源", expanded, stretch = true, onExpand = onExpand)
         if (expanded) {
             val configuration = LocalConfiguration.current
             val maxWidth = (configuration.screenWidthDp - 28).coerceAtLeast(1).dp
@@ -222,12 +222,12 @@ private fun SourceRangeRow(title: String, selected: Boolean, count: Int? = null,
 }
 
 @Composable
-private fun SearchPill(label: String, icon: Int, kind: String, expanded: Boolean, onExpand: () -> Unit) {
+private fun SearchPill(label: String, icon: Int, kind: String, expanded: Boolean, stretch: Boolean = false, onExpand: () -> Unit) {
     val eink = AppConfig.isEInkMode
     val compact = LocalConfiguration.current.screenWidthDp < 350 || LocalDensity.current.fontScale > 1.15f
     // The pill looks slim, but its entire 48 dp row is a touch target.
     Box(
-        Modifier.widthIn(max = 250.dp).heightIn(min = 48.dp)
+        Modifier.heightIn(min = 48.dp)
             .clip(CircleShape).clickable(role = Role.Button, onClick = onExpand),
         contentAlignment = Alignment.CenterStart
     ) {
@@ -241,7 +241,7 @@ private fun SearchPill(label: String, icon: Int, kind: String, expanded: Boolean
         ) {
             if (!compact) Icon(painterResource(icon), null, Modifier.size(16.dp), tint = Jade)
             Text(
-                label, Modifier.weight(1f, fill = false), color = Jade, fontSize = 13.sp,
+                label, Modifier.weight(1f, fill = stretch), color = Jade, fontSize = 13.sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Icon(

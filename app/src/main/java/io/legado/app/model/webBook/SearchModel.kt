@@ -43,6 +43,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
     private var precision = false
     private var bookSourceParts = emptyList<BookSourcePart>()
     private var searchBooks = arrayListOf<SearchBook>()
+    private var globalSearch = false
     private var searchJob: Job? = null
     private var workingState = MutableStateFlow(true)
 
@@ -65,6 +66,7 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
         if (searchId != mSearchId) {
             if (key.isEmpty()) return
             searchKey = key
+            globalSearch = sourceUrls != null
             // Global search filters the complete result set locally, including retries and later pages.
             precision = sourceUrls == null && appCtx.getPrefBoolean(PreferKey.precisionSearch)
             searchPool?.close()
@@ -129,11 +131,12 @@ class SearchModel(private val scope: CoroutineScope, private val callBack: CallB
                         // A recovered older page does not revive an exhausted pagination frontier.
                         hasMore = keepsSearchPagination(hasMore, searchPage, attempt, items.isNotEmpty())
                         appDb.searchBookDao.insert(*items.toTypedArray())
-                        mergeItems(items, precision)
+                        // Global search needs each source's metadata until after filtering.
+                        if (globalSearch) searchBooks.addAll(items) else mergeItems(items, precision)
                     }
                     completed++
                     currentCoroutineContext().ensureActive()
-                    val snapshot = searchBooks.map { book ->
+                    val snapshot = if (globalSearch) searchBooks.toList() else searchBooks.map { book ->
                         book.copy().also { it.origins.addAll(book.origins) }
                     }
                     callBack.onSearchUpdate(runId, completed, attempt, items == null, snapshot)
