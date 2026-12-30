@@ -18,6 +18,13 @@ internal object LetteringPaint {
 
     private val cache = ThreadLocal<Cache>()
 
+    fun sample(paint: Paint, line: TextLine, x: Float): Int {
+        if (paint.shader == null) return paint.color
+        val stops = cache.get()?.stops?.get(if (line.isTitle) 1 else 0) ?: return paint.color
+        val left = line.lineStart + line.indentWidth
+        return sampleStops(stops, (x - left) / (line.lineEnd - left).coerceAtLeast(1f))
+    }
+
     fun apply(paint: Paint, slot: Int, view: ContentTextView, line: TextLine, left: Float, right: Float) {
         val config = ReadBookConfig.durConfig
         val base = config.curTextColor()

@@ -15,6 +15,7 @@ internal object HighlightPaper {
     private var source = WeakReference<Bitmap>(null)
     private var opacity = -1
     private var base = 0
+    @Volatile private var rgb: IntArray? = null
     @Volatile private var samples = doubleArrayOf(0.0)
     val identity: Any get() = samples
 
@@ -27,6 +28,7 @@ internal object HighlightPaper {
         source = WeakReference(image)
         opacity = alpha
         base = mean
+        rgb = null
         if (image == null || image.isRecycled) {
             samples = doubleArrayOf(HighlightContrast.luminance(mean))
             return
@@ -43,12 +45,19 @@ internal object HighlightPaper {
             pixels.forEachIndexed { i, color ->
                 grid[i / (W * 16) * W + i % (W * 4) / 4] += HighlightContrast.luminance(color) / 16
             }
+            rgb = pixels
             samples = grid
         } catch (_: IllegalArgumentException) {
             samples = doubleArrayOf(HighlightContrast.luminance(mean))
         } finally {
             mini.recycle()
         }
+    }
+
+    fun rgbAt(x: Float, y: Float): Int {
+        val pixels = rgb ?: return base
+        return pixels[(y * H * 4).toInt().coerceIn(0, H * 4 - 1) * W * 4 +
+            (x * W * 4).toInt().coerceIn(0, W * 4 - 1)]
     }
 
     fun at(x: Float, y: Float): Double {
@@ -68,13 +77,13 @@ internal object HighlightPaper {
     }
 
     private val brushes = ThreadLocal<TextPaint>()
-    fun paint(original: TextPaint, rule: Int, fraction: Float, background: Double): TextPaint {
+    fun paint(original: TextPaint, rule: Int, fraction: Float, background: Double, fallback: Int? = null): TextPaint {
         val brush = brushes.get() ?: TextPaint().also { brushes.set(it) }
         brush.set(original)
         val prefs = ReaderHighlight.protection
         val normal = if (!prefs.adaptive) ReadBookConfig.textColor
             else if (background < .1791287847) -1 else 0xff000000.toInt()
-        val raw = ReaderHighlight.color(rule, fraction, normal)
+        val raw = fallback ?: ReaderHighlight.color(rule, fraction, normal)
         brush.color = HighlightContrast.protect(raw, background, prefs.target)
         if (prefs.shadow) {
             val shadow = if (HighlightContrast.luminance(brush.color) > background)

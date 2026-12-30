@@ -76,7 +76,7 @@ internal fun ReadingPreset.json(portable: Boolean): JSONObject = JSONObject().ap
         copy.bgStrEInk = "#FFFFFF"
     }
     put("layout", JSONObject(GSON.toJson(copy)))
-    put("highlight", JSONArray(highlights.map { it.encode() }))
+    put("highlight", JSONArray(highlights.map { it.encodeRule() }))
     put("matches", matches)
     put("adaptive", protection.adaptive)
     put("contrast", protection.level)
@@ -109,7 +109,7 @@ internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
     val c = GSON.fromJsonObject<Config>(data.toString()).getOrThrow()
     val matches = root.getString("matches")
     val stops = root.getJSONArray("highlight")
-    val styles = List(3) { HighlightStyle.decode(stops.getString(it), 2, 0..5) }
+    val styles = List(3) { decodeRule(stops.getString(it), 2, 0..5) }
     if (portable) {
         require(matches.length <= 32_768 && c.name.length <= 128)
         require(c.textSize in 5..60 && c.titleSize in -20..60 && c.textSize + c.titleSize > 0)

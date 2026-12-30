@@ -358,7 +358,7 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
         }
         val scroll = key(tab) { rememberScrollState() }
         val limit = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .46f).dp
-        Column(Modifier.weight(1f, fill = false).then(if (tab == 5 || tab == 2) Modifier.heightIn(max = limit) else Modifier).verticalScroll(scroll)
+        Column(Modifier.weight(1f, fill = false).then(if (tab == 5 || tab == 2 || tab == 4) Modifier.heightIn(max = limit) else Modifier).verticalScroll(scroll)
             .padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
                 5 -> ReadingThemePanel()

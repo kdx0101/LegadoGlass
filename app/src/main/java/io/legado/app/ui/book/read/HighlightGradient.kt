@@ -41,9 +41,11 @@ internal enum class HighlightGradient(val id: Int, val label: String, vararg col
 }
 
 internal data class HighlightStyle(
-    val mode: Int, val solid: Int, val gradient: HighlightGradient, val custom: List<Int>
+    val mode: Int, val solid: Int, val gradient: HighlightGradient, val custom: List<Int>,
+    val effects: HighlightEffects? = null
 ) {
     init { require(custom.size >= 2) }
+    val enabled get() = mode != 0 || effects?.hasLine == true || effects?.hasFill == true
 
     fun encode() = "$mode,$solid,${gradient.id}," + custom.joinToString(",")
 

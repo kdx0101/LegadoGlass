@@ -2,6 +2,8 @@ package io.legado.app.ui.book.read.page.entities.column
 
 import android.graphics.Canvas
 import io.legado.app.ui.book.read.HighlightPaper
+import io.legado.app.ui.book.read.HighlightRun
+import io.legado.app.ui.book.read.LetteringPaint
 import io.legado.app.ui.book.read.ReaderHighlight
 import android.os.Build
 import androidx.annotation.Keep
@@ -25,6 +27,7 @@ data class TextColumn(
     override var textLine: TextLine = emptyTextLine
 
     internal var highlightRule = -1
+    internal var highlightGroup = -1
     internal var highlightFraction = 0f
 
     var selected: Boolean = false
@@ -51,20 +54,27 @@ data class TextColumn(
         draw(view, canvas, if (textLine.isTitle) ChapterProvider.titlePaint else ChapterProvider.contentPaint)
     }
 
-    internal fun draw(view: ContentTextView, canvas: Canvas, normal: android.graphics.Paint) {
+    internal fun draw(view: ContentTextView, canvas: Canvas, normal: android.graphics.Paint, run: HighlightRun? = null) {
         val original = if (textLine.isTitle) {
             ChapterProvider.titlePaint
         } else {
             ChapterProvider.contentPaint
         }
         val accent = textLine.isReadAloud || isSearchResult
-        val textPaint = if (!accent && highlightRule >= 0 && ReaderHighlight.styles[highlightRule].mode != 0) {
+        val tinted = !accent && highlightRule >= 0 && ReaderHighlight.styles[highlightRule].mode != 0
+        val withFill = run?.effects?.hasFill == true
+        val textPaint = if (tinted || (withFill && ReaderHighlight.protection.level > 0)) {
             val root = view.parent as? android.view.View
             val width = (root?.width ?: view.width).coerceAtLeast(1)
             val height = (root?.height ?: view.height).coerceAtLeast(1)
-            val bg = HighlightPaper.at((view.left + (start + end) / 2) / width,
-                (view.top + textLine.textPage.highlightOffset + (textLine.lineTop + textLine.lineBottom) / 2) / height)
-            HighlightPaper.paint(original, highlightRule, highlightFraction, bg)
+            val center = (start + end) / 2
+            val x = (view.left + center) / width
+            val y = (view.top + textLine.textPage.highlightOffset + (textLine.lineTop + textLine.lineBottom) / 2) / height
+            val bg = if (withFill && run != null) {
+                io.legado.app.ui.book.read.HighlightContrast.luminance(run.backgroundAt(center, HighlightPaper.rgbAt(x, y)))
+            } else HighlightPaper.at(x, y)
+            val fallback = if (tinted) null else LetteringPaint.sample(normal, textLine, center)
+            HighlightPaper.paint(original, highlightRule, highlightFraction, bg, fallback)
         } else if (accent) {
             PaintPool.obtain().apply {
                 set(original)

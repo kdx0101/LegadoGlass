@@ -32,7 +32,7 @@ internal fun HighlightPresets(style: HighlightStyle, save: (HighlightStyle) -> U
             Row {
                 TextButton(enabled = name.isNotEmpty() && name !in names, onClick = {
                     val old = editing
-                    val value = if (old == null) style.encode() else prefs.getString(old, null)
+                    val value = if (old == null) style.encodeRule() else prefs.getString(old, null)
                     val writer = prefs.edit()
                     if (old != null) writer.remove(old)
                     writer.putString(name, value).apply()
@@ -46,7 +46,7 @@ internal fun HighlightPresets(style: HighlightStyle, save: (HighlightStyle) -> U
             names.forEach { key ->
                 Row(Modifier.fillMaxWidth()) {
                     TextButton(modifier = Modifier.weight(1f), onClick = {
-                        save(HighlightStyle.decode(prefs.getString(key, null), 2, ReaderHighlight.names.indices))
+                        save(decodeRule(prefs.getString(key, null), 2, ReaderHighlight.names.indices))
                         open = false
                     }) { Text(key, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     TextButton(onClick = { editing = key; input = key }) { Text("改名") }

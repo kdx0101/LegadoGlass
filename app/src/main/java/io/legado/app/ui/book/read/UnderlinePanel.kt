@@ -27,8 +27,6 @@ internal fun UnderlinePanel() {
     val config = ReadBookConfig.config
     var enabled by remember { mutableStateOf(config.underline) }
     var style by remember { mutableStateOf(UnderlineStyle.read(config.underlineStyle, config.underline)) }
-    val accent = MaterialTheme.colorScheme.primary
-    val ink = LocalContentColor.current
     var dirty by remember { mutableStateOf(false) }
 
     fun persist() {
@@ -48,6 +46,15 @@ internal fun UnderlinePanel() {
     }
     DisposableEffect(Unit) { onDispose { persist() } }
 
+    UnderlineControls(enabled, style, false, ::persist, ::update)
+}
+
+@Composable
+internal fun UnderlineControls(enabled: Boolean, style: UnderlineStyle, matched: Boolean,
+                               finish: () -> Unit, change: (UnderlineStyle, Boolean, Boolean) -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    val ink = LocalContentColor.current
+    fun update(next: UnderlineStyle, on: Boolean = true, sliding: Boolean = false) = change(next, on, sliding)
     Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         LinePattern.entries.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -75,7 +82,7 @@ internal fun UnderlinePanel() {
         }
     }
     if (!enabled) return
-    ReaderTabs(listOf("仅文字区域", "整行铺满"), if (style.full) 1 else 0,
+    if (!matched) ReaderTabs(listOf("仅文字区域", "整行铺满"), if (style.full) 1 else 0,
         Modifier.fillMaxWidth().padding(top = 8.dp)) { update(style.copy(full = it == 1)) }
     fun dpLabel(value: Int) = if (value % 2 == 0) "${value / 2} dp" else "${value / 2}.5 dp"
     @Composable fun adjust(label: String, value: Int, max: Int, min: Int = 0, change: (Int) -> UnderlineStyle) {
@@ -84,7 +91,7 @@ internal fun UnderlinePanel() {
             Slider(value.toFloat(), { update(change(it.roundToInt()), sliding = true) },
                 Modifier.weight(1f).padding(horizontal = 10.dp),
                 valueRange = min.toFloat()..max.toFloat(), steps = max - min - 1,
-                onValueChangeFinished = ::persist)
+                onValueChangeFinished = finish)
             Text(if (max == 100) "$value%" else dpLabel(value), color = accent,
                 fontSize = 13.sp, modifier = Modifier.widthIn(min = 45.dp))
         }
@@ -93,7 +100,7 @@ internal fun UnderlinePanel() {
     adjust("不透明度", style.opacity, 100) { style.copy(opacity = it) }
     adjust("向上偏移", style.inset, 8) { style.copy(inset = it) }
     Text("线条颜色", fontSize = 14.sp)
-    ReaderTabs(LineColor.entries.map { it.label }, style.color.ordinal, Modifier.fillMaxWidth()) {
+    ReaderTabs(LineColor.entries.map { if (matched && it == LineColor.TEXT) "随文字" else it.label }, style.color.ordinal, Modifier.fillMaxWidth()) {
         update(style.copy(color = LineColor.entries[it]))
     }
     if (style.color == LineColor.SOLID || style.color == LineColor.GRADIENT) {

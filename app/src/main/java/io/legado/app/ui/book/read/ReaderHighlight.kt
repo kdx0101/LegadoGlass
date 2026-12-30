@@ -57,25 +57,32 @@ internal object ReaderHighlight {
         val legacy = appCtx.getPrefInt("inkHighlight$rule", if (rule == 0) 2 else 45)
         val saved = appCtx.getPrefString("inkHighlightStops${rule}_$night")
             ?: appCtx.getPrefString("inkHighlightStops$rule")
-        return HighlightStyle.decode(saved, legacy, light.indices)
+        return decodeRule(saved, legacy, light.indices)
     }
 
     @Volatile private var dayStyles = List(3) { read(it, false) }
     @Volatile private var nightStyles = List(3) { read(it, true) }
     val styles get() = ReadingThemes.active?.highlights ?: if (io.legado.app.help.config.AppConfig.isNightTheme) nightStyles else dayStyles
-    fun update(rule: Int, style: HighlightStyle) {
+    fun persist(rule: Int) {
+        if (ReadingThemes.active != null) ReadingThemes.save()
+        else {
+            val night = io.legado.app.help.config.AppConfig.isNightTheme
+            appCtx.putPrefString("inkHighlightStops${rule}_$night", styles[rule].encodeRule())
+        }
+    }
+
+    fun update(rule: Int, style: HighlightStyle, commit: Boolean = true) {
         if (styles[rule] == style) return
         val night = io.legado.app.help.config.AppConfig.isNightTheme
-        val reparse = rule == 2 && (styles[rule].mode == 0) != (style.mode == 0)
+        val reparse = rule == 2 && styles[rule].enabled != style.enabled
         val updated = styles.toMutableList().apply { set(rule, style) }
         val theme = ReadingThemes.active
         if (theme != null) {
             theme.highlights = updated
-            ReadingThemes.save()
         } else {
-            appCtx.putPrefString("inkHighlightStops${rule}_$night", style.encode())
             if (night) nightStyles = updated else dayStyles = updated
         }
+        if (commit) persist(rule)
         if (reparse) {
             postEvent(EventBus.UP_CONFIG, arrayListOf(5))
             return
@@ -88,7 +95,7 @@ internal object ReaderHighlight {
     val input get() = ReadingThemes.active?.matches ?: originalInput
     private val rules get() = ReadingThemes.active?.rules ?: originalRules
     private val matchesCache = HighlightCache()
-    fun matches(text: String) = matchesCache.find(text, if (styles[2].mode == 0) emptyList() else rules)
+    fun matches(text: String) = matchesCache.find(text, if (!styles[2].enabled) emptyList() else rules)
 
     fun saveMatches(value: String) {
         if (value == input) return
@@ -101,13 +108,13 @@ internal object ReaderHighlight {
             originalRules = HighlightRanges.parse(value)
             appCtx.putPrefString("inkCustomMatches", value)
         }
-        if (styles[2].mode != 0) postEvent(EventBus.UP_CONFIG, arrayListOf(5))
+        if (styles[2].enabled) postEvent(EventBus.UP_CONFIG, arrayListOf(5))
     }
 
     fun enabled(mask: Int): Boolean {
         val config = styles
         return config.indices.any { i ->
-            mask and (1 shl i) != 0 && config[i].mode != 0 && (i != 2 || rules.isNotEmpty())
+            mask and (1 shl i) != 0 && config[i].enabled && (i != 2 || rules.isNotEmpty())
         }
     }
 
@@ -131,6 +138,7 @@ internal fun TextLine.markHighlights(ranges: List<HighlightRange>, lineStart: In
         val span = ranges[index]
         if (column is TextColumn && offset >= span.first) {
             column.highlightRule = span.rule
+            column.highlightGroup = index
             column.highlightFraction = span.fraction(offset)
             highlightMask = highlightMask or (1 shl span.rule)
         }

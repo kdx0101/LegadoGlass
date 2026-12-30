@@ -26,9 +26,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
@@ -72,7 +69,7 @@ internal fun HighlightPanel() {
                             val firstEntry = input.isBlank()
                             input = draft.trim()
                             ReaderHighlight.saveMatches(input)
-                            if (firstEntry && input.isNotBlank() && style.mode == 0) save(style.copy(mode = 1))
+                            if (firstEntry && input.isNotBlank() && !style.enabled) save(style.copy(mode = 1))
                             editing = false
                         }) { Text("保存") }
                     }
@@ -95,16 +92,10 @@ internal fun HighlightPanel() {
                     view.background = io.legado.app.help.config.ReadBookConfig.readingBackground(view.width, view.height)
             }
         } }, Modifier.matchParentSize())
-        Text(buildAnnotatedString {
-            append(when (rule) { 0 -> "她轻声说：" ; 1 -> "眼前浮现一行字：" ; else -> "示例：" })
-            sample.forEachIndexed { index, ch ->
-                val color = ReaderHighlight.color(rule, index.toFloat() / sample.lastIndex.coerceAtLeast(1), normal)
-                withStyle(SpanStyle(color = Color(color))) { append(ch) }
-            }
-        }, Modifier.fillMaxWidth().background(Color(normal).copy(.05f), RoundedCornerShape(16.dp))
-            .padding(14.dp), color = Color(normal), fontSize = 17.sp, lineHeight = 26.sp)
+        HighlightExample(rule, sample, style, normal, palette)
         }
         HighlightPresets(style, ::save)
+        Text("文字颜色", fontSize = 14.sp)
         ReaderTabs(listOf("关闭", "单色", "渐变"), style.mode, Modifier.fillMaxWidth()) {
             save(style.copy(mode = it))
         }
@@ -112,7 +103,13 @@ internal fun HighlightPanel() {
         ColorStopEditor(rule, style, palette, ::save)
         Text(if (custom) "点选色点换色或删除，添加会插在选中点之后" else if (rule == 0) "匹配同段的 “ ”、‘ ’、「 」、 『 』 和英文双引号" else if (rule == 1) "识别同段成对的【】及其中的文字" else "同段内优先高亮自定义内容，所有自定义规则共用此配色",
             color = ink.copy(.72f), fontSize = 12.sp)
-        if (styles.any { it.mode != 0 }) {
+        key(rule) {
+            HighlightDecorationEditor(rule, style, palette) { effects, commit ->
+                ReaderHighlight.update(rule, styles[rule].copy(effects = effects), commit)
+                styles = ReaderHighlight.styles
+            }
+        }
+        if (styles.any { it.enabled }) {
             HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(.12f))
             Text("高亮显示设置 · 所有规则共用", fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.primary)

@@ -9,6 +9,7 @@ import io.legado.app.help.PaintPool
 import io.legado.app.ui.book.read.LetteringPaint
 import io.legado.app.ui.book.read.UnderlinePainter
 import io.legado.app.ui.book.read.columnStart
+import io.legado.app.ui.book.read.highlightRuns
 import io.legado.app.help.book.isImage
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
@@ -157,15 +158,21 @@ data class TextLine(
     }
 
     private fun drawTextLine(view: ContentTextView, canvas: Canvas) {
+        val runs = highlightRuns()
+        val density = view.resources.displayMetrics.density
+        for (run in runs) run.drawFill(canvas, 0f, height, density)
         if (checkFastDraw()) {
             fastDrawTextLine(view, canvas)
         } else {
             val paint = PaintPool.obtain()
             paint.set(if (isTitle) ChapterProvider.titlePaint else ChapterProvider.contentPaint)
             LetteringPaint.apply(paint, if (isTitle) 1 else 0, view, this, lineStart + indentWidth, lineEnd)
+            var next = 0
             for (i in columns.indices) {
                 val column = columns[i]
-                if (column is TextColumn) column.draw(view, canvas, paint) else column.draw(view, canvas)
+                if (next < runs.size && i > runs[next].last) next++
+                val run = runs.getOrNull(next)?.takeIf { i >= it.first }
+                if (column is TextColumn) column.draw(view, canvas, paint, run) else column.draw(view, canvas)
             }
             PaintPool.recycle(paint)
         }
@@ -194,7 +201,15 @@ data class TextLine(
             canvas.drawLine(lineStart + indentWidth, lineY, lineEnd, lineY, underlinePaint)
             PaintPool.recycle(underlinePaint)
         } else if (!isTitle && !isImage && ReadBookConfig.underline && ReadBook.book?.isImage != true) {
-            drawUnderline(canvas, view.resources.displayMetrics.density)
+            if (runs.any { it.effects.hasLine }) {
+                val checkpoint = canvas.save()
+                for (run in runs) run.excludeLine(canvas, height)
+                drawUnderline(canvas, density)
+                canvas.restoreToCount(checkpoint)
+            } else drawUnderline(canvas, density)
+        }
+        if (!(AppConfig.isEInkMode && searchResultColumnCount > 0)) {
+            for (run in runs) run.drawLine(canvas, height, density)
         }
     }
 
