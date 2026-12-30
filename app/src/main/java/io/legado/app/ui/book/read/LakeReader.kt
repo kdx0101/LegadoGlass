@@ -316,7 +316,7 @@ private fun refreshStyle() {
     ReadBookConfig.save()
 }
 
-internal val typographyTitles = listOf("字体与排版", "背景与配色", "页面布局", "翻页动画", "高亮", "阅读主题")
+internal val typographyTitles = listOf("字体设置", "背景与配色", "页面布局", "翻页动画", "高亮", "阅读主题")
 
 @Composable
 private fun AutoPageSpeed() {
@@ -350,9 +350,8 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                 5 -> ReadingThemePanel()
                 0 -> key(revision) {
                     var sampleSize by remember { mutableIntStateOf(ReadBookConfig.textSize) }
-                    var sampleSpacing by remember { mutableIntStateOf(ReadBookConfig.lineSpacingExtra) }
                     var weight by remember { mutableIntStateOf(ReadBookConfig.textBold) }
-                    if (!compact) ReadingSample(sampleSize, sampleSpacing, weight)
+                    if (!compact) ReadingSample(sampleSize, ReadBookConfig.lineSpacingExtra, weight)
                     StyleGroup {
                         Row(Modifier.fillMaxWidth().inkClick { open(10) }.heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically) {
@@ -373,7 +372,6 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                             }
                         }
                         StyleControl("字号", ReadBookConfig.textSize, 5..60, onPreview = { sampleSize = it }) { ReadBookConfig.textSize = it }
-                        StyleControl("行距", ReadBookConfig.lineSpacingExtra, 0..48, onPreview = { sampleSpacing = it }) { ReadBookConfig.lineSpacingExtra = it }
                         Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("字重", Modifier.weight(1f))
                             val values = listOf(2, 0, 1)
@@ -385,19 +383,11 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                         }
                     }
                     if (!global) {
-                        Text(if (compact) "更多排版  ﹀" else "收起排版  ︿",
+                        Text(if (compact) "更多字体设置  ﹀" else "收起字体设置  ︿",
                             Modifier.align(Alignment.CenterHorizontally).inkClick { expand() }
                                 .padding(horizontal = 24.dp, vertical = 8.dp), color = jade)
                     }
                     if (!compact) {
-                    StyleGroup {
-                        StyleControl("字距", (ReadBookConfig.letterSpacing * 100).roundToInt(), -50..50,
-                            { (it / 100f).toString() }) { ReadBookConfig.letterSpacing = it / 100f }
-                        StyleControl("段距", ReadBookConfig.paragraphSpacing, 0..50) { ReadBookConfig.paragraphSpacing = it }
-                        StyleControl("缩进", ReadBookConfig.paragraphIndent.length, 0..4) {
-                            ReadBookConfig.paragraphIndent = "　".repeat(it)
-                        }
-                    }
                     StyleGroup {
                         var conversion by remember { mutableIntStateOf(AppConfig.chineseConverterType) }
                         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -417,18 +407,40 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                             textFont = defaults.textFont
                             textBold = defaults.textBold
                             textSize = defaults.textSize
-                            letterSpacing = defaults.letterSpacing
-                            lineSpacingExtra = defaults.lineSpacingExtra
-                            paragraphSpacing = defaults.paragraphSpacing
-                            paragraphIndent = defaults.paragraphIndent
                         }
                         revision++
                         refreshStyle()
-                    }, Modifier.align(Alignment.CenterHorizontally)) { Text("恢复默认排版") }
+                    }, Modifier.align(Alignment.CenterHorizontally)) { Text("恢复默认字体") }
                     }
                 }
                 1 -> ReaderPalettePanel(open, onThemes = { select(5) })
-                2 -> ReaderLayoutCards(open)
+                2 -> key(revision) {
+                    Text("段落排版", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    StyleGroup {
+                        StyleControl("行距", ReadBookConfig.lineSpacingExtra, 0..48) {
+                            ReadBookConfig.lineSpacingExtra = it
+                        }
+                        StyleControl("字距", (ReadBookConfig.letterSpacing * 100).roundToInt(), -50..50,
+                            { (it / 100f).toString() }) { ReadBookConfig.letterSpacing = it / 100f }
+                        StyleControl("段距", ReadBookConfig.paragraphSpacing, 0..50) {
+                            ReadBookConfig.paragraphSpacing = it
+                        }
+                        StyleControl("首行缩进", ReadBookConfig.paragraphIndent.length, 0..4,
+                            { "$it 字" }) { ReadBookConfig.paragraphIndent = "　".repeat(it) }
+                        TextButton({
+                            val defaults = ReadBookConfig.Config()
+                            with(ReadBookConfig) {
+                                lineSpacingExtra = defaults.lineSpacingExtra
+                                letterSpacing = defaults.letterSpacing
+                                paragraphSpacing = defaults.paragraphSpacing
+                                paragraphIndent = defaults.paragraphIndent
+                            }
+                            revision++
+                            refreshStyle()
+                        }, Modifier.align(Alignment.CenterHorizontally)) { Text("恢复默认间距") }
+                    }
+                    ReaderLayoutCards(open)
+                }
                 4 -> HighlightPanel()
                 3 -> {
                     if (!global) AutoPageSpeed()
