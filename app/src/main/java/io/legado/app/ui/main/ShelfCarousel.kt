@@ -339,7 +339,12 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                         Text(when {
                             entry.total == 0 -> "暂无目录"
                             entry.read == 0 -> ""
-                            else -> entry.percent
+                            else -> {
+                                val lastRead = book.durChapterTime.takeIf { it > 0L }?.let {
+                                    android.text.format.DateUtils.getRelativeTimeSpanString(it).toString()
+                                }
+                                listOfNotNull(entry.percent, lastRead).joinToString(" · ")
+                            }
                         }, Modifier.weight(.85f, fill = false), fontSize = 12.sp, color = Ink.copy(.72f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                     }
