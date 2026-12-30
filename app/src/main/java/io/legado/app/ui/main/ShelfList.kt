@@ -55,7 +55,7 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
     val eink = io.legado.app.help.config.AppConfig.isEInkMode
     val tools = LocalShelfTools.current
     val secondary = if (eink) Ink else Ink.copy(.74f)
-    val surface = if (dark && !eink) Color(0xff192b2c) else Color.White
+    val surface = if (dark && !eink) Color(InkThemes.darkColors.glass) else Color.White
     // Contiguous lazy rows share one surface, including when only a window of the list is composed.
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)
         .padding(top = if (first) 7.dp else 0.dp)

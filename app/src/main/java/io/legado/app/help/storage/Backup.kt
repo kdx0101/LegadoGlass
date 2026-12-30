@@ -210,6 +210,11 @@ object Backup {
         currentCoroutineContext().ensureActive()
         val zipFileName = getNowZipFileName()
         val paths = arrayListOf(*backupFileNames)
+        if (!BackupConfig.ignoreThemeConfig) {
+            val themes = io.legado.app.ui.main.InkThemes
+            themes.backup(File(backupPath, themes.fileName))
+            paths.add(themes.fileName)
+        }
         for (i in 0 until paths.size) {
             paths[i] = backupPath + File.separator + paths[i]
         }

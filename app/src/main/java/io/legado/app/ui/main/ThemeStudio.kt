@@ -1,0 +1,231 @@
+package io.legado.app.ui.main
+
+import android.app.TimePickerDialog
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.legado.app.help.config.AppConfig
+import io.legado.app.ui.book.read.HighlightPicker
+import kotlinx.coroutines.*
+import org.json.JSONObject
+
+@Composable
+internal fun SceneArt(style: InkStyle, night: Boolean, modifier: Modifier, header: Boolean) {
+    val base = Color(remember(style.scene, night) { style.scheme(night).paper })
+    Box(modifier.background(base)) {
+        if (style.strength == 0) return@Box
+        val photo by produceState<android.graphics.Bitmap?>(null, style.photo) {
+            value = null
+            if (style.photo.isNotEmpty()) value = withContext(Dispatchers.IO) { InkThemes.bitmap(style.photo) }
+        }
+        val mismatch = night != (style.scene == Scene.MOON)
+        val alpha = style.strength / 100f * when {
+            style.photo.isNotEmpty() -> if (night) .48f else .68f
+            mismatch -> .42f
+            else -> .94f
+        }
+        val image = photo
+        if (image != null) {
+            Image(image.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = alpha)
+        } else if (style.photo.isEmpty()) {
+            Image(painterResource(style.scene.image), null, Modifier.matchParentSize(),
+                contentScale = ContentScale.FillBounds, alpha = alpha)
+        }
+        Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
+            0f to base.copy(.90f), .21f to base.copy(if (header) .54f else .28f),
+            .47f to base.copy(.06f), (if (header) .9f else .78f) to base
+        )))
+        if (header) Spacer(Modifier.matchParentSize().background(
+            Brush.horizontalGradient(listOf(base.copy(.56f), Color.Transparent))))
+    }
+}
+
+@Composable
+internal fun ThemeStudio(host: MainActivity) {
+    val themes = InkThemes
+    val night = isSystemInDarkTheme()
+    val style = themes.style(night)
+    val scope = rememberCoroutineScope()
+    var picker by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var manage by remember { mutableStateOf(false) }
+    fun notify(message: String) = Toast.makeText(host, message, Toast.LENGTH_SHORT).show()
+    fun transfer(block: suspend () -> Unit) {
+        scope.launch {
+            busy = true
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notify("操作失败，请检查文件格式、大小和读写权限")
+            } finally {
+                busy = false
+            }
+        }
+    }
+    val resolver = host.contentResolver
+    val photo = rememberLauncherForActivityResult(GetContent()) { uri ->
+        if (uri != null) transfer {
+            val (id, tint) = withContext(Dispatchers.IO) {
+                themes.photo { requireNotNull(resolver.openInputStream(uri)) }
+            }
+            themes.select(night, style.copy(photo = id, color = tint, strength = 100))
+            notify("已提取照片主色，可继续调整")
+        }
+    }
+    val export = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
+        if (uri != null) transfer {
+            withContext(Dispatchers.IO) {
+                val data = themes.encode(style).toString().toByteArray()
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(data) }
+            }
+            notify("主题已导出")
+        }
+    }
+    val importTheme = rememberLauncherForActivityResult(GetContent()) { uri ->
+        if (uri != null) transfer {
+            val imported = withContext(Dispatchers.IO) {
+                requireNotNull(resolver.openInputStream(uri)).bufferedReader().use { reader ->
+                    val buffer = CharArray(8192)
+                    val json = StringBuilder()
+                    while (true) {
+                        val n = reader.read(buffer)
+                        if (n < 0) break
+                        require(json.length + n < 5_000_000)
+                        json.append(buffer, 0, n)
+                    }
+                    themes.decode(JSONObject(json.toString()))
+                }
+            }
+            themes.select(night, imported)
+            notify("已应用到当前模式")
+        }
+    }
+
+    LandscapePreview()
+    SettingsGroup("显示模式") {
+        ThemeSelector(host)
+        if (AppConfig.themeMode == "4") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf(true, false).forEach { morning ->
+                    val time = if (morning) themes.dawn else themes.dusk
+                    TextButton(onClick = {
+                        TimePickerDialog(host, { _, hour, minute ->
+                            val value = hour * 60 + minute
+                            if (value == (if (morning) themes.dusk else themes.dawn)) {
+                                notify("日间和夜间开始时间不能相同")
+                            } else {
+                                if (morning) themes.dawn = value else themes.dusk = value
+                                themes.save()
+                                themes.checkClock()
+                            }
+                        }, time / 60, time % 60, true).show()
+                    }) {
+                        Text((if (morning) "日间 " else "夜间 ") +
+                            "%02d:%02d".format(time / 60, time % 60), color = Jade)
+                    }
+                }
+            }
+        }
+    }
+    if (AppConfig.isEInkMode) {
+        Text("墨水屏使用高对比纯色，退出后恢复山水与玻璃效果。", Modifier.padding(16.dp), color = Ink)
+        return
+    }
+    SettingsGroup(if (night) "夜间主题 · 单独保存" else "日间主题 · 单独保存") {
+        Scene.values().toList().chunked(3).forEach { row ->
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { scene ->
+                    val active = style.scene == scene && style.photo.isEmpty()
+                    val shape = RoundedCornerShape(15.dp)
+                    Column(Modifier.weight(1f).clip(shape)
+                        .border(if (active) 2.dp else 1.dp, if (active) Jade else Ink.copy(.10f), shape)
+                        .selectable(active, role = Role.RadioButton) {
+                            themes.select(night, style.copy(scene = scene, photo = "", color = null, strength = 100))
+                        }, horizontalAlignment = Alignment.CenterHorizontally) {
+                        val thumbnail = remember(scene) {
+                            android.graphics.BitmapFactory.decodeResource(host.resources, scene.image,
+                                android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }).asImageBitmap()
+                        }
+                        Image(thumbnail, null, Modifier.fillMaxWidth().height(58.dp),
+                            contentScale = ContentScale.Crop)
+                        Text(scene.title, Modifier.padding(vertical = 7.dp),
+                            color = if (active) Jade else Ink, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton({ photo.launch("image/*") }, enabled = !busy) {
+                Text(if (style.photo.isBlank()) "相册背景" else "更换照片", color = Jade)
+            }
+            TextButton({ picker = true }) { Text("自定主色", color = Jade) }
+            TextButton({ themes.select(night, style.copy(strength = if (style.strength == 0) 100 else 0)) }) {
+                Text(if (style.strength == 0) "显示山水" else "纯色背景", color = Jade)
+            }
+        }
+        GlassLevel("背景浓度", style.strength, 100f) { themes.select(night, style.copy(strength = it), false) }
+        InteractionRow("阅读配色跟随主题", themes.follow) { themes.follow = it }
+    }
+    SettingsGroup("液态玻璃") {
+        GlassLevel("透明度", style.transparency, 40f) { themes.select(night, style.copy(transparency = it), false) }
+        if (Build.VERSION.SDK_INT >= 31) {
+            GlassLevel("背景模糊", style.blur, 180f) { themes.select(night, style.copy(blur = it), false) }
+        }
+        GlassLevel("卡片圆角", style.radius, 140f) { themes.select(night, style.copy(radius = it), false) }
+        GlassLevel("阴影", style.shadow, 180f) { themes.select(night, style.copy(shadow = it), false) }
+        TextButton({ themes.select(night, InkStyle(if (night) Scene.MOON else Scene.JADE)) },
+            Modifier.align(Alignment.CenterHorizontally)) { Text("恢复当前模式默认外观", color = Jade) }
+    }
+    SettingsGroup("我的主题") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextButton({ manage = !manage }) { Text(if (manage) "收起" else "保存与管理", color = Jade) }
+            TextButton({ importTheme.launch("*/*") }, enabled = !busy) { Text("导入", color = Jade) }
+            TextButton({ export.launch("墨舟-${style.scene.title}.json") }, enabled = !busy) {
+                Text("导出当前", color = Jade)
+            }
+        }
+        if (busy || style.photo.isNotBlank()) Text(if (busy) "处理中…" else "导出文件包含当前背景照片",
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Ink.copy(.76f), fontSize = 13.sp)
+        if (manage) {
+            InkInput(name, "主题名称") { name = it.take(16) }
+            TextButton({
+                themes.bookmark(name.trim(), style)
+                name = ""
+            }, Modifier.align(Alignment.CenterHorizontally),
+                enabled = name.isNotBlank() && name.trim() !in themes.saved && themes.saved.size < 8) {
+                Text("保存当前主题（${themes.saved.size}/8）")
+            }
+        }
+        themes.saved.forEach { (key, value) ->
+            SettingsLine()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(key, Modifier.weight(1f).clickable { themes.select(night, value) }.padding(16.dp), color = Ink)
+                if (manage) TextButton({ themes.bookmark(key, null) }) { Text("删除", color = Jade) }
+            }
+        }
+    }
+    if (picker) HighlightPicker(style.color ?: (style.scene.accent or -0x1000000), { picker = false }) {
+        themes.select(night, style.copy(color = it))
+        picker = false
+    }
+}

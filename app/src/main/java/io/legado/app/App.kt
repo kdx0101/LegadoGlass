@@ -77,6 +77,7 @@ class App : Application() {
         oldConfig = Configuration(resources.configuration)
         applyDayNightInit(this)
         registerActivityLifecycleCallbacks(LifecycleHelp)
+        io.legado.app.ui.main.InkThemes.observeClock()
         defaultSharedPreferences.registerOnSharedPreferenceChangeListener(AppConfig)
         Coroutine.async {
             LogUtils.init(this@App)
@@ -100,6 +101,7 @@ class App : Application() {
             BookCover.toString()
             //清除过期数据
             appDb.cacheDao.clearDeadline(System.currentTimeMillis())
+            io.legado.app.ui.main.InkThemes.cleanPhotos()
             if (getPrefBoolean(PreferKey.autoClearExpired, true)) {
                 val clearTime = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
                 appDb.searchBookDao.clearExpired(clearTime)

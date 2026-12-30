@@ -29,9 +29,9 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ReadingSample(size: Int, spacing: Int, weight: Int) {
     val config = ReadBookConfig.durConfig
-    val base = config.curTextColor()
+    val base = ReadBookConfig.textColor
     val palette = LetteringPaint.palette()
-    val scheme = LetteringScheme.decode(config.currentLettering, base, palette)
+    val scheme = LetteringScheme.decode(if (ReadBookConfig.followsTheme) null else config.currentLettering, base, palette)
     fun brush(colors: List<Color>): Brush = if (colors.size == 1) SolidColor(colors.first())
         else Brush.horizontalGradient(colors)
     fun slot(i: Int) = brush(scheme.colors(i, palette).map { Color(it) })
@@ -41,7 +41,7 @@ internal fun ReadingSample(size: Int, spacing: Int, weight: Int) {
     val bg by produceState<Drawable?>(null, bounds, config.curBgStr(), config.curBgType()) {
         if (bounds.width > 0 && bounds.height > 0) {
             kotlinx.coroutines.delay(90)
-            value = withContext(Dispatchers.IO) { config.curBgDrawable(bounds.width, bounds.height) }
+            value = withContext(Dispatchers.IO) { ReadBookConfig.readingBackground(bounds.width, bounds.height) }
         }
     }
     val body = TextStyle(brush = slot(0), fontSize = size.sp, lineHeight = (size + spacing + 3).sp,

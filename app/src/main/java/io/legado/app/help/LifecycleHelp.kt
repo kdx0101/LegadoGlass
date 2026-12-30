@@ -62,6 +62,7 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityResumed(activity: Activity) {
+        io.legado.app.ui.main.InkThemes.checkClock()
         LogUtils.d(TAG, "${activity::class.simpleName} onResume")
     }
 

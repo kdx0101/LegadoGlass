@@ -59,7 +59,9 @@ object ReadBookConfig {
     var isComic: Boolean = false
     var bg: Drawable? = null
     var bgMeanColor: Int = 0
-    val textColor: Int get() = durConfig.curTextColor()
+    val followsTheme get() = io.legado.app.ui.main.InkThemes.follow && !AppConfig.isEInkMode
+    val textColor: Int get() = if (followsTheme)
+        io.legado.app.ui.main.InkThemes.colors.ink else durConfig.curTextColor()
 
     init {
         initConfigs()
@@ -105,8 +107,11 @@ object ReadBookConfig {
         shareConfig = c ?: configList.getOrNull(5) ?: Config()
     }
 
+    fun readingBackground(width: Int, height: Int): Drawable = if (followsTheme)
+        ColorDrawable(io.legado.app.ui.main.InkThemes.colors.paper) else durConfig.curBgDrawable(width, height)
+
     fun upBg(width: Int, height: Int) {
-        val drawable = durConfig.curBgDrawable(width, height)
+        val drawable = readingBackground(width, height)
         if (drawable is BitmapDrawable && drawable.bitmap != null) {
             bgMeanColor = drawable.bitmap.getMeanColor()
         } else if (drawable is ColorDrawable) {
@@ -695,6 +700,7 @@ object ReadBookConfig {
         }
 
         fun curStatusIconDark(): Boolean {
+            if (followsTheme) return !AppConfig.isNightTheme
             return when {
                 AppConfig.isEInkMode -> darkStatusIconEInk
                 AppConfig.isNightTheme -> darkStatusIconNight

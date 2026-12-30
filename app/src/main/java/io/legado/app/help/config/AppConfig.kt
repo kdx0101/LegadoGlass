@@ -102,6 +102,7 @@ object AppConfig : SharedPreferences.OnSharedPreferenceChangeListener {
             "1" -> false
             "2" -> true
             "3" -> false
+            "4" -> io.legado.app.ui.main.InkThemes.scheduled()
             else -> sysConfiguration.isNightMode
         }
         set(value) {

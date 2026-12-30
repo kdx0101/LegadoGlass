@@ -16,7 +16,7 @@ import io.legado.app.help.DefaultData
 import io.legado.app.lib.theme.ThemeStore
 import io.legado.app.model.BookCover
 import io.legado.app.utils.BitmapUtils
-import io.legado.app.utils.ColorUtils
+import io.legado.app.ui.main.InkThemes
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
 import io.legado.app.utils.externalFiles
@@ -183,6 +183,7 @@ object ThemeConfig {
                 context.putPrefInt(PreferKey.cBackground, background)
                 context.putPrefInt(PreferKey.cBBackground, bBackground)
             }
+            InkThemes.select(config.isNightTheme, InkThemes.style(config.isNightTheme).copy(color = accent))
             AppConfig.isNightTheme = config.isNightTheme
             applyDayNight(context)
         } catch (e: Exception) {
@@ -239,59 +240,16 @@ object ThemeConfig {
     /**
      * 更新主题
      */
-    fun applyTheme(context: Context) = with(context) {
-        when {
-            AppConfig.isEInkMode -> {
-                ThemeStore.editTheme(this)
-                    .primaryColor(Color.WHITE)
-                    .accentColor(Color.BLACK)
-                    .backgroundColor(Color.WHITE)
-                    .bottomBackground(Color.WHITE)
-                    .apply()
-            }
-
-            AppConfig.isNightTheme -> {
-                val primary =
-                    getPrefInt(PreferKey.cNPrimary, getCompatColor(R.color.ink_night_primary))
-                val accent =
-                    getPrefInt(PreferKey.cNAccent, getCompatColor(R.color.ink_mint))
-                var background =
-                    getPrefInt(PreferKey.cNBackground, getCompatColor(R.color.ink_night_paper))
-                if (ColorUtils.isColorLight(background)) {
-                    background = getCompatColor(R.color.ink_night_paper)
-                    putPrefInt(PreferKey.cNBackground, background)
-                }
-                val bBackground =
-                    getPrefInt(PreferKey.cNBBackground, getCompatColor(R.color.ink_night_surface))
-                ThemeStore.editTheme(this)
-                    .primaryColor(ColorUtils.withAlpha(primary, 1f))
-                    .accentColor(ColorUtils.withAlpha(accent, 1f))
-                    .backgroundColor(ColorUtils.withAlpha(background, 1f))
-                    .bottomBackground(ColorUtils.withAlpha(bBackground, 1f))
-                    .apply()
-            }
-
-            else -> {
-                val primary =
-                    getPrefInt(PreferKey.cPrimary, getCompatColor(R.color.glass_mist))
-                val accent =
-                    getPrefInt(PreferKey.cAccent, getCompatColor(R.color.glass_teal))
-                var background =
-                    getPrefInt(PreferKey.cBackground, getCompatColor(R.color.glass_paper))
-                if (!ColorUtils.isColorLight(background)) {
-                    background = getCompatColor(R.color.glass_paper)
-                    putPrefInt(PreferKey.cBackground, background)
-                }
-                val bBackground =
-                    getPrefInt(PreferKey.cBBackground, getCompatColor(R.color.ink_day_surface))
-                ThemeStore.editTheme(this)
-                    .primaryColor(ColorUtils.withAlpha(primary, 1f))
-                    .accentColor(ColorUtils.withAlpha(accent, 1f))
-                    .backgroundColor(ColorUtils.withAlpha(background, 1f))
-                    .bottomBackground(ColorUtils.withAlpha(bBackground, 1f))
-                    .apply()
-            }
-        }
+    fun applyTheme(context: Context) {
+        val colors = InkThemes.colors
+        val paper = if (AppConfig.isEInkMode) Color.WHITE else colors.paper
+        val glass = if (AppConfig.isEInkMode) Color.WHITE else colors.glass
+        ThemeStore.editTheme(context)
+            .primaryColor(glass)
+            .accentColor(if (AppConfig.isEInkMode) Color.BLACK else colors.accent)
+            .backgroundColor(paper)
+            .bottomBackground(glass)
+            .apply()
     }
 
     fun clearBg() {

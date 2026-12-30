@@ -21,9 +21,9 @@ import io.legado.app.R
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 
-internal val GridPaper get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.White else Color(0xfff4f8f7)
+internal val GridPaper get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.White else Color(InkPalette.paper)
 private val sorts = listOf("更新排序","最近阅读","未读数量","书名排序","手动排序","阅读或更新")
-private val gridTeal @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (isSystemInDarkTheme()) Jade else Color(0xff448a89)
+private val gridTeal @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else Jade
 @Composable
 internal fun ReadTrack(entry: ShelfEntry, modifier: Modifier) {
     val progress = entry.progress
@@ -134,8 +134,8 @@ private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, 
 internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier, compact: Boolean = false) {
     val dark = isSystemInDarkTheme()
     val eink = io.legado.app.help.config.AppConfig.isEInkMode
-    val fill = if (eink) Color.White else if (dark) Color(0xff194a4b) else Color(0xffdbf1ed)
-    val ink = if (eink) Color.Black else if (dark) Color(0xffbaf9ee) else Color(0xff155957)
+    val fill = if (eink) Color.White else Color(mixInk(InkThemes.colors.paper, InkThemes.colors.accent, .10f))
+    val ink = if (eink) Color.Black else Color(InkPalette.accent)
     Text(if (compact) "+$count" else "更新 +$count", modifier
         .clearAndSetSemantics { contentDescription = "新增 $count 章" }
         .background(fill.copy(.97f),CircleShape)

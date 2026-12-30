@@ -46,7 +46,7 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
         val orderKey = remember(visible) { visible.map { it.book.bookUrl } }
         if (visible.isNotEmpty()) key(filter, order, orderKey) {
             ShelfPages(host,visible,Modifier.weight(1f).fillMaxWidth(),
-                if (io.legado.app.help.config.AppConfig.isEInkMode || isSystemInDarkTheme()) Jade else Color(0xff388588),focusUrl,focus)
+                Jade,focusUrl,focus)
         } else {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
                 InkStatus(if (entries.isEmpty()) "这个分组还没有书籍" else "没有符合筛选条件的书籍",

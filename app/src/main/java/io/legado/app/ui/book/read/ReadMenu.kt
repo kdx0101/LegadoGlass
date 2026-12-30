@@ -90,7 +90,7 @@ class ReadMenu @JvmOverloads constructor(
         context.bottomBackground
     }
     private var textColor: Int = if (immersiveMenu) {
-        ReadBookConfig.durConfig.curTextColor()
+        ReadBookConfig.textColor
     } else {
         context.getPrimaryTextColor(ColorUtils.isColorLight(bgColor))
     }
@@ -288,8 +288,8 @@ class ReadMenu @JvmOverloads constructor(
             llBottomBg.setBackgroundResource(R.drawable.bg_eink_border_top)
         } else {
             llBottomBg.frost(30, !ColorUtils.isColorLight(bgColor))
-            seekReadPage.progressTintList = ColorStateList.valueOf(0xff098778.toInt())
-            seekReadPage.thumbTintList = ColorStateList.valueOf(0xff098778.toInt())
+            seekReadPage.progressTintList = ColorStateList.valueOf(io.legado.app.ui.main.InkPalette.accent)
+            seekReadPage.thumbTintList = ColorStateList.valueOf(io.legado.app.ui.main.InkPalette.accent)
         }
         fabSearch.backgroundTintList = bottomBackgroundList
         fabSearch.setColorFilter(textColor)
@@ -316,7 +316,7 @@ class ReadMenu @JvmOverloads constructor(
         }
         titleBarAddition.gone()
         val dark = !ColorUtils.isColorLight(bgColor)
-        val ink = if (dark) 0xffe5f4f1.toInt() else 0xff142b2c.toInt()
+        val ink = if (dark) io.legado.app.ui.main.InkPalette.moonWhite else io.legado.app.ui.main.InkPalette.deep
         val jade = if (dark) 0xff89dfcf.toInt() else 0xff00695f.toInt()
         titleBar.elevation = 0f
         titleBar.setBackgroundColor(Color.TRANSPARENT)
@@ -346,7 +346,7 @@ class ReadMenu @JvmOverloads constructor(
     }
 
     fun refreshMenuColorFilter() {
-        binding.titleBar.setColorFilter(if (ColorUtils.isColorLight(bgColor)) 0xff142b2c.toInt() else 0xffe5f4f1.toInt())
+        binding.titleBar.setColorFilter(if (ColorUtils.isColorLight(bgColor)) io.legado.app.ui.main.InkPalette.deep else io.legado.app.ui.main.InkPalette.moonWhite)
     }
 
     private fun upColorConfig() {
@@ -358,7 +358,7 @@ class ReadMenu @JvmOverloads constructor(
             context.bottomBackground
         }
         textColor = if (immersiveMenu) {
-            ReadBookConfig.durConfig.curTextColor()
+            ReadBookConfig.textColor
         } else {
             context.getPrimaryTextColor(ColorUtils.isColorLight(bgColor))
         }

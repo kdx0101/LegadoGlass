@@ -94,7 +94,7 @@ internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: B
     val bottom = if (last) 23.dp else 0.dp
     val shape = RoundedCornerShape(top,top,bottom,bottom)
     Column(Modifier.fillMaxWidth().clip(shape)
-        .background(if (isSystemInDarkTheme()) Color(0xff192b2c) else Color.White.copy(.84f))
+        .background(if (isSystemInDarkTheme()) Color(InkThemes.darkColors.glass) else Color.White.copy(.84f))
         .combinedClickable(role = Role.Button,onLongClick = hold,onClick = open).padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),verticalAlignment = Alignment.CenterVertically) {
             Box {

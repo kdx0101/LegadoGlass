@@ -14,12 +14,12 @@ import io.legado.app.ui.widget.TitleBar
 
 /** Paint behind existing Android views, retaining native menus and window insets. */
 private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
-    private val lake = view.context.getDrawable(R.drawable.glass_lake)?.mutate()
+    private val lake = InkThemes.drawable(view.context, dark)
     private val height = (view.resources.displayMetrics.density * 232).toInt()
-    private val paper = if (dark) InkPalette.midnight else 0xfffcfcfa.toInt()
+    private val paper = if (dark) InkPalette.midnight else InkPalette.paper
     private val fade = Paint().apply {
         shader = LinearGradient(0f,0f,0f,height.toFloat(),
-            intArrayOf(if (dark) 0xdd0c2026.toInt() else paper and 0x00ffffff, paper and 0x00ffffff, paper),
+            intArrayOf((paper and 0xffffff) or 0xcc000000.toInt(), paper and 0x00ffffff, paper),
             floatArrayOf(0f,if (dark) .46f else .16f,1f),Shader.TileMode.CLAMP)
     }
     private val moon = if (dark) Paint() else null
@@ -46,7 +46,7 @@ private class InkPaper(view: View, private val dark: Boolean) : Drawable() {
 
 internal fun Toolbar.inkBar(dark: Boolean) {
     setTag(R.id.ink_bar_styled, true)
-    val ink = if (dark) InkPalette.moonWhite else 0xff142629.toInt()
+    val ink = if (dark) InkPalette.moonWhite else InkPalette.deep
     frost(InkGlass.panelRadius,dark)
     (layoutParams as? ViewGroup.MarginLayoutParams)?.let {
         val gap = (resources.displayMetrics.density * 12).toInt()

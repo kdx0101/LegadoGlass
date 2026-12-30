@@ -67,9 +67,9 @@ import io.legado.app.model.localBook.LocalBook
 import android.net.Uri
 import java.io.File
 
-internal val Ink @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (isSystemInDarkTheme()) Color(InkPalette.moonWhite) else Color(0xff142629)
+internal val Ink @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (isSystemInDarkTheme()) Color(InkPalette.moonWhite) else Color(InkPalette.deep)
 internal val Jade @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (isSystemInDarkTheme()) Color(InkPalette.mint) else Color(InkPalette.jade)
-internal val Paper @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.White else if (isSystemInDarkTheme()) Color(InkPalette.midnight) else Color(0xfff7faf9)
+internal val Paper @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.White else if (isSystemInDarkTheme()) Color(InkPalette.midnight) else Color(InkPalette.paper)
 
 internal suspend fun android.content.Context.lastReadableBook(): Book? = withContext(Dispatchers.IO) {
     val url = getSharedPreferences("lake_shelf", android.content.Context.MODE_PRIVATE)
@@ -243,38 +243,9 @@ internal fun LakeHome(host: MainActivity) {
 
 @Composable
 internal fun LakeArt(modifier: Modifier, carousel: Boolean = false, grid: Boolean = false) {
-    if (io.legado.app.help.config.AppConfig.isEInkMode) {
-        Box(modifier.background(Color.White))
-        return
-    }
     val night = isSystemInDarkTheme()
-    val base = if (grid && !night) GridPaper else Paper
-    Image(painterResource(R.drawable.glass_lake),null,modifier.drawWithCache {
-        val fade = if (night) Brush.verticalGradient(
-            0f to base.copy(.88f), .33f to base.copy(.48f), .49f to base.copy(.18f),
-            (if (carousel) .72f else .96f) to base
-        ) else if (grid) Brush.verticalGradient(
-            0f to Color.Transparent, .37f to base.copy(.20f), .47f to base.copy(.08f), .65f to base.copy(.24f),
-            .70f to base.copy(.44f), .83f to base.copy(.48f), .96f to base
-        ) else if (carousel) Brush.verticalGradient(
-            0f to Color.Transparent, .24f to Color.Transparent, .46f to base.copy(.24f),
-            .57f to base.copy(.76f), .68f to base
-        ) else Brush.verticalGradient(0f to Color.Transparent, .5f to Color.Transparent, 1f to base)
-        val mist = Brush.radialGradient(listOf(base.copy(.74f),Color.Transparent),
-            center = androidx.compose.ui.geometry.Offset(size.width * .15f, size.height * .37f),
-            radius = size.width * .48f)
-        val moon = if (night && InkAppearance.wash != 0f) Brush.radialGradient(
-            listOf(Color(InkPalette.moonGlow), Color(0x167fb9bf), Color.Transparent),
-            center = androidx.compose.ui.geometry.Offset(size.width * .61f, size.height * .34f),
-            radius = minOf(size.width * .34f, size.height * .52f)
-        ) else null
-        onDrawWithContent {
-            drawContent()
-            drawRect(fade)
-            if (carousel || grid) drawRect(mist)
-            if (moon != null) drawRect(moon)
-        }
-    },contentScale = ContentScale.FillBounds, alpha = InkAppearance.wash * (if (night) InkGlass.darkLakeAlpha else 1f))
+    if (io.legado.app.help.config.AppConfig.isEInkMode) Box(modifier.background(Color.White))
+    else SceneArt(InkThemes.style(night), night, modifier, carousel || grid)
 }
 
 @Composable

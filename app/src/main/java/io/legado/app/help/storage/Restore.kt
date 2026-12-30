@@ -197,6 +197,12 @@ object Restore {
             AppLog.put("恢复直链上传出错\n${it.localizedMessage}", it)
         }
         //恢复主题配置
+        if (!BackupConfig.ignoreThemeConfig) {
+            val themes = io.legado.app.ui.main.InkThemes
+            File(path, themes.fileName).takeIf { it.isFile }?.runCatching {
+                themes.restore(this)
+            }?.onFailure { AppLog.put("恢复墨舟主题失败", it) }
+        }
         File(path, ThemeConfig.configFileName).takeIf {
             it.exists()
         }?.runCatching {

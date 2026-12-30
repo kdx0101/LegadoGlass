@@ -33,34 +33,31 @@ import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefInt
+import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.putPrefBoolean
-import io.legado.app.utils.putPrefInt
 import io.legado.app.utils.putPrefString
 import io.legado.app.utils.startActivity
 import kotlin.math.roundToInt
 import splitties.init.appCtx
 
 internal object InkAppearance {
-    var landscape by mutableIntStateOf(appCtx.getPrefInt("inkLandscape", 0))
-    val wash get() = when (landscape) { 1 -> .48f; 2 -> 0f; else -> 1f }
-    var transparency by mutableIntStateOf(appCtx.getPrefInt("inkTransparency", 10))
-    var blur by mutableIntStateOf(appCtx.getPrefInt("inkBlur", 100))
+    val wash get() = InkThemes.current.strength / 100f
+    val transparency get() = InkThemes.current.transparency
+    val blur get() = InkThemes.current.blur
     var motion by mutableStateOf(appCtx.getPrefBoolean("inkMotion", true))
     val motionEnabled get() = motion && !io.legado.app.help.config.AppConfig.isEInkMode
     var haptic by mutableStateOf(appCtx.getPrefBoolean("inkHaptic", true))
 
     fun save() {
-        appCtx.putPrefInt("inkLandscape", landscape)
-        appCtx.putPrefInt("inkTransparency", transparency)
-        appCtx.putPrefInt("inkBlur", blur)
+        InkThemes.save()
         appCtx.putPrefBoolean("inkMotion", motion)
         appCtx.putPrefBoolean("inkHaptic", haptic)
     }
 }
 
 @Composable
-private fun LandscapePreview() {
+internal fun LandscapePreview() {
     val lake = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Paper)
@@ -70,11 +67,11 @@ private fun LandscapePreview() {
             drawLayer(lake)
         })
         GlassPane(Modifier.padding(start = 14.dp, top = 34.dp, bottom = 18.dp, end = 14.dp),
-            20.dp, lake, isSystemInDarkTheme(), { origin }) {
+            InkGlass.cardRadius.dp, lake, isSystemInDarkTheme(), { origin }) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.ink_launch_mark), null, Modifier.size(44.dp))
                 Column(Modifier.padding(start = 10.dp)) {
-                    Text("墨舟", color = Ink, fontSize = 20.sp)
+                    Text("墨舟", color = Jade, fontSize = 20.sp)
                     Text(stringResource(R.string.ink_launch_tagline), color = Ink.copy(.76f), fontSize = 12.sp)
                 }
             }
@@ -100,7 +97,7 @@ private fun InkSlider(value: Float, range: ClosedFloatingPointRange<Float>, step
 }
 
 @Composable
-private fun GlassLevel(label: String, value: Int, max: Float, update: (Int) -> Unit) {
+internal fun GlassLevel(label: String, value: Int, max: Float, update: (Int) -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp)
@@ -111,7 +108,7 @@ private fun GlassLevel(label: String, value: Int, max: Float, update: (Int) -> U
 }
 
 @Composable
-private fun InteractionRow(label: String, enabled: Boolean, update: (Boolean) -> Unit) {
+internal fun InteractionRow(label: String, enabled: Boolean, update: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch) {
         update(it)
         InkAppearance.save()
@@ -129,70 +126,38 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
     var fonts by remember { mutableStateOf(false) }
     PageFrame("外观设置", back) {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        Column(Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
-            LandscapePreview()
-            SettingsGroup("主题与山水") {
-                ThemeSelector(host)
-                SettingsLine()
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("远山", "淡墨", "素纸").forEachIndexed { i, label ->
-                        val active = style.landscape == i
-                        Box(Modifier.weight(1f).clip(CircleShape)
-                            .background(Jade.copy(if (active) .2f else .05f))
-                            .selectable(active, role = Role.RadioButton) {
-                                style.landscape = i
-                                style.save()
-                            }.heightIn(min = 40.dp), contentAlignment = Alignment.Center) {
-                            Text(label, color = if (active) Jade else Ink, fontSize = 14.sp)
-                        }
+        val pinned = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp >= 660
+        Column(Modifier.fillMaxSize()) {
+            if (pinned) LandscapePreview()
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
+                if (!pinned) LandscapePreview()
+                ThemeStudio(host)
+                SettingsGroup("封面") {
+                    SettingsLink("封面设置", R.drawable.ic_lake_open_book) {
+                        host.startActivity<ConfigActivity> { putExtra("configTag", ConfigTag.COVER_CONFIG) }
                     }
                 }
-            }
-            SettingsGroup("液态玻璃") {
-                if (io.legado.app.help.config.AppConfig.isEInkMode) {
-                    Text("墨水屏模式使用纯色高对比界面，透明度和模糊设置将在退出墨水屏模式后生效。",
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 13.sp)
-                }
-                GlassLevel("玻璃透明度", style.transparency, 40f) { style.transparency = it }
-                if (Build.VERSION.SDK_INT >= 31) {
-                    GlassLevel("背景模糊", style.blur, 180f) { style.blur = it }
-                }
-                TextButton(onClick = {
-                    style.landscape = 0
-                    style.transparency = 10
-                    style.blur = 100
-                    style.save()
-                }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Text("恢复默认山水与玻璃", color = Jade)
-                }
-            }
-            SettingsGroup("封面") {
-                SettingsLink("封面设置", R.drawable.ic_lake_open_book) {
-                    host.startActivity<ConfigActivity> { putExtra("configTag", ConfigTag.COVER_CONFIG) }
-                }
-            }
-            SettingsGroup("界面与启动") {
-                SettingsLink("界面字号", R.drawable.ic_settings,
-                    if (font == 0) "跟随系统" else "${font * 10}%") { fonts = true }
-                SettingsLine()
-                SettingsLink("启动页", R.drawable.ic_image) {
-                    host.startActivity<ConfigActivity> { putExtra("configTag", ConfigTag.WELCOME_CONFIG) }
-                }
-                if (Build.VERSION.SDK_INT >= 26) {
+                SettingsGroup("界面与启动") {
+                    SettingsLink("界面字号", R.drawable.ic_settings,
+                        if (font == 0) "跟随系统" else "${font * 10}%") { fonts = true }
                     SettingsLine()
-                    SettingsLink("应用图标", R.drawable.ic_image) { icons = true }
+                    SettingsLink("启动页", R.drawable.ic_image) {
+                        host.startActivity<ConfigActivity> { putExtra("configTag", ConfigTag.WELCOME_CONFIG) }
+                    }
+                    if (Build.VERSION.SDK_INT >= 26) {
+                        SettingsLine()
+                        SettingsLink("应用图标", R.drawable.ic_image) { icons = true }
+                    }
                 }
-            }
-            SettingsGroup("交互反馈") {
-                if (io.legado.app.help.config.AppConfig.isEInkMode) {
-                    Text("墨水屏模式下关闭过渡和按压动效，退出后恢复你的设置。",
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 13.sp)
+                SettingsGroup("交互反馈") {
+                    if (io.legado.app.help.config.AppConfig.isEInkMode) {
+                        Text("墨水屏模式下关闭过渡和按压动效，退出后恢复你的设置。",
+                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = Ink, fontSize = 13.sp)
+                    }
+                    InteractionRow("过渡与按压动效", style.motion) { style.motion = it }
+                    SettingsLine()
+                    InteractionRow("轻触反馈", style.haptic) { style.haptic = it }
                 }
-                InteractionRow("过渡与按压动效", style.motion) { style.motion = it }
-                SettingsLine()
-                InteractionRow("轻触反馈", style.haptic) { style.haptic = it }
             }
         }
     }

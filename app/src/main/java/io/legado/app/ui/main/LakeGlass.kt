@@ -39,7 +39,7 @@ half4 main(float2 p) {
     float2 q = abs(center) - (bounds * 0.5 - radius);
     float2 outer = max(q, float2(0.0));
     float depth = radius - length(outer) - min(max(q.x, q.y), 0.0);
-    float edge = 1.0 - smoothstep(0.0, radius * 0.55, depth);
+    float edge = 1.0 - smoothstep(0.0, max(0.01, radius * 0.55), depth);
     float2 n = sign(center) * outer / max(1.0, length(outer));
     half4 sampleColor = scene.eval(p - n * edge * radius * 0.28);
     float gleam = (0.45 - 0.32 * n.y) * (1.0 - smoothstep(0.0, 3.5, depth));
@@ -75,18 +75,18 @@ internal fun GlassPane(
     }
     val elevated = navigation || source != null
     val live = source != null && Build.VERSION.SDK_INT >= 31
-    val tint = if (dark) Color(0xff1a353b) else if (navigation) Color.White else Color(0xfff3fbfc)
+    val tint = if (dark) Color(InkThemes.darkColors.glass) else if (navigation) Color.White else Color(InkThemes.lightColors.glass)
     val alpha = InkGlass.opacity(if (live && !navigation) .76f else InkGlass.surfaceAlpha,
         if (navigation) .93f else .66f)
     // Ordinary cards are readable and visually flat; navigation and actual floating
     // surfaces retain the layered glass effect and stronger shadow.
     val elevation = when {
-        navigation -> 10.dp
+        navigation -> (2 * InkGlass.shadow).dp
         elevated -> InkGlass.shadow.dp
         else -> InkGlass.cardShadow.dp
     }
     val rim = if (elevated) Color.White.copy(alpha = if (dark) .085f else .92f)
-        else if (dark) Color(0x334e7672) else Color(0x18639990)
+        else Jade.copy(if (dark) .16f else .10f)
     Box(modifier.shadow(elevation, shape, ambientColor = Color(0x55436368),
         spotColor = Color(0x66436368)).clip(shape).border(1.dp, rim, shape)) {
         if (source != null && Build.VERSION.SDK_INT >= 31) {
@@ -109,13 +109,12 @@ internal fun GlassPane(
         }
         if (elevated) {
             Spacer(Modifier.matchParentSize().background(Brush.linearGradient(listOf(
-                (if (dark) Color(0xff25454a) else tint).copy(alpha = alpha),
+                (if (dark) Color(InkThemes.darkColors.glass) else tint).copy(alpha = alpha),
                 tint.copy(alpha = alpha - (if (navigation) .015f else .08f)),
                 tint.copy(alpha = alpha)))))
         } else {
             // Same quiet surface as the Android View list cards, with no stacked gradients.
-            Spacer(Modifier.matchParentSize().background(
-                if (dark) Color(0xff192e31) else Color(0xfff9fcfb)))
+            Spacer(Modifier.matchParentSize().background(tint.copy(alpha)))
         }
         if (navigation) {
             val rim = if (dark) .10f else .94f
@@ -137,7 +136,7 @@ internal fun InkPanel(night: Boolean, modifier: Modifier, content: @Composable B
         return
     }
     val lake = rememberGraphicsLayer()
-    val paper = if (night) Color(0xff122526) else Color(0xfff7fbfa)
+    val paper = Paper
     Box(modifier,propagateMinConstraints = true) {
         Box(Modifier.matchParentSize().clip(RoundedCornerShape(InkGlass.panelRadius.dp)).drawWithContent {
             lake.record { this@drawWithContent.drawContent() }

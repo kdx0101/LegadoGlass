@@ -597,7 +597,7 @@ internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() ->
         color = if (profile) Ink.copy(.68f) else Jade, fontFamily = FontFamily.Serif,
         fontWeight = if (profile) FontWeight.Medium else FontWeight.Bold,
         fontSize = if (profile) 14.sp else 16.sp, lineHeight = if (profile) 19.sp else 24.sp)
-    GlassPane(Modifier.fillMaxWidth(),23.dp,dark = isSystemInDarkTheme()) {
+    GlassPane(Modifier.fillMaxWidth(),(23 * InkThemes.current.radius / 100).dp,dark = isSystemInDarkTheme()) {
         Column(Modifier.fillMaxWidth(),content = content)
     }
     Spacer(Modifier.height(18.dp))
@@ -653,14 +653,14 @@ internal fun SettingsLink(label: String, icon: Int, detail: String? = null, badg
     }
 }
 
-private val themeLabels = listOf("跟随系统", "浅色", "深色", "墨水屏")
+private val themeLabels = listOf("跟随系统", "浅色", "深色", "墨水屏", "定时")
 
 @Composable
 internal fun ThemeSelector(host: MainActivity) {
     var mode by remember { mutableStateOf(AppConfig.themeMode) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val stack = maxWidth < 60.dp + 328.dp * scale
+        val stack = maxWidth < 60.dp + 390.dp * scale
         val choices: @Composable (Modifier) -> Unit = { modifier ->
             Row(modifier.selectableGroup().clip(CircleShape).background(Ink.copy(.035f))
                 .border(1.dp,Ink.copy(.065f),CircleShape).padding(2.dp),
@@ -690,7 +690,7 @@ internal fun ThemeSelector(host: MainActivity) {
                 Text("主题",Modifier.padding(start = 14.dp),color = Ink,fontSize = 16.sp,fontWeight = FontWeight.Medium)
                 if (!stack) {
                     Spacer(Modifier.weight(1f))
-                    choices(Modifier.width(288.dp * scale))
+                    choices(Modifier.width(350.dp * scale))
                 }
             }
             if (stack) choices(Modifier.fillMaxWidth().padding(bottom = 12.dp))

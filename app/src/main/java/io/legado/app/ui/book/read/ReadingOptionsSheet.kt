@@ -66,8 +66,8 @@ private fun MenuItem.presentation() = when (itemId) {
 
 @Composable
 internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, rules: () -> Unit, close: () -> Unit) {
-    val ink = if (night) Color(0xffebf6f4) else Color(0xff16292a)
-    val jade = if (night) Color(0xff80daca) else Color(0xff276e68)
+    val ink = io.legado.app.ui.main.Ink
+    val jade = io.legado.app.ui.main.Jade
     var section by remember(grid) { mutableIntStateOf(0) }
     fun back() { if (section != 0) section = 0 else close() }
     androidx.activity.compose.BackHandler { back() }

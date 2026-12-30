@@ -48,7 +48,7 @@ internal fun HighlightPanel() {
         styles = ReaderHighlight.styles
     }
     val ink = MaterialTheme.colorScheme.onSurface
-    val normal = io.legado.app.help.config.ReadBookConfig.durConfig.curTextColor()
+    val normal = io.legado.app.help.config.ReadBookConfig.textColor
     val palette = ReaderHighlight.palette(normal)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ReaderTabs(listOf("“对话”", "【提示】", "自定义"), rule, Modifier.fillMaxWidth()) { rule = it }
@@ -91,7 +91,7 @@ internal fun HighlightPanel() {
         androidx.compose.ui.viewinterop.AndroidView({ context -> android.view.View(context).apply {
             addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
                 if (view.background == null && view.width > 0 && view.height > 0)
-                    view.background = io.legado.app.help.config.ReadBookConfig.durConfig.curBgDrawable(view.width, view.height)
+                    view.background = io.legado.app.help.config.ReadBookConfig.readingBackground(view.width, view.height)
             }
         } }, Modifier.matchParentSize())
         Text(buildAnnotatedString {

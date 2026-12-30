@@ -124,7 +124,7 @@ object BackupConfig {
         get() = ignoreConfig[readConfigKey] == true
     private val ignoreThemeMode: Boolean
         get() = ignoreConfig[PreferKey.themeMode] == true
-    private val ignoreThemeConfig: Boolean
+    val ignoreThemeConfig: Boolean
         get() = ignoreConfig[themeConfigKey] == true
     private val ignoreCoverConfig: Boolean
         get() = ignoreConfig[coverConfigKey] == true

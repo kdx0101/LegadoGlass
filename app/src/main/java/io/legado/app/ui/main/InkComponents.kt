@@ -16,7 +16,7 @@ import io.legado.app.help.config.AppConfig
 import io.legado.app.utils.activity
 
 internal object InkGlass {
-    const val rowRadius = 18
+    val rowRadius get() = 18 * InkThemes.current.radius / 100
     const val rowGap = 8
     const val rowInset = 12
     const val settingHeight = 52
@@ -25,10 +25,10 @@ internal object InkGlass {
 
     const val dim = .26f
     // One hierarchy for both native and Compose surfaces.
-    const val shadow = 5
-    const val cardShadow = 1
-    const val panelRadius = 26
-    const val cardRadius = 18
+    val shadow get() = (InkThemes.current.shadow + 10) / 20
+    val cardShadow get() = (InkThemes.current.shadow + 50) / 100
+    val panelRadius get() = 26 * InkThemes.current.radius / 100
+    val cardRadius get() = 18 * InkThemes.current.radius / 100
     const val controlRadius = 16
     const val sheetGap = 12
     const val actionHeight = 48
@@ -40,13 +40,13 @@ internal object InkGlass {
 }
 
 internal object InkPalette {
-    const val jade = 0xff286e66.toInt()
-    const val mint = 0xff97cbbf.toInt()
-    const val paper = 0xfff6faf9.toInt()
-    const val deep = 0xff162829.toInt()
-    const val midnight = 0xff0c2026.toInt()
-    const val moonWhite = 0xffe1ece9.toInt()
-    const val moonGlow = 0x44b5e4dd
+    val jade get() = InkThemes.lightColors.accent
+    val mint get() = InkThemes.darkColors.accent
+    val paper get() = InkThemes.lightColors.paper
+    val deep get() = InkThemes.lightColors.ink
+    val midnight get() = InkThemes.darkColors.paper
+    val moonWhite get() = InkThemes.darkColors.ink
+    val moonGlow get() = (mint and 0xffffff) or 0x38000000
     val text get() = if (AppConfig.isEInkMode) Color.BLACK else if (AppConfig.isNightTheme) moonWhite else deep
     val accent get() = if (AppConfig.isEInkMode) Color.BLACK else if (AppConfig.isNightTheme) mint else jade
 }
@@ -65,8 +65,8 @@ internal fun View.frost(radius: Int, dark: Boolean = false) {
         return
     }
     background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-        if (dark) intArrayOf(0xf52a454a.toInt(), 0xf5152c33.toInt())
-        else intArrayOf(0xfaffffff.toInt(), 0xdee3f0f1.toInt(), 0xf4ffffff.toInt())
+        if (dark) intArrayOf(InkThemes.darkColors.glass, InkPalette.midnight)
+        else intArrayOf(Color.WHITE, InkPalette.paper, InkThemes.lightColors.glass)
     ).apply {
         alpha = (255 * InkGlass.opacity(1f, .82f)).toInt()
         cornerRadius = context.dp(radius).toFloat()
@@ -81,8 +81,8 @@ internal fun View.inkSurface(radius: Int = InkGlass.panelRadius, night: Boolean 
     frost(radius, night)
     if (AppConfig.isEInkMode) return
     (background as GradientDrawable).colors = if (night)
-        intArrayOf(0xff233e45.toInt(), 0xff152d34.toInt(), 0xff1a343a.toInt())
-    else intArrayOf(Color.WHITE, 0xffe9f4f2.toInt(), InkPalette.paper)
+        intArrayOf(InkThemes.darkColors.glass, InkPalette.midnight)
+    else intArrayOf(Color.WHITE, InkThemes.lightColors.glass, InkPalette.paper)
 }
 
 internal fun Window.inkBottom() {

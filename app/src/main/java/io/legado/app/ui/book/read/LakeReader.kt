@@ -80,8 +80,8 @@ internal fun ReaderHeader(state: Position, back: () -> Unit, details: () -> Unit
         }.collectAsState(initial = false).value
     }
     val night = state.night && !AppConfig.isEInkMode
-    val ink = if (AppConfig.isEInkMode) Color.Black else if (night) Color(0xffebf6f4) else Color(0xff16292a)
-    val jade = if (AppConfig.isEInkMode) Color.Black else if (night) Color(0xff80daca) else Color(0xff007268)
+    val ink = if (AppConfig.isEInkMode) Color.Black else io.legado.app.ui.main.Ink
+    val jade = if (AppConfig.isEInkMode) Color.Black else io.legado.app.ui.main.Jade
     // Reserve the same two-line title area for every book; grow with system font size.
     val headerHeight = maxOf(64.dp, with(LocalDensity.current) { 44.sp.toDp() } + 16.dp)
     InkPanel(night, Modifier.fillMaxWidth()) {
@@ -124,8 +124,8 @@ private fun ReaderIconAction(icon: Int, label: String, tint: Color, enabled: Boo
 internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Unit,
     brightness: (Int) -> Unit, closeOptions: () -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
     val night = state.night && !AppConfig.isEInkMode
-    val ink = if (AppConfig.isEInkMode) Color.Black else if (night) Color(0xffebf6f4) else Color(0xff16292a)
-    val jade = if (AppConfig.isEInkMode) Color.Black else if (night) Color(0xff80daca) else Color(0xff007268)
+    val ink = if (AppConfig.isEInkMode) Color.Black else io.legado.app.ui.main.Ink
+    val jade = if (AppConfig.isEInkMode) Color.Black else io.legado.app.ui.main.Jade
     var panel by remember(state.url) { mutableIntStateOf(-1) }
     var tab by androidx.compose.runtime.saveable.rememberSaveable(state.url) { mutableIntStateOf(0) }
     var sliding by remember(state.url,state.index,state.max) { mutableStateOf<Float?>(null) }
@@ -153,7 +153,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
         preview(true)
         onDispose { preview(false) }
     }
-    MaterialTheme(colorScheme = if (night) darkColorScheme(primary = jade,onSurface = ink, surface = Color(0xff304b4b))
+    MaterialTheme(colorScheme = if (night) darkColorScheme(primary = jade,onSurface = ink, surface = Color(io.legado.app.ui.main.InkThemes.darkColors.glass))
         else lightColorScheme(primary = jade,onSurface = ink, surface = Color.White)) {
         CompositionLocalProvider(LocalContentColor provides ink) {
             InkPanel(night,Modifier.padding(12.dp).fillMaxWidth()) {
