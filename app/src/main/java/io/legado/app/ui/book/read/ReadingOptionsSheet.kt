@@ -4,8 +4,6 @@ import android.view.MenuItem
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import io.legado.app.help.config.ReadBookConfig
-import io.legado.app.help.config.ReadTipConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -188,7 +186,6 @@ internal fun ReaderLayoutCards(open: (Int) -> Unit) {
     val muted = ink.copy(.69f)
     val paper = MaterialTheme.colorScheme.surface.copy(.72f)
     val shape = RoundedCornerShape(20.dp)
-    val config = ReadBookConfig.config
     val wideText = LocalDensity.current.fontScale > 1.35f
     val gap = Arrangement.spacedBy(10.dp)
 
@@ -203,13 +200,6 @@ internal fun ReaderLayoutCards(open: (Int) -> Unit) {
                     Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(16.dp), tint = muted)
                 }
                 Text(if (margins) "页面边距" else "页眉与页脚", fontWeight = FontWeight.Medium, fontSize = 15.sp)
-                val detail = if (margins) "左 " + config.paddingLeft + " · 右 " + config.paddingRight
-                    else when {
-                        ReadTipConfig.headerMode == 0 -> if (ReadTipConfig.footerMode == 0) "自动 · 页脚开" else "自动 · 页脚关"
-                        ReadTipConfig.headerMode == 1 -> if (ReadTipConfig.footerMode == 0) "均已显示" else "仅显示页眉"
-                        else -> if (ReadTipConfig.footerMode == 0) "仅显示页脚" else "均已隐藏"
-                    }
-                Text(detail, fontSize = 12.sp, lineHeight = 17.sp, color = muted)
             }
         }
         if (wideText) {
