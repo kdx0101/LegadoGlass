@@ -358,7 +358,7 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
         }
         val scroll = key(tab) { rememberScrollState() }
         val limit = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .46f).dp
-        Column(Modifier.weight(1f, fill = false).then(if (tab == 5) Modifier.heightIn(max = limit) else Modifier).verticalScroll(scroll)
+        Column(Modifier.weight(1f, fill = false).then(if (tab == 5 || tab == 2) Modifier.heightIn(max = limit) else Modifier).verticalScroll(scroll)
             .padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
                 5 -> ReadingThemePanel()
@@ -446,24 +446,16 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                             refreshStyle()
                         }, Modifier.align(Alignment.CenterHorizontally)) { Text("恢复默认间距") }
                         HorizontalDivider(color = jade.copy(.12f))
-                        CollapsedLayoutGroup("对齐与正文样式") {
+                        CollapsedLayoutGroup("对齐方式") {
                             Text("以下对齐设置适用于全部书籍", color = LocalContentColor.current.copy(.65f), fontSize = 12.sp)
                             LayoutPreference("中文排版优化", PreferKey.useZhLayout)
                             LayoutPreference("两端对齐", PreferKey.textFullJustify, true)
                             LayoutPreference("底部对齐", PreferKey.textBottomJustify, true)
-                            if (ReadBook.book?.isImage != true) {
-                                HorizontalDivider(color = jade.copy(.12f))
-                                var underline by remember { mutableStateOf(ReadBookConfig.config.underline) }
-                                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("正文下划线", Modifier.weight(1f), fontSize = 14.sp)
-                                    InkToggle(underline) {
-                                        underline = it
-                                        ReadBookConfig.config.underline = it
-                                        ReadBookConfig.save()
-                                        postEvent(EventBus.UP_CONFIG, arrayListOf(6, 9, 11))
-                                    }
-                                }
-                            }
+                        }
+                    }
+                    if (ReadBook.book?.isImage != true) {
+                        StyleGroup {
+                            CollapsedLayoutGroup("正文下划线") { UnderlinePanel() }
                         }
                     }
                     StyleGroup {

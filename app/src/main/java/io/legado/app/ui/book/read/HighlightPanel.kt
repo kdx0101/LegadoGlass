@@ -141,7 +141,8 @@ internal fun HighlightPanel() {
 
 
 @Composable
-internal fun ColorStopEditor(rule: Int, style: HighlightStyle, palette: IntArray, save: (HighlightStyle) -> Unit) {
+internal fun ColorStopEditor(rule: Int, style: HighlightStyle, palette: IntArray, save: (HighlightStyle) -> Unit,
+                             solidLabel: String = "文字") {
     val ink = MaterialTheme.colorScheme.onSurface
     @Composable fun colors(title: String, selected: Int, pick: (Int) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -197,7 +198,7 @@ internal fun ColorStopEditor(rule: Int, style: HighlightStyle, palette: IntArray
         }
     }
     val custom = style.mode == 2 && style.gradient == HighlightGradient.CUSTOM
-    if (style.mode == 1) colors("文字", style.solid) { save(style.copy(solid = it)) }
+    if (style.mode == 1) colors(solidLabel, style.solid) { save(style.copy(solid = it)) }
     if (custom) key(rule) {
         val stops = style.custom
         var selected by remember(rule) { mutableIntStateOf(0) }

@@ -100,7 +100,7 @@ internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
                 }
                 is Boolean -> require(v is Boolean)
                 is String -> require(v is String)
-                else -> require(key in setOf("letteringDay", "letteringNight", "letteringEInk") && v is String)
+                else -> require(key in setOf("letteringDay", "letteringNight", "letteringEInk", "underlineStyle") && v is String)
             }
         }
         data.put("textFont", if (data.optString("textFont") == "serif") "serif" else "")

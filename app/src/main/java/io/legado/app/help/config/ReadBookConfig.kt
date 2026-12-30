@@ -464,6 +464,7 @@ object ReadBookConfig {
             exportConfig.inkTipsRadius = shareConfig.inkTipsRadius
             exportConfig.titleFace = shareConfig.titleFace
             exportConfig.underline = shareConfig.underline
+            exportConfig.underlineStyle = shareConfig.underlineStyle
             exportConfig.paragraphIndent = shareConfig.paragraphIndent
             exportConfig.bgAlpha = shareConfig.bgAlpha
             exportConfig.tipDividerColor = shareConfig.tipDividerColor
@@ -616,6 +617,7 @@ object ReadBookConfig {
         var titleTopSpacing: Int = 0,
         var titleBottomSpacing: Int = 0,
         var paragraphIndent: String = "　　",//段落缩进
+        var underlineStyle: String? = null,
         var underline: Boolean = false, //下划线
         var paddingBottom: Int = 6,
         var paddingLeft: Int = 16,

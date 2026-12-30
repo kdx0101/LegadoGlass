@@ -7,6 +7,8 @@ import android.os.Build
 import androidx.annotation.Keep
 import io.legado.app.help.PaintPool
 import io.legado.app.ui.book.read.LetteringPaint
+import io.legado.app.ui.book.read.UnderlinePainter
+import io.legado.app.ui.book.read.columnStart
 import io.legado.app.help.book.isImage
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
@@ -191,10 +193,8 @@ data class TextLine(
             val lineY = height - 1.dpToPx()
             canvas.drawLine(lineStart + indentWidth, lineY, lineEnd, lineY, underlinePaint)
             PaintPool.recycle(underlinePaint)
-        }
-        
-        if (!(isTitle && ReadBookConfig.config.inkTitle) && ReadBookConfig.underline && !isImage && ReadBook.book?.isImage != true) {
-            drawUnderline(canvas)
+        } else if (!isTitle && !isImage && ReadBookConfig.underline && ReadBook.book?.isImage != true) {
+            drawUnderline(canvas, view.resources.displayMetrics.density)
         }
     }
 
@@ -231,15 +231,15 @@ data class TextLine(
     /**
      * 绘制下划线
      */
-    private fun drawUnderline(canvas: Canvas) {
-        val lineY = height - 1.dpToPx()
-        canvas.drawLine(
-            lineStart + indentWidth,
-            lineY,
-            lineEnd,
-            lineY,
-            ChapterProvider.contentPaint
-        )
+    private fun drawUnderline(canvas: Canvas, density: Float) {
+        if (lineEnd <= lineStart + indentWidth) return
+        val painter = UnderlinePainter.current()
+        val style = painter.style(ReadBookConfig.config.underlineStyle)
+        val column = columnStart(!ChapterProvider.doublePage || isLeftLine,
+            ChapterProvider.viewWidth, ChapterProvider.paddingLeft)
+        val start = if (style.full) column else lineStart + indentWidth
+        val end = if (style.full) column + ChapterProvider.visibleWidth else lineEnd
+        painter.draw(canvas, style, painter.colors(style), start, end, height, density)
     }
 
     fun checkFastDraw(): Boolean {
