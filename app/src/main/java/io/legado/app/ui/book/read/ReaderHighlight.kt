@@ -22,11 +22,17 @@ internal object ReaderHighlight {
         val target get() = when (level) { 1 -> 3.5; 2 -> 4.5; 3 -> 6.0; else -> 1.0 }
     }
 
-    @Volatile var protection = Protection()
-        private set
+    @Volatile private var fallback = Protection()
+    val protection get() = ReadingThemes.active?.protection ?: fallback
 
     fun setOptions(next: Protection) {
-        protection = next
+        ReadingThemes.active?.let {
+            it.protection = next
+            ReadingThemes.save()
+            postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
+            return
+        }
+        fallback = next
         appCtx.putPrefBoolean("inkAdaptive", next.adaptive)
         appCtx.putPrefInt("inkContrast", next.level)
         appCtx.putPrefBoolean("inkShadow", next.shadow)
@@ -56,14 +62,20 @@ internal object ReaderHighlight {
 
     @Volatile private var dayStyles = List(3) { read(it, false) }
     @Volatile private var nightStyles = List(3) { read(it, true) }
-    val styles get() = if (io.legado.app.help.config.AppConfig.isNightTheme) nightStyles else dayStyles
+    val styles get() = ReadingThemes.active?.highlights ?: if (io.legado.app.help.config.AppConfig.isNightTheme) nightStyles else dayStyles
     fun update(rule: Int, style: HighlightStyle) {
         if (styles[rule] == style) return
         val night = io.legado.app.help.config.AppConfig.isNightTheme
-        appCtx.putPrefString("inkHighlightStops${rule}_$night", style.encode())
         val reparse = rule == 2 && (styles[rule].mode == 0) != (style.mode == 0)
         val updated = styles.toMutableList().apply { set(rule, style) }
-        if (night) nightStyles = updated else dayStyles = updated
+        val theme = ReadingThemes.active
+        if (theme != null) {
+            theme.highlights = updated
+            ReadingThemes.save()
+        } else {
+            appCtx.putPrefString("inkHighlightStops${rule}_$night", style.encode())
+            if (night) nightStyles = updated else dayStyles = updated
+        }
         if (reparse) {
             postEvent(EventBus.UP_CONFIG, arrayListOf(5))
             return
@@ -71,17 +83,24 @@ internal object ReaderHighlight {
         postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
     }
 
-    @Volatile var input = appCtx.getPrefString("inkCustomMatches").orEmpty()
-        private set
-    @Volatile private var rules = HighlightRanges.parse(input)
+    @Volatile private var originalInput = appCtx.getPrefString("inkCustomMatches").orEmpty()
+    @Volatile private var originalRules = HighlightRanges.parse(originalInput)
+    val input get() = ReadingThemes.active?.matches ?: originalInput
+    private val rules get() = ReadingThemes.active?.rules ?: originalRules
     private val matchesCache = HighlightCache()
     fun matches(text: String) = matchesCache.find(text, if (styles[2].mode == 0) emptyList() else rules)
 
     fun saveMatches(value: String) {
         if (value == input) return
-        input = value
-        rules = HighlightRanges.parse(value)
-        appCtx.putPrefString("inkCustomMatches", value)
+        val theme = ReadingThemes.active
+        if (theme != null) {
+            theme.matches = value
+            ReadingThemes.save()
+        } else {
+            originalInput = value
+            originalRules = HighlightRanges.parse(value)
+            appCtx.putPrefString("inkCustomMatches", value)
+        }
         if (styles[2].mode != 0) postEvent(EventBus.UP_CONFIG, arrayListOf(5))
     }
 

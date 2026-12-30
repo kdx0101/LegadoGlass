@@ -222,6 +222,10 @@ object Restore {
         }
         if (!BackupConfig.ignoreReadConfig) {
             //恢复阅读界面配置
+            val reader = io.legado.app.ui.book.read.ReadingThemes
+            File(path, reader.FILE).takeIf { it.isFile }?.runCatching {
+                reader.restore(this)
+            }?.onFailure { AppLog.put("恢复阅读主题失败", it) }
             File(path, ReadBookConfig.configFileName).takeIf {
                 it.exists()
             }?.runCatching {

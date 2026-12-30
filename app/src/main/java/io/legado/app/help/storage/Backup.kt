@@ -210,6 +210,11 @@ object Backup {
         currentCoroutineContext().ensureActive()
         val zipFileName = getNowZipFileName()
         val paths = arrayListOf(*backupFileNames)
+        if (!BackupConfig.ignoreReadConfig) {
+            val reader = io.legado.app.ui.book.read.ReadingThemes
+            reader.backup(File(backupPath, reader.FILE))
+            paths.add(reader.FILE)
+        }
         if (!BackupConfig.ignoreThemeConfig) {
             val themes = io.legado.app.ui.main.InkThemes
             themes.backup(File(backupPath, themes.fileName))

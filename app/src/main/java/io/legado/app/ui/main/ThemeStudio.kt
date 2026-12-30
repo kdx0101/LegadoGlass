@@ -184,7 +184,9 @@ internal fun ThemeStudio(host: MainActivity) {
             }
         }
         GlassLevel("背景浓度", style.strength, 100f) { themes.select(night, style.copy(strength = it), false) }
-        InteractionRow("阅读配色跟随主题", themes.follow) { themes.follow = it }
+        InteractionRow("阅读主题跟随应用", themes.follow) {
+            io.legado.app.ui.book.read.ReadingThemes.switchMode(if (it) 1 else 0)
+        }
     }
     SettingsGroup("液态玻璃") {
         GlassPreviewGroup(style, night) {

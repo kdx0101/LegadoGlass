@@ -26,17 +26,17 @@ data class ImageColumn(
     private val godCard by lazy { GodCommentCard() }
     private val bubble by lazy { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG) }
     private companion object {
-        val nightFilter by lazy { tint(true) }
-        val dayFilter by lazy { tint(false) }
+        private val cached = ThreadLocal<Pair<Int, android.graphics.ColorMatrixColorFilter>>()
         fun tint(night: Boolean): android.graphics.ColorMatrixColorFilter {
-            val color = if (night) 0xffb8e6d9.toInt() else 0xff265e59.toInt()
+            val color = commentInk(night)
+            cached.get()?.takeIf { it.first == color }?.let { return it.second }
             fun channel(shift: Int) = (color ushr shift and 255).toFloat()
             return android.graphics.ColorMatrixColorFilter(floatArrayOf(
                 0f, 0f, 0f, 0f, channel(16),
                 0f, 0f, 0f, 0f, channel(8),
                 0f, 0f, 0f, 0f, channel(0),
                 0f, 0f, 0f, 2.2f, 0f
-            ))
+            )).also { cached.set(color to it) }
         }
     }
     override var textLine: TextLine = emptyTextLine
@@ -68,7 +68,7 @@ data class ImageColumn(
             if (paragraphComment && bitmap.hasAlpha() && bitmap.getPixel(0, 0) ushr 24 < 128) {
                 val night = androidx.core.graphics.ColorUtils.calculateLuminance(
                     io.legado.app.help.config.ReadBookConfig.bgMeanColor) < .32
-                bubble.colorFilter = if (night) nightFilter else dayFilter
+                bubble.colorFilter = tint(night)
                 canvas.drawBitmap(bitmap, null, rectF, bubble)
             } else canvas.drawBitmap(bitmap, null, rectF, view.imagePaint)
         }.onFailure { e ->

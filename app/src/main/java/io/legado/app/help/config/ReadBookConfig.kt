@@ -16,6 +16,8 @@ import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.utils.BitmapUtils
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
+import io.legado.app.ui.book.read.ReadingThemes
+import io.legado.app.ui.book.read.readingPaper
 import io.legado.app.utils.compress.ZipUtils
 import io.legado.app.utils.createFolderReplace
 import io.legado.app.utils.externalCache
@@ -48,8 +50,9 @@ object ReadBookConfig {
     val configList: ArrayList<Config> = arrayListOf()
     lateinit var shareConfig: Config
     var durConfig
-        get() = getConfig(styleSelect)
+        get() = ReadingThemes.active?.config ?: getConfig(styleSelect)
         set(value) {
+            ReadingThemes.active?.let { it.config = value; return }
             configList[styleSelect] = value
             if (shareLayout) {
                 shareConfig = value
@@ -59,9 +62,7 @@ object ReadBookConfig {
     var isComic: Boolean = false
     var bg: Drawable? = null
     var bgMeanColor: Int = 0
-    val followsTheme get() = io.legado.app.ui.main.InkThemes.follow && !AppConfig.isEInkMode
-    val textColor: Int get() = if (followsTheme)
-        io.legado.app.ui.main.InkThemes.colors.ink else durConfig.curTextColor()
+    val textColor: Int get() = durConfig.curTextColor()
 
     init {
         initConfigs()
@@ -107,8 +108,7 @@ object ReadBookConfig {
         shareConfig = c ?: configList.getOrNull(5) ?: Config()
     }
 
-    fun readingBackground(width: Int, height: Int): Drawable = if (followsTheme)
-        ColorDrawable(io.legado.app.ui.main.InkThemes.colors.paper) else durConfig.curBgDrawable(width, height)
+    fun readingBackground(width: Int, height: Int): Drawable = durConfig.curBgDrawable(width, height)
 
     fun upBg(width: Int, height: Int) {
         val drawable = readingBackground(width, height)
@@ -123,6 +123,7 @@ object ReadBookConfig {
     }
 
     fun save() {
+        if (ReadingThemes.active != null) ReadingThemes.save()
         Coroutine.async {
             synchronized(this) {
                 GSON.toJson(configList).let {
@@ -154,6 +155,7 @@ object ReadBookConfig {
     }
 
     fun deleteDur(): Boolean {
+        if (ReadingThemes.active != null) return false
         if (configList.size > 5) {
             val removeIndex = styleSelect
             configList.removeAt(removeIndex)
@@ -165,7 +167,7 @@ object ReadBookConfig {
 
     fun clearBgAndCache() {
         val bgs = hashSetOf<String>()
-        configList.forEach { config ->
+        (configList + ReadingThemes.items.map { it.config }).forEach { config ->
             repeat(3) {
                 config.getBgPath(it)?.let { path ->
                     bgs.add(path)
@@ -274,7 +276,8 @@ object ReadBookConfig {
     var hideNavigationBar = appCtx.getPrefBoolean(PreferKey.hideNavigationBar)
     var useZhLayout = appCtx.getPrefBoolean(PreferKey.useZhLayout)
 
-    val config get() = if (shareLayout) shareConfig else durConfig
+    private val originalLayout get() = if (shareLayout) shareConfig else getConfig(styleSelect)
+    val config get() = ReadingThemes.active?.config ?: originalLayout
 
     var bgAlpha: Int
         get() = config.bgAlpha
@@ -283,9 +286,9 @@ object ReadBookConfig {
         }
 
     var pageAnim: Int
-        get() = config.curPageAnim()
+        get() = originalLayout.curPageAnim()
         set(@PageAnim.Anim value) {
-            config.setCurPageAnim(value)
+            originalLayout.setCurPageAnim(value)
         }
 
     var textFont: String
@@ -453,7 +456,17 @@ object ReadBookConfig {
 
     fun getExportConfig(): Config {
         val exportConfig = durConfig.copy()
-        if (shareLayout) {
+        if (shareLayout && ReadingThemes.active == null) {
+            exportConfig.inkTitle = shareConfig.inkTitle
+            exportConfig.inkProgress = shareConfig.inkProgress
+            exportConfig.inkTipsSize = shareConfig.inkTipsSize
+            exportConfig.inkTipsOpacity = shareConfig.inkTipsOpacity
+            exportConfig.inkTipsRadius = shareConfig.inkTipsRadius
+            exportConfig.titleFace = shareConfig.titleFace
+            exportConfig.underline = shareConfig.underline
+            exportConfig.paragraphIndent = shareConfig.paragraphIndent
+            exportConfig.bgAlpha = shareConfig.bgAlpha
+            exportConfig.tipDividerColor = shareConfig.tipDividerColor
             exportConfig.textFont = shareConfig.textFont
             exportConfig.textBold = shareConfig.textBold
             exportConfig.textSize = shareConfig.textSize
@@ -596,6 +609,8 @@ object ReadBookConfig {
         var letterSpacing: Float = 0.1f,//字间距
         var lineSpacingExtra: Int = 12,//行间距
         var paragraphSpacing: Int = 2,//段距
+        var commentTint: Int = 0,
+        var titleFace: Int = 0,
         var titleMode: Int = 0,//标题位置 0:居左 1:居中 2:隐藏
         var titleSize: Int = 0,
         var titleTopSpacing: Int = 0,
@@ -700,7 +715,6 @@ object ReadBookConfig {
         }
 
         fun curStatusIconDark(): Boolean {
-            if (followsTheme) return !AppConfig.isNightTheme
             return when {
                 AppConfig.isEInkMode -> darkStatusIconEInk
                 AppConfig.isNightTheme -> darkStatusIconNight
@@ -720,6 +734,22 @@ object ReadBookConfig {
                 AppConfig.isEInkMode -> pageAnimEInk
                 else -> pageAnim
             }
+        }
+
+        internal fun mirrorReadingColors() {
+            val color = curTextColor()
+            textColorInt = color
+            textColorIntNight = color
+            textColor = "#${color.hexString}"
+            textColorNight = textColor
+            darkStatusIcon = curStatusIconDark()
+            darkStatusIconNight = darkStatusIcon
+            bgStr = curBgStr()
+            bgStrNight = bgStr
+            bgType = curBgType()
+            bgTypeNight = bgType
+            letteringDay = currentLettering
+            letteringNight = letteringDay
         }
 
         fun setCurBg(bgType: Int, bg: String) {
@@ -786,6 +816,7 @@ object ReadBookConfig {
             try {
                 bgDrawable = when (curBgType()) {
                     0 -> ColorDrawable(Color.parseColor(curBgStr()))
+                    3 -> BitmapDrawable(resources, renderPaper(readingPaper(curBgStr(), width, height), width, height))
                     1 -> {
                         val path = "bg" + File.separator + curBgStr()
                         val bitmap = BitmapUtils.decodeAssetsBitmap(appCtx, path, width, height)

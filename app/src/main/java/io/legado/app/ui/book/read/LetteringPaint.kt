@@ -20,12 +20,9 @@ internal object LetteringPaint {
 
     fun apply(paint: Paint, slot: Int, view: ContentTextView, line: TextLine, left: Float, right: Float) {
         val config = ReadBookConfig.durConfig
-        val base = ReadBookConfig.textColor
+        val base = config.curTextColor()
         paint.color = base
-        if (ReadBookConfig.followsTheme) {
-            paint.shader = null
-            return
-        }
+        paint.shader = null
         val raw = config.currentLettering ?: return
         val palette = palette()
         val entry = cache.get()?.takeIf { it.raw == raw && it.palette === palette && it.base == base }

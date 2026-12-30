@@ -169,6 +169,13 @@ class BgTextConfigDialog : BaseDialogFragment(R.layout.dialog_read_bg_text) {
 
     @SuppressLint("InflateParams")
     private fun initData() = with(ReadBookConfig.durConfig) {
+        if (io.legado.app.ui.book.read.ReadingThemes.active != null) {
+            binding.ivEdit.visibility = View.GONE
+            binding.ivImport.visibility = View.GONE
+            binding.tvRestore.visibility = View.GONE
+            binding.ivDelete.visibility = View.GONE
+            binding.ivExport.visibility = View.GONE
+        }
         binding.tvName.text = name.ifBlank { "文字" }
         binding.swDarkStatusIcon.isChecked = curStatusIconDark()
         binding.swUnderline.isChecked = ReadBookConfig.config.underline

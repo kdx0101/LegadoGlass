@@ -228,7 +228,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     Row {
                         tool("目录", R.drawable.ic_toc) { actions(0) }
                         tool("亮度", R.drawable.ic_daytime) { panel = 1 }
-                        tool("排版", null) { tab = 0; panel = 2 }
+                        tool("排版", null) { tab = if (AppConfig.isEInkMode) 0 else 5; panel = 2 }
                         tool(if (state.nightTheme) "日间" else "夜间",
                             if (state.nightTheme) R.drawable.ic_daytime else R.drawable.ic_brightness) { actions(6) }
                         tool(if (state.playing) "听书" else "朗读",
@@ -346,7 +346,7 @@ private fun BoxScope.BackgroundThumbnail(config: ReadBookConfig.Config, index: I
     }
 }
 
-internal val typographyTitles = listOf("字体与排版", "背景与配色", "页面布局", "翻页动画", "高亮")
+internal val typographyTitles = listOf("字体与排版", "背景与配色", "页面布局", "翻页动画", "高亮", "阅读主题")
 
 @Composable
 private fun AutoPageSpeed() {
@@ -368,12 +368,16 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
     var revision by remember { mutableIntStateOf(0) }
     Column {
         if (!global) {
-            ReaderTabs(listOf("字体", "配色", "布局", "翻页", "高亮"), tab, Modifier.fillMaxWidth(), select)
+            val tabs = if (AppConfig.isEInkMode) listOf(0, 1, 2, 3, 4) else listOf(5, 0, 1, 2, 4, 3)
+            val names = listOf("字体", "配色", "布局", "翻页", "高亮", "主题")
+            ReaderTabs(tabs.map { names[it] }, tabs.indexOf(tab), Modifier.fillMaxWidth()) { select(tabs[it]) }
         }
         val scroll = key(tab) { rememberScrollState() }
-        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)
+        val limit = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .46f).dp
+        Column(Modifier.weight(1f, fill = false).then(if (tab == 5) Modifier.heightIn(max = limit) else Modifier).verticalScroll(scroll)
             .padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
+                5 -> ReadingThemePanel()
                 0 -> key(revision) {
                     var sampleSize by remember { mutableIntStateOf(ReadBookConfig.textSize) }
                     var sampleSpacing by remember { mutableIntStateOf(ReadBookConfig.lineSpacingExtra) }
@@ -384,11 +388,20 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("Aa  ", color = jade, fontSize = 19.sp)
                             Text("正文字体", Modifier.weight(1f))
-                            Text(ReadBookConfig.textFont.substringAfterLast('/').ifBlank { "系统默认" },
+                            Text(if (ReadBookConfig.textFont == "serif") "系统衬线" else ReadBookConfig.textFont.substringAfterLast('/').ifBlank { "系统默认" },
                                 Modifier.widthIn(max = 142.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = jade)
                             Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(20.dp))
                         }
                         HorizontalDivider(color = jade.copy(.12f))
+                        var face by remember { mutableIntStateOf(ReadBookConfig.config.titleFace) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("标题字体", Modifier.weight(1f))
+                            ReaderTabs(listOf("正文", "衬线", "黑体"), face, Modifier.fillMaxWidth(.68f)) {
+                                face = it
+                                ReadBookConfig.config.titleFace = it
+                                refreshStyle()
+                            }
+                        }
                         StyleControl("字号", ReadBookConfig.textSize, 5..60, onPreview = { sampleSize = it }) { ReadBookConfig.textSize = it }
                         StyleControl("行距", ReadBookConfig.lineSpacingExtra, 0..48, onPreview = { sampleSpacing = it }) { ReadBookConfig.lineSpacingExtra = it }
                         Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -430,6 +443,7 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                     TextButton({
                         val defaults = ReadBookConfig.Config()
                         with(ReadBookConfig) {
+                            config.titleFace = defaults.titleFace
                             textFont = defaults.textFont
                             textBold = defaults.textBold
                             textSize = defaults.textSize
@@ -491,6 +505,17 @@ private fun StyleGroup(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun ColorSchemes(edit: () -> Unit) {
     val jade = MaterialTheme.colorScheme.primary
+    val themed = ReadingThemes.active
+    if (themed != null) {
+        StyleGroup {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(themed.config.name, Modifier.weight(1f))
+                TextButton(edit) { Text("编辑主题配色") }
+            }
+        }
+        BackgroundEffects(themed.config)
+        return
+    }
     var choice by remember { mutableIntStateOf(ReadBookConfig.styleSelect) }
     val configs = ReadBookConfig.configList
     var order by remember { mutableStateOf(configs.toList()) }
@@ -586,12 +611,17 @@ private fun ColorSchemes(edit: () -> Unit) {
             }
         }
     }
-    val active = ReadBookConfig.durConfig
-    if (active.curBgType() != 0) key(choice, effects) {
+    BackgroundEffects(ReadBookConfig.durConfig) { effects++ }
+    LegacyColorControls(configs, ::select, edit)
+}
+
+@Composable
+private fun BackgroundEffects(active: ReadBookConfig.Config, changed: () -> Unit = {}) {
+    if (active.curBgType() != 0) key(active.curBgStr()) {
         StyleGroup {
             fun adjust(write: () -> Unit) {
                 write()
-                effects++
+                changed()
                 ReadBookConfig.save()
                 postEvent(EventBus.UP_CONFIG, arrayListOf(1, 9, 6))
             }
@@ -601,6 +631,11 @@ private fun ColorSchemes(edit: () -> Unit) {
             io.legado.app.ui.book.read.config.PageMeasure("遮罩", active.inkMask, 100) { adjust { active.inkMask = it } }
         }
     }
+}
+
+@Composable
+private fun LegacyColorControls(configs: MutableList<ReadBookConfig.Config>, select: (Int) -> Unit, edit: () -> Unit) {
+    val jade = MaterialTheme.colorScheme.primary
     StyleGroup {
         Row(Modifier.fillMaxWidth().inkClick {
             configs.add(ReadBookConfig.Config())

@@ -908,6 +908,7 @@ object ChapterProvider {
                     Typeface.createFromFile(RealPathUtil.getPath(appCtx, Uri.parse(fontPath)))
                 }
 
+                fontPath == "serif" -> Typeface.SERIF
                 fontPath.isNotEmpty() -> Typeface.createFromFile(fontPath)
                 else -> when (AppConfig.systemTypefaces) {
                     1 -> Typeface.SERIF
@@ -948,7 +949,11 @@ object ChapterProvider {
         val tPaint = TextPaint()
         tPaint.color = ReadBookConfig.textColor
         tPaint.letterSpacing = ReadBookConfig.letterSpacing
-        tPaint.typeface = titleFont
+        tPaint.typeface = when (ReadBookConfig.config.titleFace) {
+            1 -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
+            2 -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            else -> titleFont
+        }
         tPaint.textSize = with(ReadBookConfig) { textSize + titleSize }.toFloat().spToPx()
         tPaint.isAntiAlias = true
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && AppConfig.optimizeRender) {

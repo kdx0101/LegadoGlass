@@ -8,6 +8,15 @@ import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextLine.Companion.emptyTextLine
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
 
+internal fun commentInk(night: Boolean): Int {
+    val tint = io.legado.app.help.config.ReadBookConfig.durConfig.commentTint
+    val surface = if (night) 0xff203e40.toInt() else 0xffe0efeb.toInt()
+    if (tint ushr 24 == 255 && androidx.core.graphics.ColorUtils.calculateContrast(tint, surface) >= 3.0) {
+        return tint
+    }
+    return if (night) 0xffb8e6d9.toInt() else 0xff265e59.toInt()
+}
+
 /**
  * 评论按钮列
  */
@@ -45,7 +54,7 @@ data class ReviewColumn(
         val center = baseLine - radius
         bubble.color = if (night) 0xff203e40.toInt() else 0xffe0efeb.toInt()
         canvas.drawRoundRect(start, center - radius, end, center + radius, radius, radius, bubble)
-        bubble.color = if (night) 0xffb8e6d9.toInt() else 0xff265e59.toInt()
+        bubble.color = commentInk(night)
         bubble.textAlign = Paint.Align.CENTER
         bubble.textSize = minOf(height * .52f, (end - start) / (countText.length * .65f))
         canvas.drawText(countText, (start + end) / 2, center - (bubble.ascent() + bubble.descent()) / 2, bubble)

@@ -31,7 +31,7 @@ internal fun ReadingSample(size: Int, spacing: Int, weight: Int) {
     val config = ReadBookConfig.durConfig
     val base = ReadBookConfig.textColor
     val palette = LetteringPaint.palette()
-    val scheme = LetteringScheme.decode(if (ReadBookConfig.followsTheme) null else config.currentLettering, base, palette)
+    val scheme = LetteringScheme.decode(config.currentLettering, base, palette)
     fun brush(colors: List<Color>): Brush = if (colors.size == 1) SolidColor(colors.first())
         else Brush.horizontalGradient(colors)
     fun slot(i: Int) = brush(scheme.colors(i, palette).map { Color(it) })
