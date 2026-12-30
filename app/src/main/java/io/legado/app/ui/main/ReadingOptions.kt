@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,10 +63,11 @@ internal fun ReadingDefaults() {
     when (panel) {
         "animation" -> InkSheet({ panel = null }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(max = 560.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("默认翻页动画", Modifier.weight(1f), color = Ink,
-                        fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                    TextButton({ panel = null }) { Text("完成") }
+                        fontWeight = FontWeight.Bold, fontSize = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    InkDoneButton({ panel = null })
                 }
                 Text("只影响使用默认设置的书籍，不修改已有的单书设置。",
                     color = Ink.copy(.65f), fontSize = 13.sp)

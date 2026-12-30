@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,11 +111,26 @@ internal fun ReadingThemePanel() {
         }
         TextButton({ edit(themes.snapshot()) }) { Text("另存为") }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("我的主题", Modifier.weight(1f), color = Ink)
-        if (themes.custom.isNotEmpty()) TextButton({ manage = !manage }) { Text(if (manage) "完成" else "管理") }
-        TextButton({ import.launch("*/*") }, enabled = !busy && themes.custom.size < 12) { Text("导入") }
-        TextButton({ export.launch("墨舟阅读主题.json") }, enabled = !busy) { Text("导出当前") }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = maxWidth.value / LocalDensity.current.fontScale < 320f
+        val fileActions: @Composable () -> Unit = {
+            TextButton({ import.launch("*/*") }, enabled = !busy && themes.custom.size < 12) { Text("导入") }
+            TextButton({ export.launch("墨舟阅读主题.json") }, enabled = !busy) { Text("导出当前") }
+        }
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("我的主题", Modifier.weight(1f), color = Ink,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (themes.custom.isNotEmpty()) {
+                    if (manage) InkDoneButton({ manage = false })
+                    else TextButton({ manage = true }) { Text("管理") }
+                }
+                if (!stacked) fileActions()
+            }
+            if (stacked) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically) { fileActions() }
+        }
     }
     themes.custom.chunked(3).forEach { group ->
         if (!manage) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

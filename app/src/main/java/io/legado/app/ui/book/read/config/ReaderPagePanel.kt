@@ -12,6 +12,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.*
@@ -69,11 +70,11 @@ abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_
                             .padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Box(Modifier.align(Alignment.CenterHorizontally).size(34.dp, 4.dp)
                                 .background(Ink.copy(.16f), CircleShape))
-                            Row(Modifier.height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(panelTitle, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                                Text("完成", Modifier.clip(CircleShape).background(Jade.copy(.12f))
-                                    .inkClick { dismiss() }.padding(horizontal = 18.dp, vertical = 8.dp),
-                                    color = Jade, fontWeight = FontWeight.Medium)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(panelTitle, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                InkDoneButton(::dismiss)
                             }
                             ReaderTabs(sections, tab, Modifier.fillMaxWidth()) { tab = it }
                             key(tab) {

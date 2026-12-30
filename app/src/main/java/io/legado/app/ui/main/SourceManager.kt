@@ -284,6 +284,32 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
         val night = isSystemInDarkTheme()
         val sorting = draft != null
         val compact = LocalConfiguration.current.screenHeightDp < 490
+        val stackActions = (sorting || batch) &&
+            minOf(640, LocalConfiguration.current.screenWidthDp) / LocalDensity.current.fontScale < 340f
+        val headerActions: @Composable () -> Unit = {
+            if (sorting) {
+                TextButton({ draft = null }, enabled = !saving) {
+                    Text("取消", color = Ink.copy(alpha = if (saving) .42f else 1f), maxLines = 1)
+                }
+                InkDoneButton(::saveOrder, enabled = !checkProgress.running, saving = saving)
+            } else if (batch) {
+                InkDoneButton({ focus.clearFocus(); finishBatch() }, enabled = !busy)
+            } else {
+                IconButton({ focus.clearFocus(); panel = SourcePanel.Import }) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(Jade),
+                        contentAlignment = Alignment.Center) {
+                        Icon(painterResource(R.drawable.ic_add), "导入书源",
+                            Modifier.size(24.dp), tint = Paper)
+                    }
+                }
+                IconButton({ focus.clearFocus(); panel = SourcePanel.Tools }) {
+                    Icon(painterResource(R.drawable.ic_more), "书源工具", tint = Ink)
+                }
+                IconButton(::back, enabled = !busy) {
+                    Icon(painterResource(R.drawable.ic_baseline_close), "关闭书源管理", Modifier.size(21.dp), tint = Ink)
+                }
+            }
+        }
         Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(if (standalone) 1f else .96f).imePadding()
             .padding(horizontal = if (standalone) 0.dp else 9.dp)
             .clip(RoundedCornerShape(if (standalone) 0.dp else 28.dp)).background(Paper)) {
@@ -293,32 +319,18 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                     bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (sorting) "调整顺序" else if (batch) "批量与校验" else "书源管理", color = Ink, fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Serif, fontSize = 24.sp)
+                            fontFamily = FontFamily.Serif, fontSize = 24.sp,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(if (sorting) "拖动右侧手柄 · ${draft?.size} 个书源" else if (batch)
                             "已选 ${validSelected.size} 个 · 当前列表 ${shown.size} 个" else
                             "共 ${rows.size} 个 · 已启用 $enabled 个" + (if (compactList) " · 紧凑" else ""),
                             color = Ink.copy(.74f), fontSize = 13.sp)
                     }
-                    if (sorting) {
-                        TextButton({ draft = null }, enabled = !saving) { Text("取消", color = Ink) }
-                        TextButton(::saveOrder, enabled = !saving && !checkProgress.running) { Text(if (saving) "保存中" else "完成", color = Jade) }
-                    } else if (batch) {
-                        TextButton({ focus.clearFocus(); finishBatch() }, enabled = !busy) { Text("完成", color = Jade) }
-                    } else {
-                        IconButton({ focus.clearFocus(); panel = SourcePanel.Import }) {
-                            Box(Modifier.size(36.dp).clip(CircleShape).background(Jade),
-                                contentAlignment = Alignment.Center) {
-                                Icon(painterResource(R.drawable.ic_add), "导入书源",
-                                    Modifier.size(24.dp), tint = Paper)
-                            }
-                        }
-                        IconButton({ focus.clearFocus(); panel = SourcePanel.Tools }) {
-                            Icon(painterResource(R.drawable.ic_more), "书源工具", tint = Ink)
-                        }
-                        IconButton(::back, enabled = !busy) {
-                            Icon(painterResource(R.drawable.ic_baseline_close), "关闭书源管理", Modifier.size(21.dp), tint = Ink)
-                        }
-                    }
+                    if (!stackActions) headerActions()
+                }
+                if (stackActions) Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    headerActions()
                 }
                 if (!sorting) {
                     SourceSearchField(filter, "搜索名称、分组或网址") { filter = it }

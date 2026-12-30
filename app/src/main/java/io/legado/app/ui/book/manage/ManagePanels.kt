@@ -70,6 +70,8 @@ internal fun ManageHeader(
     val focus = LocalFocusManager.current
     val name = filters.firstOrNull { it.first == group }?.second.orEmpty()
     val compact = LocalConfiguration.current.screenHeightDp < 480
+    val stackDone = mode == ManageMode.Sort &&
+        LocalConfiguration.current.screenWidthDp / LocalDensity.current.fontScale < 320f
     Column(Modifier.padding(horizontal = 16.dp, vertical = if (compact) 3.dp else 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             Tool(R.drawable.ic_arrow_back, "返回", back)
@@ -81,7 +83,8 @@ internal fun ManageHeader(
                     else -> "书籍管理"
                 }
                 Text(title, color = Ink, fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+                    fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(name, Modifier.weight(1f, false), color = Ink.copy(.72f), fontSize = 12.sp,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -89,9 +92,8 @@ internal fun ManageHeader(
                 }
             }
             when {
-                mode == ManageMode.Sort -> TextButton(done, enabled = total > 0) {
-                    Text("完成", color = Jade, fontWeight = FontWeight.Bold)
-                }
+                mode == ManageMode.Sort && !stackDone -> InkDoneButton(done, enabled = total > 0)
+                mode == ManageMode.Sort -> Unit
                 mode == ManageMode.Select && !cache -> TextButton(back) { Text("取消", color = Jade) }
                 else -> {
                     Tool(R.drawable.ic_folder_outline, "筛选分组") { focus.clearFocus(); groups = true }
@@ -101,6 +103,9 @@ internal fun ManageHeader(
             }
         }
         if (mode == ManageMode.Sort) {
+            if (stackDone) Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+                InkDoneButton(done, enabled = total > 0)
+            }
             Text("拖动右侧手柄排序，返回可放弃调整", Modifier.padding(top = 10.dp),
                 color = Ink.copy(.7f), fontSize = 13.sp)
             return@Column

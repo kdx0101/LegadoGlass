@@ -8,6 +8,7 @@ import io.legado.app.ui.main.inkPress
 import io.legado.app.ui.main.inkTick
 import io.legado.app.ui.main.InkAppearance
 import io.legado.app.ui.main.InkToggle
+import io.legado.app.ui.main.InkDoneButton
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.book.isImage
 import io.legado.app.constant.PreferKey
@@ -273,11 +274,12 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                             Box(Modifier.fillMaxWidth().height(16.dp).then(handle), contentAlignment = Alignment.Center) {
                                 Spacer(Modifier.width(36.dp).height(4.dp).background(ink.copy(.24f),CircleShape))
                             }
-                            Row(Modifier.then(handle), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(handle), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(when (panel) { 1 -> "阅读亮度"; 2 -> typographyTitles[tab]; else -> "自动翻页速度" },
-                                    Modifier.weight(1f),fontSize = 21.sp,fontWeight = FontWeight.Bold)
-                                if (panel == 2) Text("完成", Modifier.clip(CircleShape).background(jade.copy(.12f))
-                                    .inkClick { close() }.padding(horizontal = 17.dp, vertical = 9.dp), color = jade)
+                                    Modifier.weight(1f),fontSize = 21.sp,fontWeight = FontWeight.Bold,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (panel == 2) InkDoneButton(::close, accent = jade)
                                 else ReaderIconAction(R.drawable.ic_baseline_close, "关闭", ink, click = ::close)
                             }
                             when(panel) {

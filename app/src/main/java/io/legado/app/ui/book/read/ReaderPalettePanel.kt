@@ -156,11 +156,7 @@ internal fun ReaderPalettePanel(open: (Int) -> Unit, onThemes: () -> Unit) {
         if (layout.titleMode == 2) Text("章节标题当前已隐藏，预览仅供配色参考",
             fontSize = 12.sp, color = ink.copy(.68f))
         if (editing >= 0) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton({ editing = -1 }) { Text("‹ 返回配色") }
-                Spacer(Modifier.weight(1f))
-                TextButton({ editing = -1 }) { Text("完成") }
-            }
+            TextButton({ editing = -1 }) { Text("‹ 返回配色") }
             ReaderTabs(listOf("正文", "章节标题", "标题装饰"), editing, Modifier.fillMaxWidth()) { editing = it }
             key(editing) {
                 LetteringControls(editing, showPreview = false) { flags -> changed(*flags) }

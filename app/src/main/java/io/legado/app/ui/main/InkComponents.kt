@@ -109,12 +109,12 @@ internal fun Context.inkHeader(label: String, close: () -> Unit) = LinearLayout(
         typeface = Typeface.DEFAULT_BOLD
     }, LinearLayout.LayoutParams(0, -2, 1f))
     addView(TextView(context).apply {
-        gravity = Gravity.CENTER
         text = "完成"
-        textSize = 15f
-        setTextColor(InkPalette.accent)
-        setOnClickListener { close() }
-    }, dp(56), dp(48))
+        inkDoneAction()
+        setOnClickListener { it.inkTick(); close() }
+    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        marginStart = dp(8)
+    })
 }
 
 internal fun View.inkCard(horizontal: Int = InkGlass.rowInset, vertical: Int = InkGlass.rowGap / 2) {

@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -134,8 +135,9 @@ internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
             if (current != null) Box(Modifier.size(44.dp).inkClick(true) { section = null },contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_arrow_back),"返回书架样式",Modifier.size(21.dp),tint = Jade)
             }
-            Text(current?.title ?: "书架样式",Modifier.weight(1f),fontSize = 20.sp,color = Ink,fontWeight = FontWeight.Bold)
-            Text("完成",Modifier.inkClick(true,close).padding(12.dp),color = Jade)
+            Text(current?.title ?: "书架样式",Modifier.weight(1f).padding(end = 8.dp),fontSize = 20.sp,color = Ink,fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            InkDoneButton(close)
         }
         key(current) {
             Column(Modifier.fillMaxWidth().weight(1f,false).verticalScroll(rememberScrollState()).padding(14.dp),

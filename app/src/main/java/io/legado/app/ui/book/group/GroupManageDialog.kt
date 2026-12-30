@@ -68,8 +68,8 @@ class GroupManageDialog : BaseDialogFragment(R.layout.dialog_recycler_view),
         val itemTouchCallback = ItemTouchCallback(adapter)
         itemTouchCallback.isCanDrag = true
         ItemTouchHelper(itemTouchCallback).attachToRecyclerView(binding.recyclerView)
-        binding.tvOk.inkAction(primary = true)
         binding.tvOk.text = "完成"
+        binding.tvOk.inkDoneAction()
         binding.root.setPadding(0, 0, 0, requireContext().dp(12))
         binding.tvOk.visible()
         binding.tvOk.setOnClickListener {
