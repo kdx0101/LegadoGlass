@@ -48,13 +48,13 @@
     </string-array>
 
     <string-array name="icon_names">
-        <item>iconMain</item>
-        <item>icon1</item>
-        <item>icon2</item>
-        <item>icon3</item>
-        <item>icon4</item>
-        <item>icon5</item>
-        <item>icon6</item>
+        <item>默认</item>
+        <item>书舟</item>
+        <item>烟波</item>
+        <item>琉璃</item>
+        <item>墨印</item>
+        <item>月读</item>
+        <item>青简</item>
     </string-array>
 
     <string-array name="chinese_mode">

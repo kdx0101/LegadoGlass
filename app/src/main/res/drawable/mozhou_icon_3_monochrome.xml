@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.75" android:scaleY="0.75">
+        <group android:pivotX="256" android:pivotY="256" android:rotation="-7">
+            <path android:pathData="M106 145 Q177 126 253 188 Q332 126 407 145 L407 319 Q330 315 253 376 Q177 315 106 319Z" android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        </group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="-7">
+            <path android:pathData="M253 188 L253 376" android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" />
+        </group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="-7">
+            <path android:pathData="M253 206 L253 294 L192 294Z" android:fillColor="#FFFFFF" />
+        </group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="-7">
+            <path android:pathData="M265 228 L310 294 L265 294Z" android:fillColor="#FFFFFF" />
+        </group>
+        <group android:pivotX="256" android:pivotY="256" android:rotation="-7">
+            <path android:pathData="M148 305 Q253 370 365 305 L345 336 Q253 376 164 336Z" android:fillColor="#FFFFFF" />
+        </group>
+    </group>
+</vector>

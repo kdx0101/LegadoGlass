@@ -153,6 +153,7 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
 @Composable
 private fun IconPicker(host: MainActivity, close: () -> Unit) {
     val keys = host.resources.getStringArray(R.array.icons)
+    val names = host.resources.getStringArray(R.array.icon_names)
     val images = listOf(R.mipmap.ic_launcher, R.mipmap.launcher1, R.mipmap.launcher2,
         R.mipmap.launcher3, R.mipmap.launcher4, R.mipmap.launcher5, R.mipmap.launcher6)
     val current = keys.indexOf(host.getPrefString(PreferKey.launcherIcon)).coerceAtLeast(0)
@@ -163,14 +164,18 @@ private fun IconPicker(host: MainActivity, close: () -> Unit) {
             images.indices.chunked(4).forEach { row ->
                 Row(Modifier.padding(vertical = 6.dp)) {
                     row.forEach { i ->
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
                             .background(if (chosen == i) Jade.copy(.22f) else Color.Transparent)
                             .selectable(chosen == i, role = Role.RadioButton) { chosen = i }
-                            .padding(6.dp), contentAlignment = Alignment.Center) {
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
                             AndroidView({ ImageView(it) }, Modifier.size(52.dp).clip(RoundedCornerShape(14.dp))) {
-                                it.contentDescription = if (i == 0) "默认图标" else "图标 $i"
+                                it.contentDescription = names[i]
                                 it.setImageResource(images[i])
                             }
+                            Spacer(Modifier.height(5.dp))
+                            Text(names[i], color = Ink, fontSize = 12.sp,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                     if (row.size < 4) Spacer(Modifier.weight((4 - row.size).toFloat()))

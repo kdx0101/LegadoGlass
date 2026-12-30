@@ -61,13 +61,13 @@
     </string-array>
 
     <string-array name="icon_names">
-        <item>iconMain</item>
-        <item>icon1</item>
-        <item>icon2</item>
-        <item>icon3</item>
-        <item>icon4</item>
-        <item>icon5</item>
-        <item>icon6</item>
+        <item>預設</item>
+        <item>書舟</item>
+        <item>煙波</item>
+        <item>琉璃</item>
+        <item>墨印</item>
+        <item>月讀</item>
+        <item>青簡</item>
     </string-array>
 
     <string-array name="chinese_mode">
