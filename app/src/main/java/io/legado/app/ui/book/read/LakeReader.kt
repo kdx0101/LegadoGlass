@@ -9,8 +9,13 @@ import io.legado.app.ui.main.inkTick
 import io.legado.app.ui.main.InkAppearance
 import io.legado.app.ui.main.InkToggle
 import io.legado.app.help.config.AppConfig
-import io.legado.app.utils.ChineseUtils
-import com.github.liuyueyi.quick.transfer.constants.TransType
+import io.legado.app.constant.PreferKey
+import io.legado.app.utils.getPrefBoolean
+import io.legado.app.utils.putPrefBoolean
+import io.legado.app.utils.getPrefInt
+import io.legado.app.utils.putPrefInt
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -127,7 +132,12 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
     val ink = if (AppConfig.isEInkMode) Color.Black else io.legado.app.ui.main.Ink
     val jade = if (AppConfig.isEInkMode) Color.Black else io.legado.app.ui.main.Jade
     var panel by remember(state.url) { mutableIntStateOf(-1) }
-    var tab by androidx.compose.runtime.saveable.rememberSaveable(state.url) { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    var tab by rememberSaveable { mutableIntStateOf(context.getPrefInt("readerLastTypographyTab", 0)) }
+    fun chooseTypographyTab(value: Int) {
+        tab = validTypographyTab(value)
+        context.putPrefInt("readerLastTypographyTab", tab)
+    }
     var sliding by remember(state.url,state.index,state.max) { mutableStateOf<Float?>(null) }
     var undo by remember(state.url) { mutableStateOf<Pair<Int, Int>?>(null) }
     LaunchedEffect(undo) {
@@ -228,7 +238,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                     Row {
                         tool("目录", R.drawable.ic_toc) { actions(0) }
                         tool("亮度", R.drawable.ic_daytime) { panel = 1 }
-                        tool("排版", null) { tab = if (AppConfig.isEInkMode) 0 else 5; panel = 2 }
+                        tool("排版", null) { tab = validTypographyTab(context.getPrefInt("readerLastTypographyTab", 0)); panel = 2 }
                         tool(if (state.nightTheme) "日间" else "夜间",
                             if (state.nightTheme) R.drawable.ic_daytime else R.drawable.ic_brightness) { actions(6) }
                         tool(if (state.playing) "听书" else "朗读",
@@ -283,7 +293,7 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                         Text(if(state.automatic) "自动" else "${(light/2.55f).roundToInt()}%",fontSize = 14.sp)
                                     }
                                 }
-                                2 -> TypographyPanel(::open, tab, { tab = it }, compact = adjustable && !expanded,
+                                2 -> TypographyPanel(::open, tab, ::chooseTypographyTab, compact = adjustable && !expanded,
                                     expand = { expanded = !expanded })
                                 3 -> AutoPageSpeed()
                             }
@@ -316,7 +326,10 @@ private fun refreshStyle() {
     ReadBookConfig.save()
 }
 
-internal val typographyTitles = listOf("字体设置", "背景与配色", "页面布局", "翻页动画", "高亮", "阅读主题")
+internal val typographyTitles = listOf("字体设置", "背景与配色", "页面布局", "翻页设置", "高亮", "阅读主题")
+// Keep stable tab ids, including for callers opening an individual setting directly.
+private fun typographyTabs() = if (AppConfig.isEInkMode) listOf(0, 2, 1, 4, 3) else listOf(0, 2, 1, 4, 3, 5)
+private fun validTypographyTab(tab: Int) = tab.takeIf { it in typographyTabs() } ?: 0
 
 @Composable
 private fun AutoPageSpeed() {
@@ -338,7 +351,7 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
     var revision by remember { mutableIntStateOf(0) }
     Column {
         if (!global) {
-            val tabs = if (AppConfig.isEInkMode) listOf(0, 1, 2, 3, 4) else listOf(5, 0, 1, 2, 4, 3)
+            val tabs = typographyTabs()
             val names = listOf("字体", "配色", "布局", "翻页", "高亮", "主题")
             ReaderTabs(tabs.map { names[it] }, tabs.indexOf(tab), Modifier.fillMaxWidth()) { select(tabs[it]) }
         }
@@ -361,17 +374,7 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                                 Modifier.widthIn(max = 142.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = jade)
                             Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(20.dp))
                         }
-                        HorizontalDivider(color = jade.copy(.12f))
-                        var face by remember { mutableIntStateOf(ReadBookConfig.config.titleFace) }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("标题字体", Modifier.weight(1f))
-                            ReaderTabs(listOf("正文", "衬线", "黑体"), face, Modifier.fillMaxWidth(.68f)) {
-                                face = it
-                                ReadBookConfig.config.titleFace = it
-                                refreshStyle()
-                            }
-                        }
-                        StyleControl("字号", ReadBookConfig.textSize, 5..60, onPreview = { sampleSize = it }) { ReadBookConfig.textSize = it }
+                        StyleControl("正文字号", ReadBookConfig.textSize, 5..60, onPreview = { sampleSize = it }) { ReadBookConfig.textSize = it }
                         Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("字重", Modifier.weight(1f))
                             val values = listOf(2, 0, 1)
@@ -382,28 +385,31 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                             }
                         }
                     }
+                    StyleGroup {
+                        var face by remember { mutableIntStateOf(ReadBookConfig.config.titleFace) }
+                        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("标题字体", Modifier.weight(1f))
+                            ReaderTabs(listOf("正文", "衬线", "黑体"), face, Modifier.fillMaxWidth(.68f)) {
+                                face = it
+                                ReadBookConfig.config.titleFace = it
+                                refreshStyle()
+                            }
+                        }
+                        StyleControl("字号增量", ReadBookConfig.titleSize, 0..10, { "+$it" }) {
+                            ReadBookConfig.titleSize = it
+                        }
+                    }
                     if (!global) {
-                        Text(if (compact) "更多字体设置  ﹀" else "收起字体设置  ︿",
+                        Text(if (compact) "预览与恢复默认  ﹀" else "收起预览  ︿",
                             Modifier.align(Alignment.CenterHorizontally).inkClick { expand() }
                                 .padding(horizontal = 24.dp, vertical = 8.dp), color = jade)
                     }
                     if (!compact) {
-                    StyleGroup {
-                        var conversion by remember { mutableIntStateOf(AppConfig.chineseConverterType) }
-                        Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("简繁转换", Modifier.weight(1f), fontSize = 14.sp)
-                            ReaderTabs(listOf("原文", "简体", "繁体"), conversion, Modifier.fillMaxWidth(.68f)) {
-                                conversion = it
-                                AppConfig.chineseConverterType = it
-                                ChineseUtils.unLoad(*TransType.entries.toTypedArray())
-                                postEvent(EventBus.UP_CONFIG, arrayListOf(5))
-                            }
-                        }
-                    }
                     TextButton({
                         val defaults = ReadBookConfig.Config()
                         with(ReadBookConfig) {
                             config.titleFace = defaults.titleFace
+                            titleSize = defaults.titleSize
                             textFont = defaults.textFont
                             textBold = defaults.textBold
                             textSize = defaults.textSize
@@ -438,6 +444,54 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                             revision++
                             refreshStyle()
                         }, Modifier.align(Alignment.CenterHorizontally)) { Text("恢复默认间距") }
+                        HorizontalDivider(color = jade.copy(.12f))
+                        CollapsedLayoutGroup("对齐与正文样式") {
+                            Text("以下对齐设置适用于全部书籍", color = LocalContentColor.current.copy(.65f), fontSize = 12.sp)
+                            LayoutPreference("中文排版优化", PreferKey.useZhLayout)
+                            LayoutPreference("两端对齐", PreferKey.textFullJustify, true)
+                            LayoutPreference("底部对齐", PreferKey.textBottomJustify, true)
+                            if (ReadBook.book?.isImage != true) {
+                                HorizontalDivider(color = jade.copy(.12f))
+                                var underline by remember { mutableStateOf(ReadBookConfig.config.underline) }
+                                Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("正文下划线", Modifier.weight(1f), fontSize = 14.sp)
+                                    InkToggle(underline) {
+                                        underline = it
+                                        ReadBookConfig.config.underline = it
+                                        ReadBookConfig.save()
+                                        postEvent(EventBus.UP_CONFIG, arrayListOf(6, 9, 11))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    StyleGroup {
+                        CollapsedLayoutGroup("章节标题") {
+                            var mode by remember { mutableIntStateOf(ReadBookConfig.titleMode) }
+                            ReaderTabs(listOf("靠左", "居中", "隐藏"), mode, Modifier.fillMaxWidth()) {
+                                mode = it
+                                ReadBookConfig.titleMode = it
+                                refreshStyle()
+                            }
+                            if (mode != 2) {
+                                var ornament by remember { mutableStateOf(ReadBookConfig.config.inkTitle) }
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("水墨标题装饰", Modifier.weight(1f))
+                                    InkToggle(ornament) {
+                                        ornament = it
+                                        ReadBookConfig.config.inkTitle = it
+                                        ReadBookConfig.save()
+                                        postEvent(EventBus.UP_CONFIG, arrayListOf(5, 6, 9, 11))
+                                    }
+                                }
+                                StyleControl("标题上距", ReadBookConfig.titleTopSpacing, 0..100) {
+                                    ReadBookConfig.titleTopSpacing = it
+                                }
+                                StyleControl("标题下距", ReadBookConfig.titleBottomSpacing, 0..100) {
+                                    ReadBookConfig.titleBottomSpacing = it
+                                }
+                            }
+                        }
                     }
                     ReaderLayoutCards(open)
                 }
@@ -473,6 +527,32 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun CollapsedLayoutGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().inkClick { expanded = !expanded }.heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Icon(painterResource(R.drawable.ic_arrow_right), if (expanded) "收起" else "展开",
+            Modifier.size(18.dp).rotate(if (expanded) 90f else 0f), tint = MaterialTheme.colorScheme.primary)
+    }
+    if (expanded) Column(verticalArrangement = Arrangement.spacedBy(5.dp), content = content)
+}
+
+@Composable
+private fun LayoutPreference(label: String, key: String, default: Boolean = false) {
+    val context = LocalContext.current
+    var checked by remember(key) { mutableStateOf(context.getPrefBoolean(key, default)) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), fontSize = 14.sp)
+        InkToggle(checked) {
+            checked = it
+            context.putPrefBoolean(key, it)
+            postEvent(EventBus.UP_CONFIG, arrayListOf(5))
         }
     }
 }

@@ -20,7 +20,7 @@ import io.legado.app.help.config.ReadTipConfig as Tips
 
 class TipConfigDialog : ReaderPagePanel() {
     override val panelTitle = "页眉与页脚"
-    override val sections = listOf("页眉", "页脚", "标题", "配色")
+    override val sections = listOf("页眉", "页脚", "样式")
     private val slots = listOf(
         Tips::tipHeaderLeft, Tips::tipHeaderMiddle, Tips::tipHeaderRight,
         Tips::tipFooterLeft, Tips::tipFooterMiddle, Tips::tipFooterRight
@@ -31,34 +31,6 @@ class TipConfigDialog : ReaderPagePanel() {
         when (tab) {
             0, 1 -> Positions(tab, revision)
             2 -> {
-                Text("章节标题", fontWeight = FontWeight.Medium)
-                ReaderTabs(listOf("靠左", "居中", "隐藏"), ReadBookConfig.titleMode, Modifier.fillMaxWidth()) {
-                    ReadBookConfig.titleMode = it
-                    update(5)
-                }
-                if (ReadBookConfig.titleMode != 2) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("水墨标题装饰", Modifier.weight(1f))
-                        InkToggle(ReadBookConfig.config.inkTitle) {
-                            ReadBookConfig.config.inkTitle = it
-                            update(5)
-                        }
-                    }
-                    PageMeasure("字号增量", ReadBookConfig.titleSize, 10) {
-                        ReadBookConfig.titleSize = it
-                        update(8, 5)
-                    }
-                    PageMeasure("标题上距", ReadBookConfig.titleTopSpacing, 100) {
-                        ReadBookConfig.titleTopSpacing = it
-                        update(8, 5)
-                    }
-                    PageMeasure("标题下距", ReadBookConfig.titleBottomSpacing, 100) {
-                        ReadBookConfig.titleBottomSpacing = it
-                        update(8, 5)
-                    }
-                }
-            }
-            3 -> {
                 val config = ReadBookConfig.config
                 PageMeasure("字号", config.inkTipsSize.coerceIn(9, 18), 18, 9) {
                     config.inkTipsSize = it.coerceAtLeast(9)

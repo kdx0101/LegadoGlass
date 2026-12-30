@@ -38,6 +38,7 @@ internal fun HighlightPanel() {
     var rule by remember { mutableIntStateOf(0) }
     var styles by remember { mutableStateOf(ReaderHighlight.styles) }
     var options by remember { mutableStateOf(ReaderHighlight.protection) }
+    var advanced by remember { mutableStateOf(false) }
     fun applyOptions(next: ReaderHighlight.Protection) {
         options = next
         ReaderHighlight.setOptions(next)
@@ -109,8 +110,12 @@ internal fun HighlightPanel() {
         }
         val custom = style.mode == 2 && style.gradient == HighlightGradient.CUSTOM
         ColorStopEditor(rule, style, palette, ::save)
-        if (style.mode != 0) {
-            var advanced by remember { mutableStateOf(false) }
+        Text(if (custom) "点选色点换色或删除，添加会插在选中点之后" else if (rule == 0) "匹配同段的 “ ”、‘ ’、「 」、 『 』 和英文双引号" else if (rule == 1) "识别同段成对的【】及其中的文字" else "同段内优先高亮自定义内容，所有自定义规则共用此配色",
+            color = ink.copy(.72f), fontSize = 12.sp)
+        if (styles.any { it.mode != 0 }) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(.12f))
+            Text("高亮显示设置 · 所有规则共用", fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.primary)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("智能背景适配", Modifier.weight(1f), fontSize = 14.sp)
                 io.legado.app.ui.main.InkToggle(options.adaptive) { applyOptions(options.copy(adaptive = it)) }
@@ -124,15 +129,13 @@ internal fun HighlightPanel() {
                         Text("微阴影", Modifier.weight(1f))
                         io.legado.app.ui.main.InkToggle(options.shadow) { applyOptions(options.copy(shadow = it)) }
                     }
-                    Text("对比度保护", fontSize = 14.sp)
+                    Text("高亮对比度保护", fontSize = 14.sp)
                     ReaderTabs(listOf("关闭", "柔和", "标准", "清晰"), options.level, Modifier.fillMaxWidth()) {
                         applyOptions(options.copy(level = it))
                     }
                 }
             }
         }
-        Text(if (custom) "点选色点换色或删除，添加会插在选中点之后" else if (rule == 0) "匹配同段的 “ ”、‘ ’、「 」、 『 』 和英文双引号" else if (rule == 1) "识别同段成对的【】及其中的文字" else "同段内优先高亮自定义内容，所有自定义规则共用此配色",
-            color = ink.copy(.72f), fontSize = 12.sp)
     }
 }
 

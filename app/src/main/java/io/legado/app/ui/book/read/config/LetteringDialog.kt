@@ -15,11 +15,15 @@ import io.legado.app.utils.postEvent
 
 class LetteringDialog : ReaderPagePanel() {
     override val panelTitle get() = "文字配色 · " + palettePeriod()
-    override val sections = listOf("正文", "章节标题", "标题装饰")
+    override val sections = listOf("正文", "章节标题", "标题装饰", "显示")
 
     @Composable
     override fun Controls(tab: Int, revision: Int) {
-        LetteringControls(tab, showPreview = true) { flags -> update(*flags) }
+        if (tab == 3) {
+            val config = ReadBookConfig.durConfig
+            val scheme = LetteringScheme.decode(config.currentLettering, config.curTextColor(), LetteringPaint.palette())
+            LetteringProtectionControl(config, scheme) { flags -> update(*flags) }
+        } else LetteringControls(tab, showPreview = true) { flags -> update(*flags) }
     }
 }
 
@@ -31,15 +35,10 @@ internal fun LetteringControls(tab: Int, showPreview: Boolean = true, onChanged:
     var scheme by remember(config.currentLettering, config.curTextColor()) {
         mutableStateOf(LetteringScheme.decode(config.currentLettering, config.curTextColor(), palette))
     }
-    var ornament by remember(config, ReadBookConfig.config.inkTitle) {
-        mutableStateOf(ReadBookConfig.config.inkTitle)
-    }
+    val ornament = ReadBookConfig.config.inkTitle
     fun commit(next: LetteringScheme) {
         scheme = next
-        config.setCurTextColor(next.colors(0, palette).first())
-        config.currentLettering = next.encode()
-        onChanged(intArrayOf(2, 9, 6, 11))
-        if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+        writeLetteringScheme(config, next, onChanged)
     }
     val style = scheme.slots[tab]
     fun save(next: HighlightStyle) {
@@ -47,16 +46,6 @@ internal fun LetteringControls(tab: Int, showPreview: Boolean = true, onChanged:
     }
     if (showPreview) ReadingColorPreview(config, ReadBookConfig.config,
         showDecoration = ornament || tab == 2, scheme = scheme)
-    if (tab == 2) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("显示标题装饰", Modifier.weight(1f), fontSize = 14.sp)
-            InkToggle(ornament) {
-                ornament = it
-                ReadBookConfig.config.inkTitle = it
-                onChanged(intArrayOf(9, 6, 11))
-            }
-        }
-    }
     val modes = when (tab) {
         0 -> listOf("单色", "渐变")
         1 -> listOf("跟随正文", "单色", "渐变")
@@ -69,13 +58,29 @@ internal fun LetteringControls(tab: Int, showPreview: Boolean = true, onChanged:
         Text("点选色点换色，新增颜色会插入选中点之后",
             color = LocalContentColor.current.copy(.72f), fontSize = 12.sp)
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("文字对比度保护", Modifier.weight(1f), fontSize = 14.sp)
-        InkToggle(scheme.protect) { commit(scheme.copy(protect = it)) }
-    }
     Text(when {
-        tab == 2 && !ornament -> "装饰仅供预览，开启后才会出现在章节标题下方"
+        tab == 2 && !ornament -> "装饰仅供预览，可在布局 → 章节标题开启"
         tab != 0 && ReadBookConfig.titleMode == 2 -> "章节标题已隐藏，可在布局中恢复显示"
         else -> paletteScopeHint()
     }, fontSize = 12.sp, color = LocalContentColor.current.copy(.68f))
+}
+
+private fun writeLetteringScheme(config: ReadBookConfig.Config, scheme: LetteringScheme, onChanged: (IntArray) -> Unit) {
+    config.setCurTextColor(scheme.colors(0, LetteringPaint.palette()).first())
+    config.currentLettering = scheme.encode()
+    onChanged(intArrayOf(2, 9, 6, 11))
+    if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+}
+
+@Composable
+internal fun LetteringProtectionControl(config: ReadBookConfig.Config, scheme: LetteringScheme, onChanged: (IntArray) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("文字对比度保护", fontSize = 14.sp)
+            Text("正文、章节标题及装饰共用", fontSize = 12.sp, color = LocalContentColor.current.copy(.65f))
+        }
+        InkToggle(scheme.protect) {
+            writeLetteringScheme(config, scheme.copy(protect = it), onChanged)
+        }
+    }
 }

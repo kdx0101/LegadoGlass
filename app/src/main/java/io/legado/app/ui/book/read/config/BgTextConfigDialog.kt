@@ -30,7 +30,6 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.http.newCallResponseBody
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.lib.dialogs.SelectItem
-import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.*
 import io.legado.app.ui.file.HandleFileContract
 import io.legado.app.ui.main.*
@@ -313,15 +312,6 @@ class BgTextConfigDialog : ReaderPagePanel() {
                 config.setCurStatusIconDark(it)
                 (activity as? ReadBookActivity)?.upSystemUiVisibility()
                 changed(2)
-            }
-        }
-        if (ReadBook.book?.isImage != true) {
-            Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("正文下划线", Modifier.weight(1f))
-                InkToggle(layout.underline) {
-                    layout.underline = it
-                    changed(6, 9, 11)
-                }
             }
         }
     }

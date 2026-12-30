@@ -38,6 +38,9 @@ import io.legado.app.utils.getPrefString
 import io.legado.app.utils.postEvent
 import io.legado.app.utils.putPrefBoolean
 import io.legado.app.utils.putPrefString
+import io.legado.app.ui.book.read.ReaderTabs
+import io.legado.app.utils.ChineseUtils
+import com.github.liuyueyi.quick.transfer.constants.TransType
 
 class MoreConfigDialog : ReaderPagePanel() {
     override val panelTitle = "阅读偏好"
@@ -111,10 +114,17 @@ class MoreConfigDialog : ReaderPagePanel() {
                 }
             }
             2 -> {
-                Group("文字对齐") {
-                    Toggle("中文排版优化", PreferKey.useZhLayout) { update(5) }
-                    Toggle("两端对齐", PreferKey.textFullJustify, true) { update(5) }
-                    Toggle("底部对齐", PreferKey.textBottomJustify, true) { update(5) }
+                Group("文字转换") {
+                    var conversion by remember { mutableIntStateOf(AppConfig.chineseConverterType) }
+                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("简繁转换", Modifier.weight(1f), color = Ink, fontSize = 15.sp)
+                        ReaderTabs(listOf("原文", "简体", "繁体"), conversion, Modifier.fillMaxWidth(.68f)) {
+                            conversion = it
+                            AppConfig.chineseConverterType = it
+                            ChineseUtils.unLoad(*TransType.entries.toTypedArray())
+                            update(5)
+                        }
+                    }
                 }
                 Group("选文与插图") {
                     if (Toggle("允许选择文字", PreferKey.textSelectAble, true) {

@@ -28,6 +28,7 @@ import io.legado.app.constant.EventBus
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.config.LetteringControls
+import io.legado.app.ui.book.read.config.LetteringProtectionControl
 import io.legado.app.ui.book.read.config.PageMeasure
 import io.legado.app.ui.main.inkClick
 import io.legado.app.utils.getMeanColor
@@ -178,6 +179,8 @@ internal fun ReaderPalettePanel(open: (Int) -> Unit, onThemes: () -> Unit) {
                     PaletteColorRow(name, label, colors) { editing = i }
                     HorizontalDivider(color = jade.copy(.13f))
                 }
+                LetteringProtectionControl(config, scheme) { flags -> changed(*flags) }
+                HorizontalDivider(color = jade.copy(.13f))
                 val background = if (config.curBgType() == 0) runCatching {
                     android.graphics.Color.parseColor(config.curBgStr())
                 }.getOrDefault(ReadBookConfig.bgMeanColor) else ReadBookConfig.bgMeanColor
