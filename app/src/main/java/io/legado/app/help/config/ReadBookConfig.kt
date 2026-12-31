@@ -496,9 +496,12 @@ object ReadBookConfig {
             config.showFooterLine = value
         }
 
-    fun getExportConfig(): Config {
-        val exportConfig = durConfig.copy()
-        if (shareLayout && ReadingThemes.active == null) {
+    fun getExportConfig(): Config = getExportConfig(ReadingColorPeriod.current())
+
+    internal fun getExportConfig(period: ReadingColorPeriod): Config {
+        val preset = ReadingThemes.forPeriod(period)
+        val exportConfig = (preset?.config ?: getConfig(paletteStyleIndex(period))).copy()
+        if (shareLayout && preset == null) {
             exportConfig.inkTitle = shareConfig.inkTitle
             exportConfig.inkProgress = shareConfig.inkProgress
             exportConfig.inkTipsSize = shareConfig.inkTipsSize

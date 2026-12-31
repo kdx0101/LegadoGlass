@@ -25,7 +25,9 @@ import io.legado.app.help.config.ReadTipConfig as Tips
 
 class TipConfigDialog : ReaderPagePanel() {
     override val panelTitle = "页眉与页脚"
-    override val sections = listOf("页眉", "页脚", "样式")
+    override val sections = listOf("页眉", "页脚")
+    // Keep the appearance editing target when switching header/footer tabs.
+    private var editingPeriod by mutableStateOf<ReadingColorPeriod?>(null)
     private val slots = listOf(
         Tips::tipHeaderLeft, Tips::tipHeaderMiddle, Tips::tipHeaderRight,
         Tips::tipFooterLeft, Tips::tipFooterMiddle, Tips::tipFooterRight
@@ -33,39 +35,56 @@ class TipConfigDialog : ReaderPagePanel() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        editingPeriod = savedInstanceState?.getString("tipAppearancePeriod")?.let {
+            runCatching { ReadingColorPeriod.valueOf(it) }.getOrNull()
+        } ?: ReadingColorPeriod.current()
         childFragmentManager.setFragmentResultListener(FontSelectDialog.TIP_FONT_CHANGED, this) { _, _ ->
             update(2, 10, 5, 6)
         }
     }
 
-    @Composable
-    override fun Controls(tab: Int, revision: Int) {
-        when (tab) {
-            0, 1 -> Positions(tab, revision)
-            2 -> AppearanceControls(revision)
-        }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("tipAppearancePeriod", editingPeriod?.name)
     }
 
     @Composable
-    private fun AppearanceControls(revision: Int) {
+    override fun Controls(tab: Int, revision: Int) {
+        val section = tab.coerceIn(sections.indices)
+        Text("显示与内容", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        Positions(section, revision)
+        // Appearance remains available even when the corresponding tip is hidden.
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Ink.copy(.10f))
+        AppearanceControls(section == 0, revision)
+    }
+
+    @Composable
+    private fun AppearanceControls(header: Boolean, revision: Int) {
         val current = ReadingColorPeriod.current()
-        var period by remember(current) { mutableStateOf(current) }
-        var header by rememberSaveable { mutableStateOf(true) }
+        val period = if (current == ReadingColorPeriod.E_INK) current else
+            editingPeriod?.takeUnless { it == ReadingColorPeriod.E_INK } ?: current
         val config = ReadBookConfig.paletteLayout(period)
         fun save(vararg flags: Int) {
             ReadBookConfig.savePalette(period)
             update(*flags)
         }
-        PalettePeriodTabs(period) { period = it }
-        Text("当前编辑 · " + period.label + if (period != current) "（不切换阅读模式）" else "",
-            fontSize = 12.sp, color = Ink.copy(.65f))
-        ReaderTabs(listOf("共用样式", "独立设置"), if (config.separateTipStyles) 1 else 0,
-            Modifier.fillMaxWidth()) {
-            config.switchTipStyles(it == 1)
-            save(2, 10, 5, 6)
+        Text("样式", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        PalettePeriodTabs(period) { editingPeriod = it }
+        if (period != current) {
+            Text("仅编辑" + period.label + "样式，不切换阅读模式；上方显示和内容仍针对当前阅读。",
+                fontSize = 12.sp, color = Ink.copy(.65f))
         }
-        if (config.separateTipStyles) {
-            ReaderTabs(listOf("页眉", "页脚"), if (header) 0 else 1, Modifier.fillMaxWidth()) { header = it == 0 }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("页眉页脚共用样式")
+                Text(if (config.separateTipStyles) "正在独立编辑" + (if (header) "页眉" else "页脚")
+                    else "修改样式同时应用到页眉和页脚",
+                    fontSize = 12.sp, color = Ink.copy(.65f))
+            }
+            InkToggle(!config.separateTipStyles) { shared ->
+                config.switchTipStyles(!shared)
+                save(2, 10, 5, 6)
+            }
         }
         val target = if (config.separateTipStyles) header else null
         val style = config.tipAppearance(target)
@@ -74,11 +93,10 @@ class TipConfigDialog : ReaderPagePanel() {
             if (metricsChanged) save(2, 10, 5, 6) else save(2, 6)
         }
         key(period, target) {
-            Text("字体", fontWeight = FontWeight.Medium, fontSize = 14.sp)
             Row(Modifier.fillMaxWidth().inkClick {
                 FontSelectDialog.forTips(period, target).show(childFragmentManager, "tipFont")
             }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("选择字体", Modifier.weight(1f))
+                Text("字体", Modifier.weight(1f))
                 Text(style.customFont.ifBlank {
                     when (style.face) {
                         1 -> "系统无衬线"

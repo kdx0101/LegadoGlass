@@ -169,6 +169,13 @@ class ReadMenu @JvmOverloads constructor(
     internal fun openSourceTools() { binding.tvSourceAction.performClick() }
 
     private val dockPosition = androidx.compose.runtime.mutableStateOf(Position())
+    private val reopenTypography = androidx.compose.runtime.mutableStateOf(false)
+
+    internal fun returnToTypography() {
+        if (!isAttachedToWindow) return
+        runMenuIn(anim = false)
+        reopenTypography.value = true
+    }
 
     private fun refreshDock() {
         val slider = binding.seekReadPage
@@ -226,6 +233,8 @@ class ReadMenu @JvmOverloads constructor(
                     },
                     closeOptions = { optionsSheet.value = null },
                     preview = { binding.readerHeader.alpha = if (it) 0f else 1f },
+                    reopenTypography = reopenTypography.value,
+                    consumeReopen = { reopenTypography.value = false },
                     actions = { n ->
                         optionsSheet.value = null
                         when(n) {

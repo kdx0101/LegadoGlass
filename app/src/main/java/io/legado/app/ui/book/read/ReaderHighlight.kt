@@ -2,6 +2,7 @@ package io.legado.app.ui.book.read
 
 import androidx.core.graphics.ColorUtils
 import io.legado.app.constant.EventBus
+import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.column.TextColumn
 import io.legado.app.utils.getPrefBoolean
@@ -23,7 +24,10 @@ internal object ReaderHighlight {
     }
 
     @Volatile private var fallback = Protection()
-    val protection get() = ReadingThemes.active?.protection ?: fallback
+    val protection get() = protectionForPeriod(ReadingColorPeriod.current())
+
+    fun protectionForPeriod(period: ReadingColorPeriod) =
+        ReadingThemes.forPeriod(period)?.protection ?: fallback
 
     fun setOptions(next: Protection) {
         ReadingThemes.active?.let {
@@ -62,7 +66,13 @@ internal object ReaderHighlight {
 
     @Volatile private var dayStyles = List(3) { read(it, false) }
     @Volatile private var nightStyles = List(3) { read(it, true) }
-    val styles get() = ReadingThemes.active?.highlights ?: if (io.legado.app.help.config.AppConfig.isNightTheme) nightStyles else dayStyles
+    val styles get() = stylesForPeriod(ReadingColorPeriod.current())
+
+    fun stylesForPeriod(period: ReadingColorPeriod) =
+        ReadingThemes.forPeriod(period)?.highlights
+            ?: if (period == ReadingColorPeriod.NIGHT ||
+                (period == ReadingColorPeriod.E_INK && io.legado.app.help.config.AppConfig.isNightTheme))
+                nightStyles else dayStyles
     fun persist(rule: Int) {
         if (ReadingThemes.active != null) ReadingThemes.save()
         else {
@@ -92,7 +102,10 @@ internal object ReaderHighlight {
 
     @Volatile private var originalInput = appCtx.getPrefString("inkCustomMatches").orEmpty()
     @Volatile private var originalRules = HighlightRanges.parse(originalInput)
-    val input get() = ReadingThemes.active?.matches ?: originalInput
+    val input get() = inputForPeriod(ReadingColorPeriod.current())
+
+    fun inputForPeriod(period: ReadingColorPeriod) =
+        ReadingThemes.forPeriod(period)?.matches ?: originalInput
     private val rules get() = ReadingThemes.active?.rules ?: originalRules
     private val matchesCache = HighlightCache()
     fun matches(text: String) = matchesCache.find(text, if (!styles[2].enabled) emptyList() else rules)

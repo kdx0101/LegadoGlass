@@ -1,5 +1,6 @@
 package io.legado.app.ui.font
 
+import android.content.DialogInterface
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -8,6 +9,7 @@ import android.net.Uri
 import android.os.Bundle
 import io.legado.app.ui.main.*
 import android.view.View
+import android.view.ViewGroup
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -15,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -97,15 +100,18 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         val curFontPath = selectedPath()
         FontAdapter(requireContext(), curFontPath, this)
     }
-    private enum class FontTab { SYSTEM, IMPORTED, FOLDER }
+    private enum class FontTab { LIBRARY, FOLDER }
 
-    private var tab = FontTab.SYSTEM
+    private var tab = FontTab.LIBRARY
     private var localCount = 0
     private var listGeneration = 0
     private var importing = false
     private var pendingRemoval: FileDoc? = null
     private var removingPath: String? = null
     private var swipeHelper: ItemTouchHelper? = null
+    private var shouldReturn = false
+    private val headerAdapter by lazy { FontHeaderAdapter() }
+    private val combinedAdapter by lazy { ConcatAdapter(headerAdapter, adapter) }
 
     private val importFonts = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) importSelectedFonts(uris)
@@ -135,7 +141,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     override fun onStart() {
         super.onStart()
         inkSheet()
-        resizeFonts(if (tab == FontTab.SYSTEM) (if (role == Role.BODY) 3 else 4) else adapter.itemCount)
+        resizeFonts(adapter.itemCount)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -147,43 +153,49 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         }
         binding.folderFonts.isVisible = role == Role.BODY
         binding.toolBar.setNavigationIcon(R.drawable.ic_baseline_close)
-        binding.toolBar.setNavigationOnClickListener { dismiss() }
+        binding.toolBar.setNavigationOnClickListener { shouldReturn = true; dismiss() }
         binding.recyclerView.layoutManager = LinearLayoutManager(context)
-        binding.recyclerView.adapter = adapter
+        binding.recyclerView.adapter = combinedAdapter
 
         inkDialog(view, binding.toolBar)
-        binding.recyclerView.inkRows()
         binding.deletePanel.inkCard()
         binding.deleteLabel.setTextColor(InkPalette.text)
-        binding.fontHint.setTextColor(InkPalette.text)
-        binding.fontHint.inkCard()
         binding.deleteCancel.inkAction()
         binding.deleteConfirm.inkAction(true)
         binding.deleteCancel.setOnClickListener { clearRemoval() }
         binding.deleteConfirm.setOnClickListener { confirmRemoval() }
-        binding.systemFonts.setOnClickListener { showSystemFonts() }
-        binding.importedFonts.setOnClickListener { showImportedFonts() }
-        binding.folderFonts.setOnClickListener { showFolderFonts() }
-        binding.fontFolder.setOnClickListener {
-            if (tab == FontTab.IMPORTED) {
-                if (!importing) importFonts.launch(arrayOf("*/*"))
-            } else openFolder()
+        binding.importFonts.inkAction(true)
+        binding.folderFonts.inkAction()
+        binding.fontFolder.inkAction()
+        binding.importFonts.setOnClickListener {
+            if (!importing) importFonts.launch(arrayOf("*/*"))
         }
+        binding.folderFonts.setOnClickListener {
+            if (tab == FontTab.FOLDER) showLibrary()
+            else {
+                showFolderFonts()
+                if (getPrefString(PreferKey.fontFolder).isNullOrEmpty()) openFolder()
+            }
+        }
+        binding.fontFolder.setOnClickListener { openFolder() }
         attachSwipeToRemove()
-        val path = selectedPath()
-        val initial = savedInstanceState?.getString("fontTab")?.let {
-            runCatching { FontTab.valueOf(it) }.getOrNull()
-        } ?: when {
-            role != Role.BODY && customName().isNotEmpty() -> FontTab.IMPORTED
-            path.isEmpty() || path == "serif" -> FontTab.SYSTEM
-            ImportedFontStore.owns(requireContext(), path) -> FontTab.IMPORTED
-            else -> FontTab.FOLDER
-        }
-        when (initial) {
-            FontTab.SYSTEM -> showSystemFonts()
-            FontTab.IMPORTED -> showImportedFonts()
-            FontTab.FOLDER -> if (role == Role.BODY) showFolderFonts() else showImportedFonts()
-        }
+        // Start at the unified library; the folder action reopens the saved source.
+        if (role == Role.BODY && savedInstanceState?.getString("fontTab") == FontTab.FOLDER.name) {
+            showFolderFonts()
+        } else showLibrary()
+    }
+
+    override fun onCancel(dialog: DialogInterface) {
+        shouldReturn = true
+        super.onCancel(dialog)
+    }
+
+    override fun onDismiss(dialog: DialogInterface) {
+        val returnManager = if (shouldReturn && arguments?.getBoolean("returnTypography") == true && isAdded)
+            parentFragmentManager else null
+        shouldReturn = false
+        super.onDismiss(dialog)
+        returnManager?.setFragmentResult(RETURN_TYPOGRAPHY, Bundle())
     }
 
     override fun onDestroyView() {
@@ -204,42 +216,41 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         tab = target
         listGeneration++
         clearRemoval()
-        binding.systemFonts.inkAction(target == FontTab.SYSTEM)
-        binding.importedFonts.inkAction(target == FontTab.IMPORTED)
-        binding.folderFonts.inkAction(target == FontTab.FOLDER)
-        binding.systemFontChoices.isVisible = target == FontTab.SYSTEM
-        binding.recyclerView.isVisible = target != FontTab.SYSTEM
-        binding.fontFolder.isVisible = target != FontTab.SYSTEM
-        binding.fontFolder.text = if (target == FontTab.IMPORTED) "＋ 导入字体" else "选择文件夹"
-        binding.fontFolder.inkAction(true)
-        binding.fontFolder.isEnabled = !importing || target != FontTab.IMPORTED
-        binding.fontHint.isVisible = false
+        binding.folderFonts.text = if (target == FontTab.FOLDER) "‹ 字体库" else "文件夹"
+        binding.fontFolder.isVisible = target == FontTab.FOLDER
+        binding.importFonts.isEnabled = !importing
+        binding.importFonts.text = if (importing) "正在导入…" else "＋ 导入字体"
         localCount = 0
         adapter.setItems(emptyList())
+        headerAdapter.notifyItemChanged(0)
+        binding.recyclerView.scrollToPosition(0)
+        resizeFonts(0)
     }
 
-    private fun showImportedFonts() {
-        selectTab(FontTab.IMPORTED)
-        binding.toolBar.subtitle = "已导入字体"
-        binding.fontHint.text = "选择 TTF 或 OTF 文件，可一次导入多款。\n左滑卡片移除墨舟内的副本，不影响原文件。"
-        binding.fontHint.isVisible = true
+    private fun showLibrary() {
+        selectTab(FontTab.LIBRARY)
+        binding.toolBar.subtitle = "字体库"
         reloadImportedFonts()
     }
 
     private fun reloadImportedFonts() {
         val generation = ++listGeneration
         val ctx = requireContext().applicationContext
+        val selected = selectedPath()
         execute(scope = viewLifecycleOwner.lifecycleScope) {
-            ImportedFontStore.list(ctx).sortedWith { a, b -> a.name.cnCompare(b.name) }
+            val recent = ImportedFontStore.recent(ctx)
+            ImportedFontStore.list(ctx).sortedWith { a, b ->
+                fun rank(item: FileDoc): Int = if (item.toString() == selected) -1
+                    else recent.indexOf(item.name).takeIf { it >= 0 } ?: Int.MAX_VALUE
+                val order = rank(a).compareTo(rank(b))
+                if (order == 0) a.name.cnCompare(b.name) else order
+            }
         }.onSuccess {
-            if (tab != FontTab.IMPORTED || generation != listGeneration) return@onSuccess
+            if (tab != FontTab.LIBRARY || generation != listGeneration) return@onSuccess
             localCount = it.size
             adapter.setItems(it)
-            binding.fontHint.isVisible = true
-            binding.fontHint.text = if (it.isEmpty()) {
-                "选择 TTF 或 OTF 文件，可一次导入多款。\n左滑卡片移除墨舟内的副本，不影响原文件。"
-            } else "左滑卡片移除副本 · 原文件不受影响"
-            binding.toolBar.subtitle = "已导入字体 · ${it.size} 款"
+            headerAdapter.notifyItemChanged(0)
+            binding.toolBar.subtitle = "已导入 · ${it.size} 款"
             resizeFonts(it.size)
         }.onError {
             AppLog.put("读取导入字体失败", it)
@@ -250,8 +261,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     private fun importSelectedFonts(uris: List<Uri>) {
         if (importing || view == null) return
         importing = true
-        showImportedFonts()
-        binding.fontFolder.text = "正在导入…"
+        showLibrary()
         val ctx = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
             try {
@@ -276,9 +286,9 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
                     if (counts.second > 0) "，${counts.second} 款失败（需有效 TTF/OTF，单文件不超过 64 MB）" else "")
             } finally {
                 importing = false
-                if (isActive && view != null && tab == FontTab.IMPORTED) {
-                    binding.fontFolder.isEnabled = true
-                    binding.fontFolder.text = "＋ 导入字体"
+                if (isActive && view != null && tab == FontTab.LIBRARY) {
+                    binding.importFonts.isEnabled = true
+                    binding.importFonts.text = "＋ 导入字体"
                     reloadImportedFonts()
                 }
             }
@@ -287,8 +297,6 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
 
     private fun showFolderFonts(load: Boolean = true) {
         selectTab(FontTab.FOLDER)
-        binding.fontHint.text = "选择包含 TTF 或 OTF 字体的文件夹。\n文件夹中的字体仅供读取，不会被删除。"
-        binding.fontHint.isVisible = true
         binding.toolBar.subtitle = "文件夹字体"
         if (!load) return
         val fontPath = getPrefString(PreferKey.fontFolder)
@@ -312,8 +320,9 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         swipeHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT) {
             override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
+                if (viewHolder.bindingAdapter !== adapter) return 0
                 val item = adapter.getItem(viewHolder.bindingAdapterPosition)
-                return if (tab == FontTab.IMPORTED && item != null &&
+                return if (tab == FontTab.LIBRARY && item != null &&
                     ImportedFontStore.owns(requireContext(), item.toString())) ItemTouchHelper.LEFT else 0
             }
 
@@ -321,6 +330,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
                 target: RecyclerView.ViewHolder): Boolean = false
 
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                if (viewHolder.bindingAdapter !== adapter) return
                 val position = viewHolder.bindingAdapterPosition
                 val item = adapter.getItem(position)
                 if (position != RecyclerView.NO_POSITION) adapter.notifyItemChanged(position)
@@ -350,7 +360,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     }
 
     override fun onFontRemove(docItem: FileDoc): Boolean {
-        if (tab != FontTab.IMPORTED) return false
+        if (tab != FontTab.LIBRARY) return false
         requestRemoval(docItem)
         return true
     }
@@ -369,7 +379,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     }
 
     private fun requestRemoval(item: FileDoc) {
-        if (tab != FontTab.IMPORTED || removingPath != null || !ImportedFontStore.owns(requireContext(), item.toString())) return
+        if (tab != FontTab.LIBRARY || removingPath != null || !ImportedFontStore.owns(requireContext(), item.toString())) return
         if (fontInUse(item)) {
             toastOnUi("该字体正在使用，请先切换其他字体")
             return
@@ -383,7 +393,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     private fun confirmRemoval() {
         val item = pendingRemoval ?: return
         clearRemoval()
-        if (tab != FontTab.IMPORTED || fontInUse(item)) return
+        if (tab != FontTab.LIBRARY || fontInUse(item)) return
         val ctx = requireContext().applicationContext
         removingPath = item.toString()
         execute(scope = viewLifecycleOwner.lifecycleScope) {
@@ -391,7 +401,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         }.onSuccess {
             removingPath = null
             toastOnUi(if (it) "已移除字体，原文件不受影响" else "移除失败")
-            if (tab == FontTab.IMPORTED) reloadImportedFonts()
+            if (tab == FontTab.LIBRARY) reloadImportedFonts()
         }.onError {
             removingPath = null
             toastOnUi("移除字体失败")
@@ -401,43 +411,86 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     private fun resizeFonts(count: Int) {
         if (dialog?.isShowing != true) return
         val height = resources.configuration.screenHeightDp.coerceAtLeast(1)
-        setLayout(1f, ((230 + count.coerceIn(1, 8) * 84).toFloat() / height).coerceIn(.42f, .84f))
+        val fixed = if (tab == FontTab.LIBRARY) 320 else 220
+        setLayout(1f, ((fixed + count.coerceIn(1, 8) * 84).toFloat() / height).coerceIn(.48f, .84f))
     }
 
-    /** Keep the system font choices in this window, not an activity dialog behind it. */
-    private fun showSystemFonts() {
-        selectTab(FontTab.SYSTEM)
-        binding.toolBar.subtitle = "系统字体"
-        val selected = selectedSystemIndex()
-        binding.systemFontList.removeAllViews()
-        val names = if (role == Role.BODY) resources.getStringArray(R.array.system_typefaces).toList()
-            else listOf("跟随正文", "系统无衬线", "系统衬线", "系统等宽")
-        names.forEachIndexed { index, name ->
-            val row = TextView(requireContext()).apply {
-                text = (if (index == selected) "✓ " else "") + name + "\n山色入墨，湖光照书。 123"
-                inkAction(index == selected)
-                gravity = Gravity.CENTER_VERTICAL
-                setSingleLine(false)
-                textSize = 15f
-                minHeight = 64.dpToPx()
-                setLineSpacing(3.dpToPx().toFloat(), 1f)
-                typeface = if (role == Role.BODY) when (index) {
-                    1 -> Typeface.SERIF
-                    2 -> Typeface.MONOSPACE
-                    else -> Typeface.SANS_SERIF
-                } else when (index) {
-                    0 -> io.legado.app.ui.book.read.page.provider.ChapterProvider.typeface
-                    2 -> Typeface.SERIF
-                    3 -> Typeface.MONOSPACE
-                    else -> Typeface.SANS_SERIF
-                }
-                setOnClickListener { applySystem(index) }
-            }
-            binding.systemFontList.addView(row, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 8.dpToPx() })
+    private class HeaderHolder(val column: LinearLayout) : RecyclerView.ViewHolder(column)
+
+    /** One scrolling list: compact system choices first, imported previews immediately below. */
+    private inner class FontHeaderAdapter : RecyclerView.Adapter<HeaderHolder>() {
+        override fun getItemCount() = 1
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): HeaderHolder {
+            return HeaderHolder(LinearLayout(parent.context).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                setPadding(14.dpToPx(), 2.dpToPx(), 14.dpToPx(), 2.dpToPx())
+            })
         }
-        resizeFonts(names.size)
+
+        override fun onBindViewHolder(holder: HeaderHolder, position: Int) = holder.column.run {
+            removeAllViews()
+            fun heading(text: String, description: String = "") {
+                addView(TextView(context).apply {
+                    this.text = text
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(InkPalette.text)
+                    setPadding(4.dpToPx(), 9.dpToPx(), 4.dpToPx(), 5.dpToPx())
+                })
+                if (description.isNotEmpty()) addView(TextView(context).apply {
+                    this.text = description
+                    textSize = 12f
+                    setTextColor(InkPalette.text)
+                    alpha = .76f
+                    setPadding(4.dpToPx(), 0, 4.dpToPx(), 5.dpToPx())
+                })
+            }
+            if (tab == FontTab.FOLDER) {
+                heading("文件夹字体 · $localCount 款", "只读取文件夹中的字体，不会删除原文件。")
+                return@run
+            }
+            heading("系统字体")
+            val selected = selectedSystemIndex()
+            val names = if (role == Role.BODY) resources.getStringArray(R.array.system_typefaces).toList()
+                else listOf("跟随正文", "系统无衬线", "系统衬线", "系统等宽")
+            names.indices.chunked(2).forEach { indices ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                indices.forEachIndexed { column, index ->
+                    val choice = TextView(context).apply {
+                        text = (if (index == selected) "✓ " else "") + names[index] + "\n山色入墨 123"
+                        inkAction(index == selected)
+                        gravity = Gravity.CENTER
+                        setSingleLine(false)
+                        textSize = 14f
+                        minHeight = 56.dpToPx()
+                        typeface = if (role == Role.BODY) when (index) {
+                            1 -> Typeface.SERIF
+                            2 -> Typeface.MONOSPACE
+                            else -> Typeface.SANS_SERIF
+                        } else when (index) {
+                            0 -> io.legado.app.ui.book.read.page.provider.ChapterProvider.typeface
+                            2 -> Typeface.SERIF
+                            3 -> Typeface.MONOSPACE
+                            else -> Typeface.SANS_SERIF
+                        }
+                        setOnClickListener { applySystem(index) }
+                    }
+                    row.addView(choice, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (column > 0) marginStart = 8.dpToPx()
+                    })
+                }
+                if (indices.size == 1) row.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
+                addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = 6.dpToPx()
+                })
+            }
+            heading("已导入 · $localCount 款", if (localCount == 0)
+                "支持 TTF / OTF 多选导入" else "最近使用优先 · 左滑移除副本，原文件不受影响")
+        }
     }
 
     private fun applySystem(index: Int) {
@@ -463,6 +516,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
             }
             saveAuxiliary()
         }
+        shouldReturn = true
         dismissAllowingStateLoss()
     }
 
@@ -516,7 +570,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
             if (tab != FontTab.FOLDER || generation != listGeneration) return@onSuccess
             localCount = it.size
             adapter.setItems(it)
-            binding.fontHint.isVisible = it.isEmpty()
+            headerAdapter.notifyItemChanged(0)
             binding.toolBar.subtitle = "文件夹字体 · ${it.size} 款"
             resizeFonts(it.size)
         }.onError {
@@ -549,7 +603,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
 
     override fun onFontSelect(docItem: FileDoc) {
         if (docItem.toString() == removingPath ||
-            (tab == FontTab.IMPORTED && docItem.asFile()?.isFile != true)) {
+            (tab == FontTab.LIBRARY && docItem.asFile()?.isFile != true)) {
             toastOnUi("字体已移除或正在移除")
             return
         }
@@ -572,6 +626,8 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
             }
             host.selectFont(docItem.toString())
         }
+        if (tab == FontTab.LIBRARY) ImportedFontStore.recordRecent(requireContext(), docItem.name)
+        shouldReturn = true
         dismissAllowingStateLoss()
     }
 
@@ -580,9 +636,14 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
 
     companion object {
         const val TIP_FONT_CHANGED = "tipFontChanged"
+        const val RETURN_TYPOGRAPHY = "fontReturnTypography"
+
+        fun forBody() = FontSelectDialog().apply {
+            arguments = Bundle().apply { putBoolean("returnTypography", true) }
+        }
 
         fun forTitle() = FontSelectDialog().apply {
-            arguments = Bundle().apply { putString("fontRole", Role.TITLE.name) }
+            arguments = Bundle().apply { putString("fontRole", Role.TITLE.name); putBoolean("returnTypography", true) }
         }
 
         fun forTips(period: ReadingColorPeriod, header: Boolean?) = FontSelectDialog().apply {

@@ -4,26 +4,34 @@ import android.content.Context
 import android.graphics.Typeface
 import android.os.Build
 import android.view.ViewGroup
-import io.legado.app.base.adapter.ItemViewHolder
-import io.legado.app.base.adapter.RecyclerAdapter
+import android.view.LayoutInflater
+import androidx.recyclerview.widget.RecyclerView
+import io.legado.app.ui.main.inkCard
 import io.legado.app.constant.AppLog
 import io.legado.app.databinding.ItemFontBinding
 import io.legado.app.utils.*
 
-class FontAdapter(context: Context, private val curFilePath: String, val callBack: CallBack) :
-    RecyclerAdapter<FileDoc, ItemFontBinding>(context) {
+class FontAdapter(private val context: Context, private val curFilePath: String, val callBack: CallBack) :
+    RecyclerView.Adapter<FontAdapter.Holder>() {
 
-    override fun getViewBinding(parent: ViewGroup): ItemFontBinding {
-        return ItemFontBinding.inflate(inflater, parent, false)
+    class Holder(val binding: ItemFontBinding) : RecyclerView.ViewHolder(binding.root)
+    private var items: List<FileDoc> = emptyList()
+
+    fun setItems(value: List<FileDoc>) {
+        items = value.toList()
+        notifyDataSetChanged()
     }
 
-    override fun convert(
-        holder: ItemViewHolder,
-        binding: ItemFontBinding,
-        item: FileDoc,
-        payloads: MutableList<Any>
-    ) {
-        binding.run {
+    fun getItem(position: Int) = items.getOrNull(position)
+    override fun getItemCount() = items.size
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(ItemFontBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val item = items[position]
+        holder.binding.run {
+            root.inkCard()
             tvFont.typeface = Typeface.DEFAULT
             kotlin.runCatching {
                 val typeface: Typeface? = if (item.isContentScheme) {
@@ -46,20 +54,16 @@ class FontAdapter(context: Context, private val curFilePath: String, val callBac
             tvFont.text = "${item.name}\n山色入墨，湖光照书。 123"
             tvFont.setLineSpacing(0f, 1.25f)
             tvFont.setTextColor(io.legado.app.ui.main.InkPalette.text)
-            root.setOnClickListener { callBack.onFontSelect(item) }
-            root.setOnLongClickListener { callBack.onFontRemove(item) }
+            root.setOnClickListener {
+                getItem(holder.bindingAdapterPosition)?.let(callBack::onFontSelect)
+            }
+            root.setOnLongClickListener {
+                getItem(holder.bindingAdapterPosition)?.let(callBack::onFontRemove) ?: false
+            }
             if (item.toString() == curFilePath) {
                 ivChecked.visible()
             } else {
                 ivChecked.invisible()
-            }
-        }
-    }
-
-    override fun registerListener(holder: ItemViewHolder, binding: ItemFontBinding) {
-        holder.itemView.setOnClickListener {
-            getItem(holder.layoutPosition)?.let {
-                callBack.onFontSelect(it)
             }
         }
     }

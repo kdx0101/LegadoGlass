@@ -76,6 +76,17 @@ internal fun readingSelection(mode: Int, dark: Boolean, single: String, day: Str
         else -> single
     }
 
+/** Selection state is independent of the reader's current day/night display. */
+internal data class ReadingThemeChoice(val mode: Int, val single: String, val day: String, val night: String)
+
+internal fun chooseReadingTheme(mode: Int, period: ReadingColorPeriod, id: String,
+    single: String, day: String, night: String): ReadingThemeChoice =
+    when {
+        mode != 2 -> ReadingThemeChoice(0, id, day, night)
+        period == ReadingColorPeriod.NIGHT -> ReadingThemeChoice(2, single, day, id)
+        else -> ReadingThemeChoice(2, single, id, night)
+    }
+
 internal object ReadingThemes {
     const val FILE = "reading-themes.json"
     private val prefs = appCtx.getSharedPreferences("readingThemes", 0)
@@ -157,27 +168,43 @@ internal object ReadingThemes {
         refresh()
     }
 
-    fun choose(id: String) {
-        if (mode == 1) {
+    fun choose(id: String) = choose(id, ReadingColorPeriod.current())
+
+    fun choose(id: String, period: ReadingColorPeriod) {
+        val currentMode = mode
+        val next = chooseReadingTheme(currentMode, period, id, single, day, night)
+        if (currentMode == 1) {
             InkThemes.follow = false
             InkThemes.save()
-            timed = false
         }
-        if (!timed) single = id else if (AppConfig.isNightTheme) night = id else day = id
-        refresh()
+        timed = next.mode == 2
+        single = next.single
+        day = next.day
+        night = next.night
+        // Editing the inactive linked slot persists it without changing the live reader.
+        if (currentMode == 2 && period != ReadingColorPeriod.current()) {
+            savePreset(null)
+        } else refresh()
     }
 
-    fun snapshot(): ReadingPreset {
-        active?.let { return it }
-        return ReadingPreset("", ReadBookConfig.getExportConfig(),
-            ReaderHighlight.styles, ReaderHighlight.input, ReaderHighlight.protection)
+    fun snapshot(): ReadingPreset = snapshot(ReadingColorPeriod.current())
+
+    fun snapshot(period: ReadingColorPeriod): ReadingPreset {
+        forPeriod(period)?.let {
+            return ReadingPreset(it.id, it.config.copy(), it.highlights.toList(), it.matches, it.protection)
+        }
+        return ReadingPreset("", ReadBookConfig.getExportConfig(period),
+            ReaderHighlight.stylesForPeriod(period).toList(), ReaderHighlight.inputForPeriod(period),
+            ReaderHighlight.protectionForPeriod(period))
     }
 
     val custom get() = items.filter { it.id !in defaults }
-    fun add(preset: ReadingPreset) {
+    fun add(preset: ReadingPreset) = add(preset, ReadingColorPeriod.current())
+
+    fun add(preset: ReadingPreset, period: ReadingColorPeriod) {
         require(custom.size < 12)
         items = items + preset
-        choose(preset.id)
+        choose(preset.id, period)
     }
 
     fun rename(id: String, name: String) {

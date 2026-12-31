@@ -283,6 +283,15 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
 
     override fun onPostCreate(savedInstanceState: Bundle?) {
         super.onPostCreate(savedInstanceState)
+        supportFragmentManager.setFragmentResultListener(
+            io.legado.app.ui.font.FontSelectDialog.RETURN_TYPOGRAPHY, this
+        ) { _, _ ->
+            binding.readMenu.post {
+                if (!isFinishing && !isDestroyed && !supportFragmentManager.isStateSaved) {
+                    binding.readMenu.returnToTypography()
+                }
+            }
+        }
         viewModel.initReadBookConfig(intent)
         Looper.myQueue().addIdleHandler {
             viewModel.initData(intent)
@@ -1491,7 +1500,7 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
 
     /* 进度条跳转到指定章节 */
     fun chooseReaderFont() {
-        showDialogFragment<io.legado.app.ui.font.FontSelectDialog>()
+        showDialogFragment(io.legado.app.ui.font.FontSelectDialog.forBody())
     }
 
 

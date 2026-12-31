@@ -129,7 +129,8 @@ private fun ReaderIconAction(icon: Int, label: String, tint: Color, enabled: Boo
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Unit,
-    brightness: (Int) -> Unit, closeOptions: () -> Unit, preview: (Boolean) -> Unit, actions: (Int) -> Unit) {
+    brightness: (Int) -> Unit, closeOptions: () -> Unit, preview: (Boolean) -> Unit,
+    reopenTypography: Boolean = false, consumeReopen: () -> Unit = {}, actions: (Int) -> Unit) {
     val night = state.night && !AppConfig.isEInkMode
     val ink = if (AppConfig.isEInkMode) Color.Black else io.legado.app.ui.main.Ink
     val jade = if (AppConfig.isEInkMode) Color.Black else io.legado.app.ui.main.Jade
@@ -139,6 +140,13 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
     fun chooseTypographyTab(value: Int) {
         tab = validTypographyTab(value)
         context.putPrefInt("readerLastTypographyTab", tab)
+    }
+    LaunchedEffect(reopenTypography) {
+        if (reopenTypography) {
+            chooseTypographyTab(0)
+            panel = 2
+            consumeReopen()
+        }
     }
     var sliding by remember(state.url,state.index,state.max) { mutableStateOf<Float?>(null) }
     var undo by remember(state.url) { mutableStateOf<Pair<Int, Int>?>(null) }

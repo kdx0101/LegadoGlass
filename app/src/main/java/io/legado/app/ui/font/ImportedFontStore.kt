@@ -9,6 +9,7 @@ import io.legado.app.utils.FileDoc
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import org.json.JSONArray
 
 /**
  * Single-file imports are app-owned copies. The original SAF document is read-only
@@ -38,6 +39,21 @@ internal object ImportedFontStore {
         if (name.isBlank() || name.length > 255 || name != File(name).name || !fontName.matches(name)) return ""
         val target = File(directory(context), name)
         return target.absolutePath.takeIf { owns(context, it) }.orEmpty()
+    }
+
+    private fun preferences(context: Context) =
+        context.getSharedPreferences("readerFontLibrary", Context.MODE_PRIVATE)
+
+    fun recent(context: Context): List<String> = runCatching {
+        val array = JSONArray(preferences(context).getString("recent", "[]") ?: "[]")
+        List(array.length().coerceAtMost(8)) { array.getString(it) }
+    }.getOrDefault(emptyList())
+
+    @Synchronized
+    fun recordRecent(context: Context, name: String) {
+        if (pathForName(context, name).isEmpty()) return
+        val ordered = (listOf(name) + recent(context).filterNot { it == name }).take(8)
+        preferences(context).edit().putString("recent", JSONArray(ordered).toString()).apply()
     }
 
     private val typefaces by lazy { LruCache<String, Typeface>(8) }
@@ -122,7 +138,11 @@ internal object ImportedFontStore {
     @Synchronized
     fun remove(context: Context, path: String): Boolean {
         val removed = removeFrom(directory(context), path)
-        if (removed) typefaces.evictAll()
+        if (removed) {
+            typefaces.evictAll()
+            val ordered = recent(context).filterNot { it == File(path).name }
+            preferences(context).edit().putString("recent", JSONArray(ordered).toString()).apply()
+        }
         return removed
     }
 
