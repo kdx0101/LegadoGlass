@@ -21,7 +21,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.legado.app.constant.EventBus
+import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadingColorPeriod
+import io.legado.app.utils.postEvent
 import io.legado.app.ui.main.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
@@ -45,6 +48,7 @@ internal fun ReadingThemePanel() {
     var name by remember { mutableStateOf("") }
     var removal by remember { mutableStateOf<ReadingPreset?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var shareOriginalLayout by remember { mutableStateOf(ReadBookConfig.shareLayout) }
     fun message(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     fun edit(value: ReadingPreset, naming: Boolean = false, target: ReadingColorPeriod = period) {
         if (!naming && themes.custom.size >= 12) return message("已保存 12 套，请先删除不需要的主题")
@@ -104,17 +108,57 @@ internal fun ReadingThemePanel() {
             themes.switchMode(next)
         }
     }
-    if (themes.mode == 2) {
-        ReaderTabs(listOf("日间", "夜间"), if (editNight) 1 else 0, Modifier.fillMaxWidth()) { next ->
-            if (!busy) editNight = next == 1
+    val dayTheme = themes.forPeriod(ReadingColorPeriod.DAY)
+    val nightTheme = themes.forPeriod(ReadingColorPeriod.NIGHT)
+    // Linked mode uses the same two cards as its period selector instead of an
+    // additional set of tabs. In other modes the cards report what will be used.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(ReadingColorPeriod.DAY to dayTheme, ReadingColorPeriod.NIGHT to nightTheme).forEach { (slot, adopted) ->
+            val original = ReadBookConfig.paletteConfig(slot).name.ifBlank { "默认配色" }
+            val title = adopted?.config?.name?.ifBlank { "阅读主题" } ?: "原有排版 · $original"
+            ThemePeriodCard(slot, title, livePeriod == slot,
+                themes.mode == 2 && period == slot,
+                themes.mode == 2 && !busy, Modifier.weight(1f)) {
+                editNight = slot == ReadingColorPeriod.NIGHT
+            }
         }
     }
     val hint = when (themes.mode) {
-        1 -> "当前跟随应用主题，手动选取将切回独立设置"
-        2 -> "正在设置" + period.label + "主题 · 不切换当前阅读模式"
-        else -> "同一主题共用排版，日夜配色独立保存"
+        1 -> "随应用日夜主题切换；手动选取主题将切回独立设置"
+        2 -> "点选上方日间或夜间设置主题；不切换当前阅读模式"
+        else -> "同一阅读主题共用字体与布局，日夜背景及文字配色独立保存"
     }
     Text(hint, color = Ink.copy(.72f), fontSize = 12.sp)
+    if (themes.mode != 0 && dayTheme != null && nightTheme != null) {
+        Text(if (dayTheme.id == nightTheme.id) "日夜共用同一主题的字体与布局，背景与文字配色分别保存"
+            else "日夜分别使用各自主题的字体与布局，背景与文字配色分别保存",
+            color = Ink.copy(.65f), fontSize = 12.sp)
+    }
+    if (dayTheme == null || nightTheme == null) {
+        Row(Modifier.fillMaxWidth()
+            .background(Jade.copy(.055f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("原有配色共用排版", fontSize = 14.sp)
+                Text(if (shareOriginalLayout) "原有配色共用字体与布局；日夜配色独立"
+                    else "原有配色按各套方案保存字体与布局",
+                    color = Ink.copy(.65f), fontSize = 12.sp)
+            }
+            InkToggle(shareOriginalLayout) {
+                if (!busy) {
+                    shareOriginalLayout = it
+                    ReadBookConfig.shareLayout = it
+                    ReadBookConfig.save()
+                    if (ReadingThemes.active == null) {
+                        postEvent(EventBus.UP_CONFIG, arrayListOf(1, 2, 8, 10, 5, 9, 11))
+                        postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+                    }
+                }
+            }
+        }
+    }
     Scene.entries.chunked(3).forEach { group ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             group.forEach { scene ->
@@ -216,6 +260,26 @@ internal fun ReadingThemePanel() {
             themes.remove(item.id)
             removal = null
         }
+    }
+}
+
+@Composable
+private fun ThemePeriodCard(
+    period: ReadingColorPeriod, title: String, live: Boolean, selected: Boolean,
+    editable: Boolean, modifier: Modifier, click: () -> Unit
+) {
+    val shape = RoundedCornerShape(14.dp)
+    val action = if (editable) Modifier.selectable(selected = selected, onClick = click) else Modifier
+    Column(modifier.clip(shape).background(Jade.copy(if (selected) .14f else .055f))
+        .border(if (selected) 2.dp else 1.dp, Jade.copy(if (selected) 1f else .2f), shape)
+        .then(action).padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(period.label + if (live) " · 正在阅读" else "",
+            fontSize = 12.sp, color = if (selected || live) Jade else Ink.copy(.7f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, fontSize = 14.sp, color = Ink,
+            fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 

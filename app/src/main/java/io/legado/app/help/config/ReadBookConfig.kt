@@ -50,6 +50,14 @@ enum class ReadingColorPeriod(val label: String) {
     }
 }
 
+/** Reference equality is intentional: two value-equal themes can be independent. */
+internal fun paletteRefreshRequired(
+    edited: ReadingColorPeriod,
+    live: ReadingColorPeriod,
+    editedLayout: Any? = null,
+    liveLayout: Any? = null
+): Boolean = edited == live || (editedLayout != null && editedLayout === liveLayout)
+
 /** 阅读界面配置 */
 @Suppress("ConstPropertyName")
 @Keep
@@ -135,6 +143,10 @@ object ReadBookConfig {
 
     fun save() {
         if (ReadingThemes.active != null) ReadingThemes.save()
+        saveOriginalConfigs()
+    }
+
+    private fun saveOriginalConfigs() {
         Coroutine.async {
             synchronized(this) {
                 GSON.toJson(configList).let {
@@ -165,10 +177,13 @@ object ReadBookConfig {
         return list
     }
 
-    fun deleteDur(): Boolean {
-        if (ReadingThemes.active != null) return false
+    fun deleteDur(): Boolean = deletePaletteStyle(ReadingColorPeriod.current())
+
+    internal fun deletePaletteStyle(period: ReadingColorPeriod): Boolean {
+        if (ReadingThemes.forPeriod(period) != null) return false
         if (configList.size > 5) {
-            val removeIndex = styleSelect
+            val removeIndex = paletteStyleIndex(period)
+            if (removeIndex !in configList.indices) return false
             configList.removeAt(removeIndex)
             remapStyles { if (it >= removeIndex) (it - 1).coerceAtLeast(0) else it }
             return true
@@ -233,7 +248,7 @@ object ReadBookConfig {
                 else -> i
             }
         }
-        save()
+        saveOriginalConfigs()
     }
 
     var styleSelect: Int
@@ -278,10 +293,30 @@ object ReadBookConfig {
     internal fun paletteLayout(period: ReadingColorPeriod) =
         ReadingThemes.forPeriod(period)?.config ?: if (shareLayout) shareConfig else paletteConfig(period)
 
-    internal fun savePalette(period: ReadingColorPeriod) {
-        ReadingThemes.forPeriod(period)?.let { ReadingThemes.savePreset(it) }
-        save()
+    /** A whole legacy palette may be replaced, but an inactive edit must not reset
+     * the common layout which the live reader may be using. */
+    internal fun replacePaletteConfig(period: ReadingColorPeriod, value: Config) {
+        require(ReadingThemes.forPeriod(period) == null)
+        val index = paletteStyleIndex(period)
+        require(index in configList.indices)
+        configList[index] = value
+        if (period == ReadingColorPeriod.current() && shareLayout) {
+            shareConfig = value
+        }
     }
+
+    internal fun savePalette(period: ReadingColorPeriod) {
+        val preset = ReadingThemes.forPeriod(period)
+        if (preset != null) ReadingThemes.savePreset(preset)
+        else saveOriginalConfigs()
+    }
+
+    /** Colors are period-local; only shared layout fields can affect the other period. */
+    internal fun paletteEditAffectsReader(period: ReadingColorPeriod, sharedLayoutEdit: Boolean = false): Boolean =
+        paletteRefreshRequired(period, ReadingColorPeriod.current(),
+            if (sharedLayoutEdit) paletteLayout(period) else null,
+            if (sharedLayoutEdit) config else null)
+
 
     var readStyleSelect = appCtx.getPrefInt(PreferKey.readStyleSelect)
         set(value) {

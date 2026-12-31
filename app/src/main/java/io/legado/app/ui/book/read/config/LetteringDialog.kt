@@ -73,7 +73,9 @@ private fun writeLetteringScheme(config: ReadBookConfig.Config, scheme: Letterin
     config.setCurTextColor(scheme.colors(0, LetteringPaint.palette(period)).first(), period)
     config.setLettering(period, scheme.encode())
     onChanged(intArrayOf(2, 9, 6, 11))
-    if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+    if (AppConfig.readBarStyleFollowPage && ReadBookConfig.paletteEditAffectsReader(period)) {
+        postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+    }
 }
 
 @Composable

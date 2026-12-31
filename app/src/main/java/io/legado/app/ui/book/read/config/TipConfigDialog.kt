@@ -39,7 +39,8 @@ class TipConfigDialog : ReaderPagePanel() {
             runCatching { ReadingColorPeriod.valueOf(it) }.getOrNull()
         } ?: ReadingColorPeriod.current()
         childFragmentManager.setFragmentResultListener(FontSelectDialog.TIP_FONT_CHANGED, this) { _, _ ->
-            update(2, 10, 5, 6)
+            // FontSelectDialog has already saved and, if needed, refreshed the live reader.
+            update()
         }
     }
 
@@ -64,9 +65,9 @@ class TipConfigDialog : ReaderPagePanel() {
         val period = if (current == ReadingColorPeriod.E_INK) current else
             editingPeriod?.takeUnless { it == ReadingColorPeriod.E_INK } ?: current
         val config = ReadBookConfig.paletteLayout(period)
-        fun save(vararg flags: Int) {
+        fun save(vararg flags: Int, sharedLayoutEdit: Boolean) {
             ReadBookConfig.savePalette(period)
-            update(*flags)
+            update(*(if (ReadBookConfig.paletteEditAffectsReader(period, sharedLayoutEdit)) flags else intArrayOf()))
         }
         Text("样式", fontWeight = FontWeight.Medium, fontSize = 14.sp)
         PalettePeriodTabs(period) { editingPeriod = it }
@@ -83,14 +84,19 @@ class TipConfigDialog : ReaderPagePanel() {
             }
             InkToggle(!config.separateTipStyles) { shared ->
                 config.switchTipStyles(!shared)
-                save(2, 10, 5, 6)
+                save(2, 10, 5, 6, sharedLayoutEdit = true)
             }
         }
         val target = if (config.separateTipStyles) header else null
         val style = config.tipAppearance(target)
-        fun write(metricsChanged: Boolean = false, transform: (TipAppearance) -> TipAppearance) {
-            config.writeTipAppearance(target, transform(config.tipAppearance(target)))
-            if (metricsChanged) save(2, 10, 5, 6) else save(2, 6)
+        fun write(metricsChanged: Boolean = false, sharedLayoutEdit: Boolean = true,
+            transform: (TipAppearance) -> TipAppearance) {
+            val previous = config.tipAppearance(target)
+            val next = transform(previous)
+            if (next == previous) return
+            config.writeTipAppearance(target, next)
+            if (metricsChanged) save(2, 10, 5, 6, sharedLayoutEdit = sharedLayoutEdit)
+            else save(2, 6, sharedLayoutEdit = sharedLayoutEdit)
         }
         key(period, target) {
             Row(Modifier.fillMaxWidth().inkClick {
@@ -118,11 +124,11 @@ class TipConfigDialog : ReaderPagePanel() {
                 color = Ink.copy(.65f), fontSize = 12.sp)
             ColorSetting("文字颜色", style.textColor(period), listOf(0)) {
                 val color = it
-                write { latest -> latest.withTextColor(period, color) }
+                write(sharedLayoutEdit = false) { latest -> latest.withTextColor(period, color) }
             }
             ColorSetting("分隔线颜色", style.dividerColor(period), listOf(-1, 0)) {
                 val color = it
-                write { latest -> latest.withDividerColor(period, color) }
+                write(sharedLayoutEdit = false) { latest -> latest.withDividerColor(period, color) }
             }
             PageMeasure("不透明度", style.opacity.coerceIn(0, 100), 100) { val opacity = it; write { latest -> latest.copy(opacity = opacity) } }
             PageMeasure("底色圆角", style.radius.coerceIn(0, 24), 24) { val radius = it; write { latest -> latest.copy(radius = radius) } }

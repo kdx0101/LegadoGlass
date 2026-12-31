@@ -189,6 +189,16 @@ class ReadMenu @JvmOverloads constructor(
     private val dockPosition = androidx.compose.runtime.mutableStateOf(Position())
     private val reopenTypography = androidx.compose.runtime.mutableStateOf(false)
 
+    private fun showTypographyChild(child: io.legado.app.ui.book.read.config.ReaderPagePanel, tag: String) {
+        runMenuOut(anim = false) {
+            (activity as? ReadBookActivity)?.let { host ->
+                if (!host.isFinishing && !host.isDestroyed && !host.supportFragmentManager.isStateSaved) {
+                    child.returnToTypographyOnDismiss().show(host.supportFragmentManager, tag)
+                }
+            }
+        }
+    }
+
     internal fun returnToTypography() {
         if (!isAttachedToWindow) return
         runMenuIn(anim = false)
@@ -271,29 +281,28 @@ class ReadMenu @JvmOverloads constructor(
                             5 -> binding.fabAutoPage.performClick()
                             6 -> binding.fabNightTheme.performClick()
                             7 -> binding.fabReplaceRule.performClick()
-                            14 -> runMenuOut {
-                                (activity as? ReadBookActivity)?.let {
-                                    io.legado.app.ui.book.read.config.TipConfigDialog().show(it.supportFragmentManager, "pageTips")
-                                }
-                            }
-                            15 -> runMenuOut { (activity as? ReadBookActivity)?.showPaddingConfig() }
+                            14 -> showTypographyChild(
+                                io.legado.app.ui.book.read.config.TipConfigDialog(), "pageTips")
+                            15 -> showTypographyChild(
+                                io.legado.app.ui.book.read.config.PaddingConfigDialog(), "pagePadding")
                             10 -> runMenuOut(anim = false) { (activity as? ReadBookActivity)?.chooseReaderFont() }
                             20 -> runMenuOut(anim = false) {
                                 (activity as? ReadBookActivity)?.let {
                                     io.legado.app.ui.font.FontSelectDialog.forTitle().show(it.supportFragmentManager, "titleFont")
                                 }
                             }
-                            17, 18, 19 -> runMenuOut {
-                                (activity as? ReadBookActivity)?.let {
-                                    io.legado.app.ui.book.read.config.BgTextConfigDialog.backgrounds(when (n) {
-                                        18 -> ReadingColorPeriod.DAY
-                                        19 -> ReadingColorPeriod.NIGHT
-                                        else -> ReadingColorPeriod.current()
-                                    })
-                                        .show(it.supportFragmentManager, "readerBackgrounds")
-                                }
-                            }
-                            2 -> binding.llFont.performClick()
+                            17, 18, 19 -> showTypographyChild(
+                                io.legado.app.ui.book.read.config.BgTextConfigDialog.backgrounds(when (n) {
+                                    18 -> ReadingColorPeriod.DAY
+                                    19 -> ReadingColorPeriod.NIGHT
+                                    else -> ReadingColorPeriod.current()
+                                }), "readerBackgrounds")
+                            2, 21, 22 -> showTypographyChild(
+                                io.legado.app.ui.book.read.config.BgTextConfigDialog.manage(when (n) {
+                                    21 -> ReadingColorPeriod.DAY
+                                    22 -> ReadingColorPeriod.NIGHT
+                                    else -> ReadingColorPeriod.current()
+                                }), "readerPalette")
                             3 -> binding.llSetting.performClick()
                         }
                     })

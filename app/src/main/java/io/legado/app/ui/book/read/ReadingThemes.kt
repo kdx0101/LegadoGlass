@@ -87,6 +87,32 @@ internal fun chooseReadingTheme(mode: Int, period: ReadingColorPeriod, id: Strin
         else -> ReadingThemeChoice(2, single, id, night)
     }
 
+/** Preserve the visible theme when switching linkage modes; keep the inactive saved slot
+ * when entering linked mode from an independent theme. Following the app is the only
+ * mode switch which intentionally adopts the app's selected themes. */
+internal fun switchReadingThemeMode(
+    previous: ReadingThemeChoice,
+    next: Int,
+    period: ReadingColorPeriod,
+    appDay: String,
+    appNight: String
+): ReadingThemeChoice {
+    require(next in 0..2)
+    if (next == previous.mode) return previous
+    val adoptedDay = readingSelection(previous.mode, false, previous.single, previous.day, previous.night, appDay)
+    val adoptedNight = readingSelection(previous.mode, true, previous.single, previous.day, previous.night, appNight)
+    val isNight = period == ReadingColorPeriod.NIGHT
+    return when (next) {
+        0 -> previous.copy(mode = 0, single = if (isNight) adoptedNight else adoptedDay)
+        1 -> previous.copy(mode = 1)
+        else -> when {
+            previous.mode == 1 -> previous.copy(mode = 2, day = adoptedDay, night = adoptedNight)
+            isNight -> previous.copy(mode = 2, night = adoptedNight)
+            else -> previous.copy(mode = 2, day = adoptedDay)
+        }
+    }
+}
+
 internal object ReadingThemes {
     const val FILE = "reading-themes.json"
     private val prefs = appCtx.getSharedPreferences("readingThemes", 0)
@@ -162,17 +188,30 @@ internal object ReadingThemes {
     }
 
     fun switchMode(next: Int) {
-        InkThemes.follow = next == 1
+        if (next == mode) return
+        val before = active
+        val choice = switchReadingThemeMode(
+            ReadingThemeChoice(mode, single, day, night), next, ReadingColorPeriod.current(),
+            InkThemes.style(false).scene.name, InkThemes.style(true).scene.name
+        )
+        single = choice.single
+        day = choice.day
+        night = choice.night
+        timed = choice.mode == 2
+        InkThemes.follow = choice.mode == 1
         InkThemes.save()
-        timed = next == 2
-        refresh()
+        // Mode changes that retain the active preset do not need a new page layout.
+        if (before === active) savePreset(null) else refresh()
     }
 
     fun choose(id: String) = choose(id, ReadingColorPeriod.current())
 
     fun choose(id: String, period: ReadingColorPeriod) {
         val currentMode = mode
+        val previous = ReadingThemeChoice(currentMode, single, day, night)
         val next = chooseReadingTheme(currentMode, period, id, single, day, night)
+        if (next == previous) return
+        val before = active
         if (currentMode == 1) {
             InkThemes.follow = false
             InkThemes.save()
@@ -181,10 +220,8 @@ internal object ReadingThemes {
         single = next.single
         day = next.day
         night = next.night
-        // Editing the inactive linked slot persists it without changing the live reader.
-        if (currentMode == 2 && period != ReadingColorPeriod.current()) {
-            savePreset(null)
-        } else refresh()
+        // Persist inactive-slot edits and unchanged effective selections without reflowing the page.
+        if (before === active) savePreset(null) else refresh()
     }
 
     fun snapshot(): ReadingPreset = snapshot(ReadingColorPeriod.current())

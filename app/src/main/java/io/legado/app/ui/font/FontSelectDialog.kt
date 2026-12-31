@@ -523,9 +523,15 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     private fun saveAuxiliary() {
         if (role == Role.TIPS) {
             ReadBookConfig.savePalette(period)
+            if (ReadBookConfig.paletteEditAffectsReader(period, sharedLayoutEdit = true)) {
+                postEvent(EventBus.UP_CONFIG, arrayListOf(2, 10, 5, 6))
+            }
+            // Parent needs to refresh the sheet even when the live reader was unaffected.
             parentFragmentManager.setFragmentResult(TIP_FONT_CHANGED, Bundle())
-        } else ReadBookConfig.save()
-        postEvent(EventBus.UP_CONFIG, arrayListOf(8, 2, 10, 5, 9, 11))
+        } else {
+            ReadBookConfig.save()
+            postEvent(EventBus.UP_CONFIG, arrayListOf(8, 2, 10, 5, 9, 11))
+        }
     }
 
 

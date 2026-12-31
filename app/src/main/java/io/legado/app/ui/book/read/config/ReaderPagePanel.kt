@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,7 +38,7 @@ abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_
 
     protected fun update(vararg flags: Int) {
         revision++
-        postEvent(EventBus.UP_CONFIG, ArrayList(flags.toList()))
+        if (flags.isNotEmpty()) postEvent(EventBus.UP_CONFIG, ArrayList(flags.toList()))
     }
 
     override fun onStart() {
@@ -49,9 +50,32 @@ abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_
         }
     }
 
+    private var returnRequested = false
+
+    /** Only a top-level child launched from the reader typography sheet can return there. */
+    internal fun returnToTypographyOnDismiss() = apply {
+        arguments = Bundle(arguments ?: Bundle()).apply { putBoolean("returnTypography", true) }
+    }
+
+    override fun onCancel(dialog: android.content.DialogInterface) {
+        returnRequested = true
+        super.onCancel(dialog)
+    }
+
+    private fun done() {
+        returnRequested = true
+        dismiss()
+    }
+
     override fun onDismiss(dialog: android.content.DialogInterface) {
+        // DialogFragment can also dismiss on view destruction. Only intentional completion
+        // or cancellation may reopen the parent, not configuration changes or teardown.
+        val returnManager = if (returnRequested && arguments?.getBoolean("returnTypography") == true && isAdded)
+            parentFragmentManager else null
+        returnRequested = false
         super.onDismiss(dialog)
         ReadBookConfig.save()
+        returnManager?.setFragmentResult(io.legado.app.ui.font.FontSelectDialog.RETURN_TYPOGRAPHY, Bundle())
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
@@ -59,6 +83,7 @@ abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_
         view.clipToOutline = false
         (view as ComposeView).setContent {
             var tab by rememberSaveable { mutableIntStateOf(initialSection.coerceIn(sections.indices)) }
+            val tabStates = rememberSaveableStateHolder()
             val night = isSystemInDarkTheme()
             val colors = if (night) darkColorScheme(primary = Jade, onSurface = Ink)
                 else lightColorScheme(primary = Jade, onSurface = Ink)
@@ -74,11 +99,11 @@ abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(panelTitle, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                InkDoneButton(::dismiss, lightweight = true)
+                                InkDoneButton(::done, lightweight = true)
                             }
                             Spacer(Modifier.height(10.dp))
                             ReaderTabs(sections, tab, Modifier.fillMaxWidth()) { tab = it }
-                            key(tab) {
+                            tabStates.SaveableStateProvider(tab) {
                                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                                     .padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Controls(tab, revision)

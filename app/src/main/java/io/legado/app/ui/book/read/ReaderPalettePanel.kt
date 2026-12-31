@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -126,28 +127,37 @@ internal fun ReadingColorPreview(
 @Composable
 internal fun ReaderPalettePanel(open: (Int) -> Unit, onThemes: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
-    var editing by remember { mutableIntStateOf(-1) }
+    var editing by rememberSaveable { mutableIntStateOf(-1) }
     var pickingBackground by remember { mutableStateOf(false) }
     val currentPeriod = ReadingColorPeriod.current()
-    var period by remember(currentPeriod) { mutableStateOf(currentPeriod) }
+    var period by rememberSaveable(currentPeriod) { mutableStateOf(currentPeriod) }
     val theme = ReadingThemes.forPeriod(period)
     val config = ReadBookConfig.paletteConfig(period)
     val layout = ReadBookConfig.paletteLayout(period)
     val jade = MaterialTheme.colorScheme.primary
     val ink = LocalContentColor.current
     val scheme = LetteringScheme.decode(config.lettering(period), config.curTextColor(period), LetteringPaint.palette(period))
-    fun changed(vararg flags: Int) {
+    fun changed(vararg flags: Int, affectsReader: Boolean = ReadBookConfig.paletteEditAffectsReader(period),
+        refreshBar: Boolean = false) {
         revision++
         ReadBookConfig.savePalette(period)
-        postEvent(EventBus.UP_CONFIG, ArrayList(flags.toList()))
+        if (affectsReader && flags.isNotEmpty()) {
+            postEvent(EventBus.UP_CONFIG, ArrayList(flags.toList()))
+            if (refreshBar) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+        }
     }
     fun select(index: Int) {
         if (index !in ReadBookConfig.configList.indices) return
+        val previousLive = ReadBookConfig.durConfig
+        val oldIndex = ReadBookConfig.paletteStyleIndex(period)
         ReadBookConfig.selectPaletteStyle(period, index)
         editing = -1
         pickingBackground = false
-        changed(1, 2, 8, 5, 9, 11)
-        postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+        if (index != oldIndex) {
+            changed(1, 2, 8, 5, 9, 11,
+                affectsReader = previousLive !== ReadBookConfig.durConfig,
+                refreshBar = true)
+        }
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         PalettePeriodTabs(period) {
@@ -163,7 +173,11 @@ internal fun ReaderPalettePanel(open: (Int) -> Unit, onThemes: () -> Unit) {
                 Text(palettePeriod(period) + if (theme == null) " · 配色" else " · 阅读主题",
                     color = jade, fontSize = 12.sp)
             }
-            if (theme == null) TextButton({ open(2) }) { Text("管理配色") }
+            if (theme == null) TextButton({ open(when (period) {
+                ReadingColorPeriod.DAY -> 21
+                ReadingColorPeriod.NIGHT -> 22
+                ReadingColorPeriod.E_INK -> 2
+            }) }) { Text("管理配色") }
             else TextButton(onThemes) { Text("主题管理") }
         }
         ReadingColorPreview(config, layout, showDecoration = (layout.inkTitle && layout.titleMode != 2) || editing == 2,
@@ -251,14 +265,16 @@ internal fun ReaderPalettePanel(open: (Int) -> Unit, onThemes: () -> Unit) {
             if (pickingBackground) HighlightPicker(background, { pickingBackground = false }) {
                 config.setCurBg(0, "#" + it.hexRgb(), period)
                 pickingBackground = false
-                changed(1, 9, 6, 11)
-                if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+                changed(1, 9, 6, 11, refreshBar = AppConfig.readBarStyleFollowPage)
             }
             if (config.curBgType(period) != 0) {
                 HorizontalDivider(color = jade.copy(.13f))
                 Text("背景效果", Modifier.padding(top = 10.dp), fontSize = 13.sp,
                     fontWeight = FontWeight.Medium)
-                PaletteBackgroundEffectControls(config, period) { flags -> changed(*flags) }
+                PaletteBackgroundEffectControls(config, period) { flags ->
+                    changed(*flags, affectsReader = flags.isNotEmpty(),
+                        refreshBar = AppConfig.readBarStyleFollowPage)
+                }
             }
         }
     }
@@ -280,22 +296,39 @@ private fun PaletteBackgroundEffectControls(config: ReadBookConfig.Config, perio
     onChanged: (IntArray) -> Unit) {
     val ink = LocalContentColor.current
     val layout = ReadBookConfig.paletteLayout(period)
+    // The old original palette may share effects across both modes, or the same
+    // layout may provide alpha to both. Inspect the actual visible effects before
+    // and after instead of assuming that all inactive edits are isolated.
+    fun liveEffects(): ReadBookConfig.Config.BackgroundEffects {
+        val live = ReadingColorPeriod.current()
+        val visiblePaper = ReadBookConfig.paletteConfig(live).paletteEffects(live)
+        return visiblePaper.copy(alpha = ReadBookConfig.paletteLayout(live).paletteEffects(live).alpha)
+    }
+    fun change(flags: IntArray, mutate: () -> Unit) {
+        val before = liveEffects()
+        mutate()
+        onChanged(if (before != liveEffects()) flags else intArrayOf())
+    }
     key(period) {
         PageMeasure("不透明度", layout.paletteEffects(period).alpha.coerceIn(0, 100), 100) {
-            layout.setPaletteEffects(period, layout.paletteEffects(period).copy(alpha = it))
-            onChanged(intArrayOf(3, 9, 6))
+            change(intArrayOf(3, 9, 6)) {
+                layout.setPaletteEffects(period, layout.paletteEffects(period).copy(alpha = it))
+            }
         }
         PageMeasure("亮度", config.paletteEffects(period).brightness.coerceIn(50, 150), 150, 50) {
-            config.setPaletteEffects(period, config.paletteEffects(period).copy(brightness = it))
-            onChanged(intArrayOf(1, 9, 6))
+            change(intArrayOf(1, 9, 6)) {
+                config.setPaletteEffects(period, config.paletteEffects(period).copy(brightness = it))
+            }
         }
         PageMeasure("模糊", config.paletteEffects(period).blur.coerceIn(0, 25), 25) {
-            config.setPaletteEffects(period, config.paletteEffects(period).copy(blur = it))
-            onChanged(intArrayOf(1, 9, 6))
+            change(intArrayOf(1, 9, 6)) {
+                config.setPaletteEffects(period, config.paletteEffects(period).copy(blur = it))
+            }
         }
         PageMeasure("遮罩", config.paletteEffects(period).mask.coerceIn(0, 100), 100) {
-            config.setPaletteEffects(period, config.paletteEffects(period).copy(mask = it))
-            onChanged(intArrayOf(1, 9, 6))
+            change(intArrayOf(1, 9, 6)) {
+                config.setPaletteEffects(period, config.paletteEffects(period).copy(mask = it))
+            }
         }
     }
     if (ReadingThemes.forPeriod(period) == null && ReadBookConfig.shareLayout) Text("透明度随共用排版设置",

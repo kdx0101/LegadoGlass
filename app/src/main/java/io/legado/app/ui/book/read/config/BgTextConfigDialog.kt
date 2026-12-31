@@ -49,19 +49,31 @@ class BgTextConfigDialog : ReaderPagePanel() {
                 putString("colorPeriod", period.name)
             }
         }
+
+        fun manage(period: ReadingColorPeriod = ReadingColorPeriod.current()) = BgTextConfigDialog().apply {
+            arguments = Bundle().apply {
+                putBoolean("manageOnly", true)
+                putString("colorPeriod", period.name)
+            }
+        }
     }
 
     private var backgroundPeriod by mutableStateOf<ReadingColorPeriod?>(null)
     private val editPeriod get() = backgroundPeriod ?: ReadingColorPeriod.current()
 
+    private val backgroundsOnly get() = arguments?.getBoolean("backgrounds") == true
+    private val manageOnly get() = arguments?.getBoolean("manageOnly") == true
     override val panelTitle get() = when {
-        ReadingThemes.active != null -> "主题背景 · " + editPeriod.label
-        arguments?.getBoolean("backgrounds") == true -> "背景图片 · " + editPeriod.label
-        else -> "配色管理"
+        backgroundsOnly && ReadingThemes.forPeriod(editPeriod) != null -> "主题背景 · " + editPeriod.label
+        backgroundsOnly -> "背景图片 · " + editPeriod.label
+        else -> "配色管理 · " + editPeriod.label
     }
-    override val sections get() = if (ReadingThemes.active == null) listOf("管理配色", "背景图片")
-        else listOf("背景图片")
-    override val initialSection get() = if (arguments?.getBoolean("backgrounds") == true && sections.size > 1) 1 else 0
+    override val sections get() = when {
+        backgroundsOnly -> listOf("背景图片")
+        manageOnly -> if (ReadingThemes.forPeriod(editPeriod) != null) listOf("背景图片") else listOf("管理配色")
+        ReadingThemes.active != null -> listOf("背景图片")
+        else -> listOf("管理配色", "背景图片")
+    }
     private val configFileName = "readConfig.zip"
     private val importFormNet = "网络导入"
     private var busy by mutableStateOf(false)
@@ -102,21 +114,25 @@ class BgTextConfigDialog : ReaderPagePanel() {
         }
     }
 
-    private fun changed(vararg flags: Int) {
-        ReadBookConfig.save()
-        update(*flags)
-        if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+    private fun changed(vararg flags: Int, affectsReader: Boolean = ReadBookConfig.paletteEditAffectsReader(editPeriod)) {
+        ReadBookConfig.savePalette(editPeriod)
+        val effective = if (affectsReader) flags else intArrayOf()
+        update(*effective)
+        if (effective.isNotEmpty() && AppConfig.readBarStyleFollowPage)
+            postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
     }
 
-    private fun backgroundChanged(period: ReadingColorPeriod, vararg flags: Int) {
+    private fun backgroundChanged(period: ReadingColorPeriod, vararg flags: Int, prefiltered: Boolean = false) {
         ReadBookConfig.savePalette(period)
-        update(*flags)
-        if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+        val effective = if (prefiltered || ReadBookConfig.paletteEditAffectsReader(period)) flags else intArrayOf()
+        update(*effective)
+        if (effective.isNotEmpty() && AppConfig.readBarStyleFollowPage)
+            postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
     }
 
     @Composable
     override fun Controls(tab: Int, revision: Int) {
-        if (ReadingThemes.active != null || tab == 1) Backgrounds(revision)
+        if (sections.getOrNull(tab) == "背景图片") Backgrounds(revision)
         else Manage(revision)
         if (networkImport) {
             var address by remember { mutableStateOf("") }
@@ -141,8 +157,9 @@ class BgTextConfigDialog : ReaderPagePanel() {
 
     @Composable
     private fun Manage(revision: Int) {
-        val config = ReadBookConfig.durConfig
-        val layout = ReadBookConfig.config
+        val period = editPeriod
+        val config = ReadBookConfig.paletteConfig(period)
+        val layout = ReadBookConfig.paletteLayout(period)
         val ink = LocalContentColor.current
         val jade = MaterialTheme.colorScheme.primary
         var rename by remember { mutableStateOf(false) }
@@ -153,8 +170,8 @@ class BgTextConfigDialog : ReaderPagePanel() {
         val configs = ReadBookConfig.configList
         Text(config.name.ifBlank { "当前配色" }, fontSize = 17.sp, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(paletteScopeHint(), fontSize = 12.sp, color = ink.copy(.7f))
-        ReadingColorPreview(config, layout, revision = revision)
+        Text(paletteScopeHint(period), fontSize = 12.sp, color = ink.copy(.7f))
+        ReadingColorPreview(config, layout, period = period, revision = revision)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (sorting) {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -186,7 +203,7 @@ class BgTextConfigDialog : ReaderPagePanel() {
                         Icon(painterResource(R.drawable.ic_toc), "拖动", Modifier.size(20.dp), tint = jade)
                         Text(item.name.ifBlank { "配色 " + (i + 1) },
                             Modifier.weight(1f).padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (i == ReadBookConfig.styleSelect) Icon(painterResource(R.drawable.ic_check),
+                        if (i == ReadBookConfig.paletteStyleIndex(period)) Icon(painterResource(R.drawable.ic_check),
                             "当前配色", Modifier.size(18.dp), tint = jade)
                         TextButton({
                             ReadBookConfig.moveStyle(i, i - 1)
@@ -204,13 +221,13 @@ class BgTextConfigDialog : ReaderPagePanel() {
         }
         ActionRow("新增配色", "创建并应用", !busy) {
             configs.add(ReadBookConfig.Config(name = "配色 " + (configs.size + 1)))
-            ReadBookConfig.styleSelect = configs.lastIndex
-            changed(1, 2, 8, 5, 9, 11)
+            ReadBookConfig.selectPaletteStyle(period, configs.lastIndex)
+            changed(1, 2, 8, 5, 9, 11, affectsReader = ReadBookConfig.isComic || period == ReadingColorPeriod.current())
         }
         ActionRow("复制配色", "保留当前样式", !busy) {
             configs.add(config.copy(name = config.name.ifBlank { "配色" } + " 副本"))
-            ReadBookConfig.styleSelect = configs.lastIndex
-            changed(1, 2, 8, 5, 9, 11)
+            ReadBookConfig.selectPaletteStyle(period, configs.lastIndex)
+            changed(1, 2, 8, 5, 9, 11, affectsReader = ReadBookConfig.isComic || period == ReadingColorPeriod.current())
         }
         ActionRow("重命名", enabled = !busy) { rename = true }
         ActionRow("调整顺序", enabled = !busy) { sorting = true }
@@ -228,16 +245,19 @@ class BgTextConfigDialog : ReaderPagePanel() {
         }
         ActionRow("恢复预设布局", enabled = !busy) { restoring = true }
         ActionRow("删除当前配色", "至少保留 5 套", !busy && configs.size > 5) { deleting = true }
-        HorizontalDivider(color = jade.copy(.12f))
-        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("所有配色共用排版")
-                Text(if (ReadBookConfig.shareLayout) "切换配色时保持字体与间距" else "每套配色单独保存排版",
-                    color = ink.copy(.65f), fontSize = 12.sp)
-            }
-            InkToggle(ReadBookConfig.shareLayout) {
-                ReadBookConfig.shareLayout = it
-                changed(1, 2, 8, 10, 5, 9, 11)
+        // Ink mode has no Theme tab; retain the existing scope control only there.
+        if (AppConfig.isEInkMode) {
+            HorizontalDivider(color = jade.copy(.12f))
+            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("所有配色共用排版")
+                    Text(if (ReadBookConfig.shareLayout) "切换配色时保持字体与间距" else "每套配色单独保存排版",
+                        color = ink.copy(.65f), fontSize = 12.sp)
+                }
+                InkToggle(ReadBookConfig.shareLayout) {
+                    ReadBookConfig.shareLayout = it
+                    changed(1, 2, 8, 10, 5, 9, 11)
+                }
             }
         }
         if (rename) {
@@ -267,14 +287,18 @@ class BgTextConfigDialog : ReaderPagePanel() {
         }
         preset?.let { selected ->
             InkConfirm("恢复预设", "将替换当前配色的设置。", "恢复", { preset = null }) {
-                ReadBookConfig.durConfig = selected.copy()
+                val affects = ReadBookConfig.paletteEditAffectsReader(period) ||
+                    ReadBookConfig.paletteConfig(period) === ReadBookConfig.durConfig
+                ReadBookConfig.replacePaletteConfig(period, selected.copy())
                 preset = null
-                changed(1, 2, 8, 5, 9, 11)
+                changed(1, 2, 8, 5, 9, 11, affectsReader = affects)
             }
         }
         if (deleting) InkConfirm("删除配色", "确定删除当前配色？", "删除", { deleting = false }) {
             deleting = false
-            if (ReadBookConfig.deleteDur()) changed(1, 2, 12, 5, 9, 11)
+            val affects = ReadBookConfig.paletteEditAffectsReader(period) ||
+                ReadBookConfig.paletteConfig(period) === ReadBookConfig.durConfig
+            if (ReadBookConfig.deletePaletteStyle(period)) changed(1, 2, 12, 5, 9, 11, affectsReader = affects)
             else toastOnUi("至少保留 5 套配色")
         }
     }
@@ -330,7 +354,7 @@ class BgTextConfigDialog : ReaderPagePanel() {
                 }
             }
         }
-        PaletteBackgroundEffects(config, period, revision) { flags -> backgroundChanged(period, *flags) }
+        PaletteBackgroundEffects(config, period, revision) { flags -> backgroundChanged(period, *flags, prefiltered = true) }
         HorizontalDivider(color = jade.copy(.12f))
         Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("深色状态栏图标", Modifier.weight(1f))
@@ -357,7 +381,7 @@ class BgTextConfigDialog : ReaderPagePanel() {
 
     private fun exportConfig(uri: Uri) {
         if (busy) return
-        val snapshot = ReadBookConfig.getExportConfig()
+        val snapshot = ReadBookConfig.getExportConfig(editPeriod)
         val exportFileName = snapshot.name.ifBlank { "readConfig" }
             .replace('/', '_').replace('\\', '_') + ".zip"
         busy = true
@@ -421,11 +445,14 @@ class BgTextConfigDialog : ReaderPagePanel() {
     }
 
     private fun importBytes(read: suspend () -> ByteArray) {
-        if (busy || ReadingThemes.active != null) return
+        val period = editPeriod
+        if (busy || ReadingThemes.forPeriod(period) != null) return
         busy = true
         execute { ReadBookConfig.import(read()) }.onSuccess {
-            ReadBookConfig.durConfig = it
-            changed(1, 2, 8, 5, 9, 11)
+            val affects = ReadBookConfig.paletteEditAffectsReader(period) ||
+                ReadBookConfig.paletteConfig(period) === ReadBookConfig.durConfig
+            ReadBookConfig.replacePaletteConfig(period, it)
+            changed(1, 2, 8, 5, 9, 11, affectsReader = affects)
             toastOnUi("导入成功")
         }.onError {
             AppLog.put("导入失败:" + it.localizedMessage, it)

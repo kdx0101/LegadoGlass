@@ -894,7 +894,8 @@ object ChapterProvider {
         upLayout()
     }
 
-    private fun getTypeface(fontPath: String): Typeface? {
+    private fun getTypeface(fontPath: String, systemFace: Int = AppConfig.systemTypefaces,
+        persistFallback: Boolean = true): Typeface? {
         return kotlin.runCatching {
             when {
                 fontPath.isContentScheme() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
@@ -911,24 +912,34 @@ object ChapterProvider {
 
                 fontPath == "serif" -> Typeface.SERIF
                 fontPath.isNotEmpty() -> Typeface.createFromFile(fontPath)
-                else -> when (AppConfig.systemTypefaces) {
+                else -> when (systemFace) {
                     1 -> Typeface.SERIF
                     2 -> Typeface.MONOSPACE
                     else -> Typeface.SANS_SERIF
                 }
             }
         }.getOrElse {
-            ReadBookConfig.textFont = ""
-            ReadBookConfig.save()
+            if (persistFallback) {
+                ReadBookConfig.textFont = ""
+                ReadBookConfig.save()
+            }
             Typeface.SANS_SERIF
         } ?: Typeface.DEFAULT
     }
 
-    private fun getPaints(typeface: Typeface?): Pair<TextPaint, TextPaint> {
+    /** Resolve a preview font without changing the reader's current selection on failure. */
+    internal fun previewTypeface(fontPath: String, systemFace: Int): Typeface? =
+        getTypeface(fontPath, systemFace, persistFallback = false)
+
+    /** Use the same font faces, weight and size as page rendering without mutating live paints. */
+    internal fun previewPaints(typeface: Typeface?, config: ReadBookConfig.Config): Pair<TextPaint, TextPaint> =
+        getPaints(typeface, config)
+
+    private fun getPaints(typeface: Typeface?, config: ReadBookConfig.Config = ReadBookConfig.config): Pair<TextPaint, TextPaint> {
         // 字体统一处理
         val bold = Typeface.create(typeface, Typeface.BOLD)
         val normal = Typeface.create(typeface, Typeface.NORMAL)
-        val (titleFont, textFont) = when (ReadBookConfig.textBold) {
+        val (titleFont, textFont) = when (config.textBold) {
             1 -> {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                     Pair(Typeface.create(typeface, 900, false), bold)
@@ -949,22 +960,22 @@ object ChapterProvider {
         //标题
         val tPaint = TextPaint()
         tPaint.color = ReadBookConfig.textColor
-        tPaint.letterSpacing = ReadBookConfig.letterSpacing
-        val customTitleFace = ImportedFontStore.typeface(appCtx, ReadBookConfig.config.titleCustomFont)
+        tPaint.letterSpacing = config.letterSpacing
+        val customTitleFace = ImportedFontStore.typeface(appCtx, config.titleCustomFont)
         tPaint.typeface = if (customTitleFace != null) {
-            when (ReadBookConfig.textBold) {
+            when (config.textBold) {
                 1 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                     Typeface.create(customTitleFace, 900, false) else Typeface.create(customTitleFace, Typeface.BOLD)
                 2 -> Typeface.create(customTitleFace, Typeface.NORMAL)
                 else -> Typeface.create(customTitleFace, Typeface.BOLD)
             }
-        } else when (ReadBookConfig.config.titleFace) {
+        } else when (config.titleFace) {
             1 -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
             2 -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             3 -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             else -> titleFont
         }
-        tPaint.textSize = with(ReadBookConfig) { textSize + titleSize }.toFloat().spToPx()
+        tPaint.textSize = (config.textSize + config.titleSize).toFloat().spToPx()
         tPaint.isAntiAlias = true
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && AppConfig.optimizeRender) {
             tPaint.isLinearText = true
@@ -972,9 +983,9 @@ object ChapterProvider {
         //正文
         val cPaint = TextPaint()
         cPaint.color = ReadBookConfig.textColor
-        cPaint.letterSpacing = ReadBookConfig.letterSpacing
+        cPaint.letterSpacing = config.letterSpacing
         cPaint.typeface = textFont
-        cPaint.textSize = ReadBookConfig.textSize.toFloat().spToPx()
+        cPaint.textSize = config.textSize.toFloat().spToPx()
         cPaint.isAntiAlias = true
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.Q && AppConfig.optimizeRender) {
             cPaint.isLinearText = true
