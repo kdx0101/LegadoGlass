@@ -279,9 +279,10 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
                                 Text(when (panel) { 1 -> "阅读亮度"; 2 -> typographyTitles[tab]; else -> "自动翻页速度" },
                                     Modifier.weight(1f),fontSize = 21.sp,fontWeight = FontWeight.Bold,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                if (panel == 2) InkDoneButton(::close, accent = jade)
+                                if (panel == 2) InkDoneButton(::close, accent = jade, lightweight = true)
                                 else ReaderIconAction(R.drawable.ic_baseline_close, "关闭", ink, click = ::close)
                             }
+                            if (panel == 2) Spacer(Modifier.height(10.dp))
                             when(panel) {
                                 1 -> {
                                     var light by remember(state.light) { mutableFloatStateOf(state.light.toFloat()) }

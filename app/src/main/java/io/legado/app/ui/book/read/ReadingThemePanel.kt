@@ -123,7 +123,7 @@ internal fun ReadingThemePanel() {
                 Text("我的主题", Modifier.weight(1f), color = Ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (themes.custom.isNotEmpty()) {
-                    if (manage) InkDoneButton({ manage = false })
+                    if (manage) InkDoneButton({ manage = false }, lightweight = true)
                     else TextButton({ manage = true }) { Text("管理") }
                 }
                 if (!stacked) fileActions()

@@ -14,25 +14,33 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.ColorUtils
+import io.legado.app.R
 import io.legado.app.help.config.AppConfig
 
 private const val DoneMinWidth = 56
@@ -48,29 +56,41 @@ internal fun InkDoneButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     saving: Boolean = false,
-    accent: Color = Jade
+    accent: Color = Jade,
+    lightweight: Boolean = false
 ) {
     val eink = AppConfig.isEInkMode
     val active = enabled && !saving
     val tone = if (eink) Color.Black else accent
     val foreground = tone.copy(alpha = if (active) 1f else DoneDisabledInk)
-    val fill = if (eink) Color.White else tone.copy(alpha = if (active) DoneFill else DoneDisabledFill)
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val fill = if (lightweight) {
+        if (active && pressed) {
+            if (eink) Color(0xffeeeeee) else tone.copy(alpha = DoneFill)
+        } else Color.Transparent
+    } else if (eink) Color.White else tone.copy(alpha = if (active) DoneFill else DoneDisabledFill)
     val view = LocalView.current
     Box(
         modifier.widthIn(min = DoneMinWidth.dp).heightIn(min = InkGlass.actionHeight.dp)
             .clip(CircleShape).background(fill)
-            .then(if (eink) Modifier.border(1.dp, foreground, CircleShape) else Modifier)
+            .then(if (eink && !lightweight) Modifier.border(1.dp, foreground, CircleShape) else Modifier)
             .inkPress(interaction)
             .clickable(enabled = active, role = Role.Button, interactionSource = interaction, indication = null) {
                 view.inkTick()
                 onClick()
             }
-            .padding(horizontal = DonePadding.dp, vertical = 8.dp),
+            .padding(horizontal = if (lightweight) 8.dp else DonePadding.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(if (saving) "保存中" else "完成", color = foreground, fontSize = 15.sp,
-            fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (lightweight && !saving) {
+                Icon(painterResource(R.drawable.ic_check), contentDescription = null,
+                    modifier = Modifier.size(16.dp), tint = foreground)
+            }
+            Text(if (saving) "保存中" else "完成", color = foreground, fontSize = 15.sp,
+                fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

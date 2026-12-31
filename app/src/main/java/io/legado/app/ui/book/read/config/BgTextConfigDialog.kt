@@ -157,11 +157,11 @@ class BgTextConfigDialog : ReaderPagePanel() {
         ReadingColorPreview(config, layout, revision = revision)
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (sorting) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("长按拖动排序", Modifier.weight(1f), fontWeight = FontWeight.Medium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                InkDoneButton({ sorting = false })
+                InkDoneButton({ sorting = false }, lightweight = true)
             }
             configs.toList().forEachIndexed { i, item ->
                 key(System.identityHashCode(item)) {

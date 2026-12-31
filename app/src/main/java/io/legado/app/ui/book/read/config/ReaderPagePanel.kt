@@ -74,8 +74,9 @@ abstract class ReaderPagePanel : BaseDialogFragment(R.layout.dialog_reader_page_
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(panelTitle, Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold,
                                     maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                InkDoneButton(::dismiss)
+                                InkDoneButton(::dismiss, lightweight = true)
                             }
+                            Spacer(Modifier.height(10.dp))
                             ReaderTabs(sections, tab, Modifier.fillMaxWidth()) { tab = it }
                             key(tab) {
                                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
