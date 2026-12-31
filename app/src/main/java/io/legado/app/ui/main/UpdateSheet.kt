@@ -81,6 +81,17 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                             color = Jade, trackColor = Jade.copy(.14f))
                         Text(if (progress == 100) "正在校验安装包…" else "正在下载  $progress%", color = Jade)
+                        if (progress < 100) model.downloadDetail?.let { detail ->
+                            val received = Formatter.formatShortFileSize(host, detail.downloaded)
+                            val total = Formatter.formatShortFileSize(host, detail.total)
+                            val speed = if (detail.bytesPerSecond > 0)
+                                Formatter.formatShortFileSize(host, detail.bytesPerSecond) + "/s" else "正在估算"
+                            Text("$received / $total · $speed", color = Ink.copy(.75f), fontSize = 13.sp)
+                            detail.secondsRemaining?.let { seconds ->
+                                val time = if (seconds >= 60) "${seconds / 60}分${seconds % 60}秒" else "${seconds}秒"
+                                Text("预计剩余 $time", color = Ink.copy(.75f), fontSize = 13.sp)
+                            }
+                        }
                     } else if (model.message.isNotBlank()) Text(model.message, color = Ink.copy(.78f), fontSize = 14.sp)
                     if (ready && !permitted()) Text("请允许墨舟安装应用，返回后继续安装。",
                         color = Ink.copy(.75f), fontSize = 14.sp)
@@ -100,7 +111,7 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                         colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
                         Text(when {
                             progress >= 0 -> "后台下载"
-                            !ready -> "下载并安装"
+                            !ready -> if (model.message.startsWith("下载已暂停")) "继续下载" else "下载并安装"
                             permitted() -> "继续安装"
                             else -> "允许安装"
                         }, fontWeight = FontWeight.SemiBold)
@@ -110,7 +121,7 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     if (progress >= 0) {
                         Text("收起后继续下载", color = Ink.copy(.75f), fontSize = 13.sp)
-                        TextButton({ model.cancelDownload() }) { Text("取消下载", color = Ink) }
+                        TextButton({ model.cancelDownload() }) { Text("暂停下载", color = Ink) }
                     } else if (release != null && !ready) {
                         TextButton({ model.dismiss(true) }) { Text("忽略此版本", color = Ink.copy(.7f)) }
                     }

@@ -14,6 +14,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
 
 internal object MozhouUpdater {
@@ -22,6 +24,14 @@ internal object MozhouUpdater {
         OkHttpClient.Builder().followSslRedirects(false)
             .connectTimeout(12, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(10, TimeUnit.MINUTES).build()
+    }
+
+    private val downloadLock = Mutex()
+    // A live transfer can take longer than ten minutes on a slow connection.
+    // Keep the read/connect timeouts, but retry stalled requests rather than imposing
+    // a total deadline on a healthy slow download.
+    private val downloader by lazy {
+        MozhouDownloader(http.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build())
     }
 
     suspend fun latest(): MozhouRelease? = withContext(Dispatchers.IO) {
@@ -55,27 +65,21 @@ internal object MozhouUpdater {
         }
     }
 
-    suspend fun download(context: Context, release: MozhouRelease, progress: (Int) -> Unit): File =
+    suspend fun download(context: Context, release: MozhouRelease, progress: (DownloadProgress) -> Unit): File =
         withContext(Dispatchers.IO) {
-            val dir = File(context.cacheDir, "mozhou-updates").apply { mkdirs() }
-            val file = File.createTempFile("update-", ".apk", dir)
-            try {
-                val request = Request.Builder().url(release.url).build()
-                http.newCall(request).execute().use { response ->
-                    if (response.code != 200 || !response.request.url.isHttps) throw IOException("无法下载安装包")
-                    file.outputStream().buffered().use { out ->
-                        release.copyVerified(response.body.byteStream(), out) {
-                            ensureActive()
-                            progress(it)
-                        }
-                    }
+            // Cancellation/restart must not write the same part files simultaneously.
+            downloadLock.withLock {
+                val dir = File(context.cacheDir, "mozhou-updates").apply { mkdirs() }
+                val file = downloader.download(release, dir, progress)
+                try {
+                    ensureActive()
+                    verifyPackage(context, file, release)
+                    ensureActive()
+                    file
+                } catch (e: Throwable) {
+                    file.delete()
+                    throw e
                 }
-                ensureActive()
-                verifyPackage(context, file, release)
-                file
-            } catch (e: Throwable) {
-                file.delete()
-                throw e
             }
         }
 

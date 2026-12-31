@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.legado.app.help.update.DownloadProgress
 import io.legado.app.help.update.MozhouRelease
 import io.legado.app.help.update.MozhouUpdater
 import io.legado.app.utils.getPrefBoolean
@@ -24,6 +25,8 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
         private set
     var progress by mutableIntStateOf(-1)
         private set
+    var downloadDetail by mutableStateOf<DownloadProgress?>(null)
+        private set
     var apk by mutableStateOf<File?>(null)
         private set
     var message by mutableStateOf("")
@@ -43,7 +46,7 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch(Dispatchers.IO) {
             File(app.cacheDir, "mozhou-updates").listFiles()?.filter {
-                it.lastModified() < System.currentTimeMillis() - 86400000L
+                it.isFile && it.lastModified() < System.currentTimeMillis() - 86400000L
             }?.forEach { it.delete() }
         }
         if (app.getPrefBoolean(MozhouRelease.AUTO, true)) check(false)
@@ -105,7 +108,8 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
         downloadAttempt++
         task?.cancel()
         progress = -1
-        message = "下载已取消"
+        downloadDetail = null
+        message = "下载已暂停，支持断点续传时下次继续"
     }
 
     fun download() {
@@ -114,12 +118,16 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
         val attempt = ++downloadAttempt
         downloadStarted = true
         progress = 0
+        downloadDetail = DownloadProgress(0, info.size)
         message = ""
         task = viewModelScope.launch {
             try {
                 val downloaded = MozhouUpdater.download(getApplication(), info) { value ->
                     launch(Dispatchers.Main.immediate) {
-                        if (attempt == downloadAttempt && progress >= 0) progress = value
+                        if (attempt == downloadAttempt && progress >= 0) {
+                            downloadDetail = value
+                            progress = value.percent
+                        }
                     }
                 }
                 if (attempt != downloadAttempt) {
@@ -127,6 +135,7 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 apk = downloaded
+                downloadDetail = null
                 progress = -1
                 message = "已通过文件与签名校验"
                 openInstaller = visible
@@ -135,9 +144,10 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 if (attempt == downloadAttempt) {
+                    downloadDetail = null
                     progress = -1
                     message = if (e is IllegalArgumentException) "安装包校验失败，已阻止安装"
-                        else "下载失败，请检查网络和存储空间后重试"
+                        else "下载失败，请检查网络或存储空间后重试（已保留可续传部分）"
                     if (!visible) notifyDownload("更新下载失败，请在版本与更新中查看")
                 }
             }
