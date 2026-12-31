@@ -83,8 +83,7 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
         onPauseOrDispose {
             speaking = false
             activeSpeechJob?.cancel()
-            // Do not leave webpage media running after the reader leaves the foreground.
-            changeWebMode(false)
+            // The web pane pauses media itself; keep browsing state when returning from import.
             if (blocks.isNotEmpty()) prefs.edit().putInt("index$id", state.firstVisibleItemIndex)
                 .putInt("offset$id", state.firstVisibleItemScrollOffset).apply()
         }
@@ -217,25 +216,37 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
         else -> Ink
     }
     Box(Modifier.fillMaxSize().background(Paper)) {
-        PageFrame("订阅内容", close) {
+        if (webMode) {
+            if (!webReady || (loading && (webUrl == null || (!source?.ruleContent.isNullOrBlank() && source?.singleUrl != true)))) {
+                SubscriptionFrame(article.title.ifBlank { "订阅内容" }, close) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { InkRipple() }
+                }
+            } else RssWebPane(host, article.title.ifBlank { source?.sourceName ?: "订阅内容" },
+                content?.takeIf(String::isNotBlank) ?: article.description, webUrl, webBase, source,
+                starred, starred || (!loading && (!failed || webUrl != null)) || webUrl != null,
+                close, favorite = { favorite(article.copy(content = content)) },
+                nativeReading = { changeWebMode(false) }) {
+                scope.launch(Dispatchers.IO) {
+                    appDb.rssReadRecordDao.recordRead(RssReadRecord(id, article.title, System.currentTimeMillis()))
+                }
+            }
+        } else PageFrame("订阅内容", close) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton({ favorite(article.copy(content = content)) }, enabled = starred || (!loading && (!failed || (webMode && webUrl != null)))) {
+                IconButton({ favorite(article.copy(content = content)) }, enabled = starred || (!loading && !failed)) {
                     Icon(painterResource(if (starred) R.drawable.ic_ink_bookmark_filled else R.drawable.ic_bookmark),
                         if (starred) "取消收藏" else "收藏文章", tint = if (loading && !starred) Ink.copy(.4f) else Jade)
                 }
-                if (!webMode) {
-                    TextButton({ layout = true }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
-                        Text("排版", color = Jade, maxLines = 1)
-                    }
-                    if (EdgeSpeech.supported) TextButton({
-                        if (speaking) {
-                            speaking = false
-                            activeSpeechJob?.cancel()
-                        } else speaking = true
-                    }, modifier = Modifier.weight(1f), enabled = blocks.any { !it.image }, contentPadding = PaddingValues(0.dp)) {
-                        Text(if (speaking) "暂停" else if (cursor >= 0) "续播" else "朗读", color = Jade, maxLines = 1)
-                    }
+                TextButton({ layout = true }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                    Text("排版", color = Jade, maxLines = 1)
+                }
+                if (EdgeSpeech.supported) TextButton({
+                    if (speaking) {
+                        speaking = false
+                        activeSpeechJob?.cancel()
+                    } else speaking = true
+                }, modifier = Modifier.weight(1f), enabled = blocks.any { !it.image }, contentPadding = PaddingValues(0.dp)) {
+                    Text(if (speaking) "暂停" else if (cursor >= 0) "续播" else "朗读", color = Jade, maxLines = 1)
                 }
                 webUrl?.let { url ->
                     TextButton({ openRssExternal(host, url) }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
@@ -243,58 +254,45 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                     }
                 }
                 TextButton({
-                    if (!webMode) {
-                        speaking = false
-                        activeSpeechJob?.cancel()
-                    }
-                    changeWebMode(!webMode)
+                    speaking = false
+                    activeSpeechJob?.cancel()
+                    changeWebMode(true)
                 }, Modifier.weight(1.5f), contentPadding = PaddingValues(0.dp)) {
-                    Text(if (webMode) "水墨阅读" else "网页模式", color = Jade, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("网页模式", color = Jade, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (webMode) {
-                if (!webReady || (loading && webUrl == null && content.isNullOrBlank() && article.description.isNullOrBlank())) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { InkRipple() }
-                } else RssWebPane(host, content?.takeIf(String::isNotBlank) ?: article.description,
-                    webUrl, webBase, source) {
-                    scope.launch(Dispatchers.IO) {
-                        appDb.rssReadRecordDao.recordRead(RssReadRecord(id, article.title, System.currentTimeMillis()))
-                    }
-                }
-            } else {
-                if (cursor >= 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (audioError) "朗读失败，点续播重试" else "朗读位置 · ${cursor + 1} / ${blocks.size}",
-                        Modifier.weight(1f), color = Jade, fontSize = 13.sp)
-                    TextButton({ speaking = false; activeSpeechJob?.cancel(); cursor = -1; part = 0; resumeMs = 0; audioError = false }) { Text("停止") }
-                }
-                if (loading) InkRipple() else {
-                    if (failed) RssNotice("未能获取全文", "重试") { attempt++ }
-                    Box(Modifier.fillMaxSize().navigationBarsPadding().background(if (paper == 1) Color(0xfff6f0df) else Paper)) {
-                        if (paper == 2) {
-                            var bounds by remember { mutableStateOf(IntSize.Zero) }
-                            val bg by produceState<android.graphics.drawable.Drawable?>(null, bounds) {
-                                if (bounds != IntSize.Zero) value = withContext(Dispatchers.IO) {
-                                    ReadBookConfig.durConfig.curBgDrawable(bounds.width, bounds.height)
-                                }
+            if (cursor >= 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (audioError) "朗读失败，点续播重试" else "朗读位置 · ${cursor + 1} / ${blocks.size}",
+                    Modifier.weight(1f), color = Jade, fontSize = 13.sp)
+                TextButton({ speaking = false; activeSpeechJob?.cancel(); cursor = -1; part = 0; resumeMs = 0; audioError = false }) { Text("停止") }
+            }
+            if (loading) InkRipple() else {
+                if (failed) RssNotice("未能获取全文", "重试") { attempt++ }
+                Box(Modifier.fillMaxSize().navigationBarsPadding().background(if (paper == 1) Color(0xfff6f0df) else Paper)) {
+                    if (paper == 2) {
+                        var bounds by remember { mutableStateOf(IntSize.Zero) }
+                        val bg by produceState<android.graphics.drawable.Drawable?>(null, bounds) {
+                            if (bounds != IntSize.Zero) value = withContext(Dispatchers.IO) {
+                                ReadBookConfig.durConfig.curBgDrawable(bounds.width, bounds.height)
                             }
-                            AndroidView({ android.view.View(it) }, Modifier.matchParentSize().onSizeChanged { bounds = it },
-                                update = { it.background = bg })
                         }
-                        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(vertical = 16.dp, horizontal = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            item {
-                                Text(article.title, fontSize = 24.sp, lineHeight = 34.sp, fontFamily = FontFamily.Serif,
-                                    fontWeight = FontWeight.Bold, color = text)
-                                Text(listOfNotNull(source?.sourceName, article.pubDate).joinToString(" · "),
-                                    Modifier.padding(top = 8.dp), color = text.copy(.7f), fontSize = 13.sp)
-                            }
-                            if (blocks.isEmpty()) item { Text("此订阅未提供正文，请切换网页模式或打开原文阅读。", color = text) }
-                            itemsIndexed(blocks) { index, block ->
-                                if (block.image) FeedImage(block.value, Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 500.dp)
-                                    .clickable(onClickLabel = "放大图片") { zoom = block.value }, true)
-                                else Text(block.value, Modifier.background(if (cursor == index) Jade.copy(.14f) else Color.Transparent, RoundedCornerShape(8.dp)), fontSize = size.sp, lineHeight = (size + spacing).sp, color = text,
-                                    fontFamily = listOf(FontFamily.Serif, FontFamily.SansSerif, FontFamily.Monospace)[font])
-                            }
+                        AndroidView({ android.view.View(it) }, Modifier.matchParentSize().onSizeChanged { bounds = it },
+                            update = { it.background = bg })
+                    }
+                    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(vertical = 16.dp, horizontal = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        item {
+                            Text(article.title, fontSize = 24.sp, lineHeight = 34.sp, fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold, color = text)
+                            Text(listOfNotNull(source?.sourceName, article.pubDate).joinToString(" · "),
+                                Modifier.padding(top = 8.dp), color = text.copy(.7f), fontSize = 13.sp)
+                        }
+                        if (blocks.isEmpty()) item { Text("此订阅未提供正文，请切换网页模式或打开原文阅读。", color = text) }
+                        itemsIndexed(blocks) { index, block ->
+                            if (block.image) FeedImage(block.value, Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 500.dp)
+                                .clickable(onClickLabel = "放大图片") { zoom = block.value }, true)
+                            else Text(block.value, Modifier.background(if (cursor == index) Jade.copy(.14f) else Color.Transparent, RoundedCornerShape(8.dp)), fontSize = size.sp, lineHeight = (size + spacing).sp, color = text,
+                                fontFamily = listOf(FontFamily.Serif, FontFamily.SansSerif, FontFamily.Monospace)[font])
                         }
                     }
                 }

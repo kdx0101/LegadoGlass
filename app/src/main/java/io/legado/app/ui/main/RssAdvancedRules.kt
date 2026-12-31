@@ -163,9 +163,9 @@ internal fun RssRuleFields(
                 change(draft.copy(ruleContent = it.ruleValue()))
             }
             RuleDetails("网页显示与兼容规则") {
-                Text("以下为网页规则兼容配置；网页模式仍遵循安全限制，不会自动启用脚本。",
+                Text("普通网页 JavaScript 按此源开关，规则注入与正文脚本仍需单独确认。",
                     color = Ink.copy(.65f), fontSize = 13.sp)
-                RssRuleSwitch("网页规则允许 JavaScript", draft.enableJs) { change(draft.copy(enableJs = it)) }
+                RssRuleSwitch("允许 JavaScript", draft.enableJs) { change(draft.copy(enableJs = it)) }
                 RssRuleSwitch("使用基础网址加载 HTML", draft.loadWithBaseUrl) {
                     change(draft.copy(loadWithBaseUrl = it))
                 }

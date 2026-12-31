@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.http.SslError
+import android.net.Uri
+import android.os.SystemClock
 import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -18,12 +20,23 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.legado.app.R
+import io.legado.app.ui.association.OnLineImportActivity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -111,55 +124,213 @@ internal fun openRssExternal(host: MainActivity, url: String) {
     }
 }
 
+/** No native bridge is exposed to web pages. Keep a small, lifecycle-bound navigation controller. */
+@Stable
+private class SubscriptionBrowser {
+    private var view: WebView? = null
+    var url by mutableStateOf<String?>(null)
+        private set
+    var canBack by mutableStateOf(false)
+        private set
+    var canForward by mutableStateOf(false)
+        private set
+
+    fun attach(web: WebView, initial: String?) {
+        view = web
+        url = initial
+        canBack = false
+        canForward = false
+    }
+
+    fun update(web: WebView, address: String?) {
+        if (view !== web) return
+        rssWebUrl(address.orEmpty())?.let { url = it }
+        canBack = web.canGoBack()
+        canForward = web.canGoForward()
+    }
+
+    fun release(web: WebView) {
+        if (view !== web) return
+        view = null
+        canBack = false
+        canForward = false
+    }
+
+    fun back() { view?.takeIf { it.canGoBack() }?.goBack() }
+    fun forward() { view?.takeIf { it.canGoForward() }?.goForward() }
+    fun reload() { view?.reload() }
+    fun resume() { view?.onResume() }
+    fun pause() {
+        view?.let { web ->
+            if (web.settings.javaScriptEnabled) {
+                // Fixed media pause script only. It contains no data from the page or rules.
+                runCatching { web.evaluateJavascript("document.querySelectorAll('audio,video').forEach(function(e){e.pause()})", null) }
+            }
+            web.onPause()
+        }
+    }
+}
+
+private fun shareSubscriptionPage(host: MainActivity, url: String) {
+    val address = rssWebUrl(url) ?: return
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, address)
+    }
+    try { host.startActivity(Intent.createChooser(intent, "分享网页")) }
+    catch (_: ActivityNotFoundException) { Toast.makeText(host, "未找到分享应用", Toast.LENGTH_SHORT).show() }
+}
+
+private fun openSubscriptionImport(host: MainActivity, request: SubscriptionImport) {
+    // Rebuild the URI from a validated type and HTTP(S) source URL rather than passing an
+    // arbitrary deep link or intent from the website to the existing import activity.
+    val data = Uri.Builder().scheme("legado").authority("import")
+        .appendPath(request.type).appendQueryParameter("src", request.url).build()
+    try { host.startActivity(Intent(host, OnLineImportActivity::class.java).setData(data)) }
+    catch (_: ActivityNotFoundException) { Toast.makeText(host, "无法打开导入页面", Toast.LENGTH_SHORT).show() }
+}
+
 @Composable
-internal fun RssWebPane(host: MainActivity, body: String?, pageUrl: String?, base: String?,
-                        source: RssSource?, onRead: () -> Unit) {
+internal fun RssWebPane(host: MainActivity, title: String, body: String?, pageUrl: String?, base: String?,
+                        source: RssSource?, starred: Boolean, favoriteEnabled: Boolean,
+                        close: () -> Unit, favorite: () -> Unit, nativeReading: () -> Unit,
+                        onRead: () -> Unit) {
     val hasBody = !body.isNullOrBlank()
-    var original by remember(pageUrl) { mutableStateOf(!hasBody) }
-    var scripts by remember { mutableStateOf(false) }
+    var original by rememberSaveable(pageUrl) {
+        mutableStateOf(pageUrl != null && (source?.singleUrl == true || source?.ruleContent.isNullOrBlank() || !hasBody))
+    }
+
+    // Website JavaScript is normal browser functionality and is independent of the source's
+    // injected JS or active content in extracted HTML. Only the latter requires explicit permission.
+    var websiteJs by rememberSaveable(pageUrl, source?.enableJs) { mutableStateOf(source?.enableJs != false) }
+    var injectionGranted by remember(pageUrl, source?.sourceUrl, source?.injectJs) { mutableStateOf(false) }
     var confirmScripts by remember { mutableStateOf(false) }
     var external by remember { mutableStateOf<String?>(null) }
-    var revision by remember { mutableIntStateOf(0) }
-    val allowScripts = scripts && source?.enableJs == true
+    var importRequest by remember { mutableStateOf<SubscriptionImport?>(null) }
+    var lastImportAt by remember { mutableLongStateOf(0L) }
+    var lastImport by remember { mutableStateOf<SubscriptionImport?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    var revision by rememberSaveable { mutableIntStateOf(0) }
+    val injectionEnabled = source?.enableJs == true && injectionGranted
+    val scripts = subscriptionWebJavaScript(original, websiteJs, injectionEnabled)
     val read by rememberUpdatedState(onRead)
     val htmlBase = base.takeIf { source?.loadWithBaseUrl != false }
-    val document by key(body, htmlBase, source?.style, allowScripts) {
+    val document by key(body, htmlBase, source?.style, injectionEnabled) {
         produceState<String?>(null) {
             value = if (hasBody) withContext(Dispatchers.Default) {
-                rssArticleWebHtml(body.orEmpty(), htmlBase, source?.style, allowScripts)
+                rssArticleWebHtml(body.orEmpty(), htmlBase, source?.style, injectionEnabled)
             } else null
         }
     }
-    var toolsVisible by remember(original, allowScripts, revision) { mutableStateOf(true) }
-    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-        if (toolsVisible) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (original) "原网页" else "文章 HTML", color = Jade, fontSize = 13.sp,
-                modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (hasBody && pageUrl != null) TextButton({ original = !original }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Text(if (original) "看正文" else "看原网页", color = Jade, maxLines = 1)
-            }
-            if (source?.enableJs == true) TextButton({
-                if (allowScripts) scripts = false else confirmScripts = true
-            }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (allowScripts) "关闭脚本" else "启用脚本", color = Jade, maxLines = 1) }
-            TextButton({ revision++ }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("刷新", color = Jade) }
+    val browser = remember { SubscriptionBrowser() }
+    val current = browser.url ?: pageUrl
+    val scopeUrl = rssWebUrl(current.orEmpty())
+    LifecycleResumeEffect(browser) {
+        browser.resume()
+        onPauseOrDispose { browser.pause() }
+    }
+    BackHandler(browser.canBack) { browser.back() }
+
+    SubscriptionFrame(title.ifBlank { "订阅内容" }, close, fullWidth = true, actions = {
+        IconButton(favorite, enabled = favoriteEnabled) {
+            Icon(painterResource(if (starred) R.drawable.ic_star else R.drawable.ic_star_border),
+                if (starred) "取消收藏" else "收藏", tint = if (favoriteEnabled) Jade else Ink.copy(.4f))
         }
-        if (original && pageUrl == null) {
-            RssNotice("此文章没有可直接访问的网页地址；脚本或请求规则请使用原生阅读。")
-        } else if (!original && document == null) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { InkRipple() }
-        } else {
-            val rendered = if (original) null else document
-            val initial = if (original) pageUrl else htmlBase
-            key(original, rendered, initial, allowScripts, revision) {
-                SafeRssWebView(initial, rendered, source, allowScripts, onRead = { read() },
-                    external = { external = it }, showTools = { toolsVisible = it })
+        IconButton({ scopeUrl?.let { shareSubscriptionPage(host, it) } }, enabled = scopeUrl != null) {
+            Icon(painterResource(R.drawable.ic_share), "分享网页", tint = Ink.copy(if (scopeUrl != null) 1f else .30f))
+        }
+        Bubble(R.drawable.ic_more_vert, "网页更多操作") { menu = true }
+    }) {
+        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+            Box(Modifier.weight(1f).fillMaxWidth().background(androidx.compose.ui.graphics.Color.White)) {
+                if (original && pageUrl == null) {
+                    RssNotice("此内容没有可直接访问的网页；请查看正文或切换水墨阅读。", "水墨阅读", nativeReading)
+                } else if (!original && document == null) {
+                    if (hasBody) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { InkRipple() }
+                    else RssNotice("此订阅未提供正文，可以打开原网页。", if (pageUrl == null) "水墨阅读" else "原网页") {
+                        if (pageUrl == null) nativeReading() else original = true
+                    }
+                } else {
+                    val rendered = if (original) null else document
+                    val initial = if (original) pageUrl else htmlBase
+                    key(original, rendered, initial, scripts, injectionEnabled, revision) {
+                        SafeRssWebView(initial, rendered, source, scripts, injectionEnabled, browser,
+                            onRead = { read() }, external = { external = it }, confirmImport = { request, gesture ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (importRequest == null && (gesture || request != lastImport || now - lastImportAt > 2500)) {
+                                    lastImport = request
+                                    lastImportAt = now
+                                    importRequest = request
+                                }
+                            })
+                    }
+                }
+            }
+            GlassPane(Modifier.fillMaxWidth(), 0.dp, dark = isSystemInDarkTheme()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({ browser.back() }, enabled = browser.canBack) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), "网页后退",
+                            tint = Ink.copy(if (browser.canBack) 1f else .30f))
+                    }
+                    IconButton({ browser.forward() }, enabled = browser.canForward) {
+                        Icon(painterResource(R.drawable.ic_arrow_right), "网页前进",
+                            tint = Ink.copy(if (browser.canForward) 1f else .30f))
+                    }
+                    IconButton({ if (original && browser.url != null) browser.reload() else revision++ }) {
+                        Icon(painterResource(R.drawable.ic_refresh_black_24dp), "刷新网页", tint = Ink)
+                    }
+                    IconButton({ scopeUrl?.let { openRssExternal(host, it) } }, enabled = scopeUrl != null) {
+                        Icon(painterResource(R.drawable.ic_subscription_external), "用浏览器打开",
+                            tint = Ink.copy(if (scopeUrl != null) 1f else .30f))
+                    }
+                }
             }
         }
     }
-    if (confirmScripts) InkConfirm("启用网页脚本", "仅对当前阅读会话启用网页 JavaScript 和此订阅源配置的注入脚本。请确认信任该订阅源。", "启用",
-        { confirmScripts = false }, destructive = false) { confirmScripts = false; scripts = true }
+    if (menu) InkSheet({ menu = false }) {
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("网页设置", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            if (hasBody && pageUrl != null) SettingsLink(if (original) "查看规则正文" else "查看原网页",
+                R.drawable.ic_bottom_rss_feed_e) { original = !original; menu = false }
+            SettingsLink("水墨阅读", R.drawable.ic_bookmark, "使用墨舟原生排版和朗读") {
+                menu = false; nativeReading()
+            }
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("网页 JavaScript", color = Ink)
+                    Text("正常网站显示与交互", color = Ink.copy(.65f), fontSize = 12.sp)
+                }
+                InkToggle(websiteJs) { websiteJs = it }
+            }
+            if (source?.enableJs == true) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("规则注入及正文脚本", color = Ink)
+                    Text("仅当前阅读会话，需信任此源", color = Ink.copy(.65f), fontSize = 12.sp)
+                }
+                InkToggle(injectionEnabled) { value ->
+                    if (value) { menu = false; confirmScripts = true }
+                    else injectionGranted = false
+                }
+            }
+        }
+        InkSheetFooter { InkSheetPrimaryAction("完成", { menu = false }, Modifier.fillMaxWidth()) }
+    }
+    if (confirmScripts) InkConfirm("启用规则脚本",
+        "允许当前订阅源的注入脚本和提取正文中的脚本，仅在本次阅读会话生效。普通网页 JavaScript 无需此授权。",
+        "启用", { confirmScripts = false }, destructive = false) { confirmScripts = false; injectionGranted = true }
+    importRequest?.let { request ->
+        InkConfirm("导入${request.label}",
+            "网站请求导入以下配置：\n${request.url}\n仅在你确认后打开导入流程，请检查来源并只导入可信规则。",
+            "继续导入", { importRequest = null }, destructive = false) {
+            importRequest = null
+            openSubscriptionImport(host, request)
+        }
+    }
     external?.let { url ->
-        InkConfirm("离开订阅网页", "将在浏览器中打开：\n$url", "打开浏览器", { external = null }, destructive = false) {
+        InkConfirm("离开规则正文", "将在浏览器中打开：\n$url", "打开浏览器", { external = null }, destructive = false) {
             external = null
             openRssExternal(host, url)
         }
@@ -170,13 +341,15 @@ internal fun RssWebPane(host: MainActivity, body: String?, pageUrl: String?, bas
 @Suppress("DEPRECATION")
 @SuppressLint("SetJavaScriptEnabled")
 private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, scripts: Boolean,
-                           onRead: () -> Unit, external: (String) -> Unit, showTools: (Boolean) -> Unit) {
+                           injection: Boolean, browser: SubscriptionBrowser, onRead: () -> Unit,
+                           external: (String) -> Unit,
+                           confirmImport: (SubscriptionImport, Boolean) -> Unit) {
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf<String?>(null) }
     var marked by remember { mutableStateOf(false) }
     val mark by rememberUpdatedState(onRead)
     val leave by rememberUpdatedState(external)
-    val tools by rememberUpdatedState(showTools)
+    val requestImport by rememberUpdatedState(confirmImport)
     val filter = remember(source?.contentBlacklist, source?.contentWhitelist) {
         RssWebFilter(source?.contentBlacklist, source?.contentWhitelist)
     }
@@ -185,23 +358,11 @@ private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, 
         AndroidView(
             factory = { context ->
                 WebView(context).apply {
-                    if (Build.VERSION.SDK_INT >= 23) {
-                        val threshold = (resources.displayMetrics.density * 56).toInt()
-                        var anchor = 0
-                        setOnScrollChangeListener { _, _, y, _, _ ->
-                            if (y <= 0 || anchor - y > threshold || !canScrollVertically(1)) {
-                                tools(true)
-                                anchor = y
-                            } else if (y - anchor > threshold) {
-                                tools(false)
-                                anchor = y
-                            }
-                        }
-                    }
+                    browser.attach(this, initial)
                     settings.apply {
                         javaScriptEnabled = scripts
                         javaScriptCanOpenWindowsAutomatically = false
-                        domStorageEnabled = scripts
+                        domStorageEnabled = scripts && html == null
                         setSupportMultipleWindows(false)
                         allowFileAccess = false
                         allowContentAccess = false
@@ -222,27 +383,28 @@ private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, 
                         }
                     }
                     webViewClient = object : WebViewClient() {
-                        private fun route(raw: String, main: Boolean): Boolean {
+                        private fun route(raw: String, main: Boolean, gesture: Boolean): Boolean {
+                            if (main) parseSubscriptionImport(raw)?.let { requestImport(it, gesture); return true }
                             val url = rssWebUrl(raw) ?: return true
-                            if (!filter.permits(url)) return true
-                            if (!main) return https && url.startsWith("http://", true)
-                            if (rssSameWebOrigin(initial, url)) return false
-                            // No web redirects, custom schemes or links launch an app automatically.
+                            if (!filter.permits(url) || (https && url.startsWith("http://", true))) return true
+                            if (!main) return false
+                            // Actual websites can navigate between HTTP(S) origins as in a normal
+                            // reader browser; rule-derived HTML remains opaque and cannot launch
+                            // arbitrary apps. Injection is restricted to the initial source origin.
+                            if (html == null || rssSameWebOrigin(initial, url)) return false
                             leave(url)
                             return true
                         }
 
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                            route(request.url.toString(), request.isForMainFrame)
+                            route(request.url.toString(), request.isForMainFrame, request.hasGesture())
 
-                        @Suppress("DEPRECATION")
-                        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = route(url, true)
+                        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                            route(url, true, false)
 
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                             val url = request.url.toString()
                             val scheme = request.url.scheme.orEmpty().lowercase()
-                            // The supplied document has a data/opaque origin; image data and
-                            // media blob URLs are allowed, never file/content/local app schemes.
                             if (scheme == "data" || scheme == "blob" || url == "about:blank") return null
                             val valid = rssWebUrl(url) ?: return blockedWebResource()
                             if (https && scheme == "http" || !filter.permits(valid)) return blockedWebResource()
@@ -252,18 +414,24 @@ private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, 
                         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                             loading = true
                             failure = null
+                            browser.update(view, url)
+                        }
+
+                        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                            browser.update(view, url)
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
                             loading = false
+                            browser.update(view, url)
                             if (failure != null) return
                             val suppliedDocument = html != null && (url == null || url == "about:blank" || url.startsWith("data:"))
-                            val servedPage = rssWebUrl(url.orEmpty()) != null && rssSameWebOrigin(initial, url.orEmpty())
-                            if (!marked && (suppliedDocument || servedPage)) {
+                            val served = rssWebUrl(url.orEmpty()) != null
+                            if (!marked && (suppliedDocument || served)) {
                                 marked = true
                                 mark()
                             }
-                            if (scripts && (suppliedDocument || servedPage)) {
+                            if (injection && (suppliedDocument || (served && rssSameWebOrigin(initial, url.orEmpty())))) {
                                 source?.injectJs?.takeIf(String::isNotBlank)?.let { view.evaluateJavascript(it, null) }
                             }
                         }
@@ -272,7 +440,6 @@ private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, 
                             if (request.isForMainFrame) { loading = false; failure = "网页加载失败，请刷新重试。" }
                         }
 
-                        @Suppress("DEPRECATION")
                         override fun onReceivedError(view: WebView, errorCode: Int, description: String?, failingUrl: String?) {
                             loading = false
                             failure = "网页加载失败，请刷新重试。"
@@ -291,8 +458,7 @@ private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, 
                     setDownloadListener { _, _, _, _, _ ->
                         Toast.makeText(context, "请在浏览器中处理网页下载", Toast.LENGTH_SHORT).show()
                     }
-                    // An RSS fragment is NOT served by its purported website. Using
-                    // a remote loadData base would incorrectly grant its origin/cookies.
+                    // Extracted HTML never acquires a remote site's origin or cookies.
                     if (html != null) loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
                     else initial?.let { url ->
                         if (filter.permits(url)) loadUrl(url)
@@ -302,7 +468,7 @@ private fun SafeRssWebView(initial: String?, html: String?, source: RssSource?, 
             },
             modifier = Modifier.fillMaxSize(),
             onRelease = { view ->
-                if (Build.VERSION.SDK_INT >= 23) view.setOnScrollChangeListener(null)
+                browser.release(view)
                 view.stopLoading()
                 view.onPause()
                 view.webViewClient = WebViewClient()
