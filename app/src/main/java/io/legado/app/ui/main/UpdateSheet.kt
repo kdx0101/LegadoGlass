@@ -16,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -26,6 +25,7 @@ import io.legado.app.constant.AppConst
 import io.legado.app.help.update.MozhouRelease
 import io.legado.app.utils.toastOnUi
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
     if (!model.visible) return
@@ -71,7 +71,8 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
         onPauseOrDispose { }
     }
     InkSheet({ model.dismiss() }) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false)
+            .verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
             SheetTitle(when {
                 model.checking -> "正在检查更新"
                 release != null -> "墨舟  ${release.tag}"
@@ -83,16 +84,6 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                 if (model.checking) {
                     LinearProgressIndicator(Modifier.fillMaxWidth(), color = Jade)
                 } else if (release != null) {
-                    var expanded by remember(release.tag) { mutableStateOf(false) }
-                    var truncated by remember(release.tag) { mutableStateOf(false) }
-                    Text(release.notes.ifBlank { "新版本已发布" }, Modifier.fillMaxWidth()
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
-                        .background(Jade.copy(.08f)).padding(13.dp), color = Ink, fontSize = 15.sp, lineHeight = 23.sp,
-                        maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                        onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
-                    if (expanded || truncated) TextButton({ expanded = !expanded }) {
-                        Text(if (expanded) "收起说明" else "展开更新说明", color = Jade)
-                    }
                     if (progress >= 0) {
                         LinearProgressIndicator(progress = { progress / 100f },
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
@@ -128,43 +119,52 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                     } else if (model.message.isNotBlank()) Text(model.message, color = Ink.copy(.78f), fontSize = 14.sp)
                     if (ready && !permitted()) Text("请允许墨舟安装应用，返回后继续安装。",
                         color = Ink.copy(.75f), fontSize = 14.sp)
-                }
-                if (!model.checking && release != null) {
-                    Button(onClick = {
-                        when {
-                            progress >= 0 -> model.hide()
-                            !ready -> beginDownload()
-                            permitted() -> install()
-                            else -> runCatching {
-                                permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:${host.packageName}")))
-                            }.onFailure { model.installError() }
-                        }
-                    }, modifier = Modifier.fillMaxWidth().height(50.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
-                        Text(when {
-                            progress >= 0 -> "后台下载"
-                            !ready -> if (model.message.startsWith("下载已暂停")) "继续下载" else "下载并安装"
-                            permitted() -> "继续安装"
-                            else -> "允许安装"
-                        }, fontWeight = FontWeight.SemiBold)
+                    var expanded by remember(release.tag) { mutableStateOf(false) }
+                    var truncated by remember(release.tag) { mutableStateOf(false) }
+                    Text(release.notes.ifBlank { "新版本已发布" }, Modifier.fillMaxWidth()
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+                        .background(Jade.copy(.08f)).padding(13.dp), color = Ink, fontSize = 15.sp, lineHeight = 23.sp,
+                        maxLines = if (expanded) Int.MAX_VALUE else 5, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        onTextLayout = { if (!expanded) truncated = it.hasVisualOverflow })
+                    if (expanded || truncated) TextButton({ expanded = !expanded }) {
+                        Text(if (expanded) "收起说明" else "展开更新说明", color = Jade)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    if (progress >= 0) {
-                        Text("收起后继续下载", color = Ink.copy(.75f), fontSize = 13.sp)
-                        TextButton({ model.cancelDownload() }) { Text("暂停下载", color = Ink) }
-                    } else if (release != null && !ready) {
-                        TextButton({ model.dismiss(true) }) { Text("忽略此版本", color = Ink.copy(.7f)) }
+            }
+        }
+        InkSheetFooter {
+            if (!model.checking && release != null) {
+                InkSheetPrimaryAction(label = when {
+                    progress >= 0 -> "后台下载"
+                    !ready -> if (model.message.startsWith("下载已暂停")) "继续下载" else "下载并安装"
+                    permitted() -> "继续安装"
+                    else -> "允许安装"
+                }, onClick = {
+                    when {
+                        progress >= 0 -> model.hide()
+                        !ready -> beginDownload()
+                        permitted() -> install()
+                        else -> runCatching {
+                            permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:${host.packageName}")))
+                        }.onFailure { model.installError() }
                     }
-                    if (!model.checking && progress < 0) TextButton({
-                        runCatching { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MozhouRelease.RELEASES))) }
-                            .onFailure { host.toastOnUi("无法打开 GitHub 发布页") }
-                    }) { Text("发布记录", color = Jade) }
-                    if (progress < 0) TextButton({ model.dismiss() }) {
-                        Text(if (ready) "收起" else if (release == null) "关闭" else "稍后", color = Ink)
-                    }
+                }, modifier = Modifier.fillMaxWidth())
+            }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (progress >= 0) {
+                    Text("收起后继续下载", Modifier.align(Alignment.CenterVertically), color = Ink.copy(.75f), fontSize = 13.sp)
+                    TextButton({ model.cancelDownload() }) { Text("暂停下载", color = Ink) }
+                } else if (release != null && !ready) {
+                    TextButton({ model.dismiss(true) }) { Text("忽略此版本", color = Ink.copy(.7f)) }
+                }
+                if (!model.checking && progress < 0) TextButton({
+                    runCatching { host.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MozhouRelease.RELEASES))) }
+                        .onFailure { host.toastOnUi("无法打开 GitHub 发布页") }
+                }) { Text("发布记录", color = Jade) }
+                if (progress < 0) TextButton({ model.dismiss() }) {
+                    Text(if (ready) "收起" else if (release == null) "关闭" else "稍后", color = Ink)
                 }
             }
         }

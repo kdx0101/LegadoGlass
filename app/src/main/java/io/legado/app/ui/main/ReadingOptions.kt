@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
 internal fun ReadingDefaults() {
     var panel by rememberSaveable { mutableStateOf<String?>(null) }
     var preload by remember { mutableIntStateOf(AppConfig.preDownloadNum) }
-    SettingsGroup("阅读默认值") {
+    SettingsGroup("默认阅读行为") {
         SettingsLink("默认翻页动画", R.drawable.ic_lake_open_book,
             listOf("覆盖", "滑动", "仿真", "滚动", "无动画").getOrNull(ReadBookConfig.pageAnim)) {
             panel = "animation"
@@ -90,7 +90,8 @@ private fun PreloadSheet(initial: Int, close: () -> Unit, save: (Int) -> Unit) {
     val position = (ln(value + 1.0) / ln(10000.0) * max).toFloat()
     val summary = if (value == 0) "关闭" else "$value 章"
     InkSheet(close) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 10.dp)) {
             Text("预下载章节", fontSize = 19.sp, color = Ink, fontWeight = FontWeight.Bold)
             Text(summary, Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp),
                 fontSize = 22.sp, color = Jade, fontWeight = FontWeight.Medium)
@@ -106,9 +107,11 @@ private fun PreloadSheet(initial: Int, close: () -> Unit, save: (Int) -> Unit) {
             }
             Text("0–9999 章，设为 0 关闭预下载", Modifier.align(Alignment.CenterHorizontally),
                 color = Ink.copy(.65f), fontSize = 13.sp)
-            Row(Modifier.align(Alignment.End).padding(top = 8.dp)) {
-                TextButton(close) { Text("取消") }
-                TextButton({ save(value) }) { Text("保存") }
+        }
+        InkSheetFooter {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                InkSheetSecondaryAction("取消", close, Modifier.weight(1f))
+                InkSheetPrimaryAction("保存", { save(value) }, Modifier.weight(2f))
             }
         }
     }

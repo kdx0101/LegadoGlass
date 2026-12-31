@@ -67,15 +67,11 @@ internal fun SearchFilterSheet(current: SearchFilters, close: () -> Unit, apply:
             Text("状态和字数以书源提供的信息为准，缺失时归入未知。书源数量只统计符合条件的在线结果。",
                 color = Ink.copy(.7f), fontSize = 12.sp, lineHeight = 18.sp)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            TextButton({ draft = SearchFilters() }, Modifier.weight(1f).heightIn(min = 48.dp),
-                colors = ButtonDefaults.textButtonColors(containerColor = Jade.copy(.10f), contentColor = Jade)) {
-                Text("重置")
-            }
-            Button({ apply(draft) }, Modifier.weight(2f).heightIn(min = 48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
-                Text(if (draft.count > 0) "应用筛选 · ${draft.count}" else "应用筛选")
+        InkSheetFooter {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                InkSheetSecondaryAction("重置", { draft = SearchFilters() }, Modifier.weight(1f))
+                InkSheetPrimaryAction(if (draft.count > 0) "应用筛选 · ${draft.count}" else "应用筛选",
+                    { apply(draft) }, Modifier.weight(2f))
             }
         }
     }

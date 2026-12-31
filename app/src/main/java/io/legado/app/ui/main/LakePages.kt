@@ -47,6 +47,7 @@ import io.legado.app.data.entities.SearchKeyword
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.ui.book.search.SearchViewModel
+import io.legado.app.ui.book.search.SearchProgress
 import io.legado.app.ui.book.search.SearchRunStatus
 import io.legado.app.ui.book.search.SearchSourceRange
 import io.legado.app.ui.book.search.SearchMatch
@@ -367,45 +368,19 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         }
         GlassPane(Modifier.fillMaxWidth().weight(1f,fill = false),24.dp,dark = isSystemInDarkTheme()) {
         Column(Modifier.background(Paper.copy(.94f)).padding(horizontal = 16.dp,vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-            if (sources.isEmpty()) {
-                TextButton({ focus.clearFocus(); host.sourceManagerVisible = true }) { Text("添加书源", color = Ink) }
-            } else {
-                Text("当前书源 · ${selectedSources.size}", Modifier.padding(start = 5.dp), color = Ink, fontSize = 13.sp)
+        SearchStatusBar(
+            progress = progress.takeIf { searched },
+            hasSources = sources.isNotEmpty(),
+            hasSelectedSources = selectedSources.isNotEmpty(),
+            onSearch = { submit() },
+            onStop = vm::stop,
+            onRetryFailed = { vm.search("", retryFailed = true) },
+            onManage = {
+                focus.clearFocus()
+                keyboard?.hide()
+                host.sourceManagerVisible = true
             }
-            Spacer(Modifier.weight(1f))
-            TextButton({ if(busy) vm.stop() else submit() }) { Text(if (busy) "停止" else "搜索", Modifier.background(Jade, CircleShape).padding(horizontal = 18.dp, vertical = 7.dp), color = Paper) }
-        }
-        if (searched) {
-            val summary = when (progress.status) {
-                SearchRunStatus.SEARCHING -> if (progress.retrying) "正在重试失败页" else if (progress.page == 1) "正在搜索" else "正在加载第 ${progress.page} 页"
-                SearchRunStatus.STOPPED -> "已停止"
-                SearchRunStatus.FAILED -> "搜索失败"
-                else -> if (progress.retrying) "重试完成" else if (progress.page > 1) "第 ${progress.page} 页完成" else "搜索完成"
-            }
-            val unit = if (progress.retrying) "次请求" else "个书源"
-            Text("$summary · 已搜索 ${progress.completed}/${progress.total} $unit · ${remote.size} 本",
-                Modifier.padding(start = 5.dp, bottom = 5.dp), color = Jade, fontSize = 12.sp,
-                lineHeight = 19.sp)
-            if (busy && progress.total > 0) LinearProgressIndicator(
-                progress = { progress.fraction },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(CircleShape),
-                color = Jade, trackColor = Jade.copy(.12f)
-            ) else if (busy) {
-                if (InkAppearance.motionEnabled) LinearProgressIndicator(
-                    Modifier.fillMaxWidth().padding(bottom = 6.dp), color = Jade
-                ) else LinearProgressIndicator(
-                    progress = { 0f }, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                    color = Jade, trackColor = Jade.copy(.12f)
-                )
-            }
-            if (progress.failed > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${progress.failed} 个书源仍有 ${progress.failedAttempts.size} 页未完成", Modifier.weight(1f), color = Ink.copy(.72f), fontSize = 13.sp)
-                if (!busy && progress.status != SearchRunStatus.STOPPED && progress.failedUrls.isNotEmpty()) TextButton({ vm.search("", retryFailed = true) }) {
-                    Text("仅重试失败项", color = Jade)
-                }
-            }
-        }
+        )
         if (searched) {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).selectableGroup()
                 .background(Jade.copy(.09f), CircleShape).padding(3.dp)) {
@@ -445,25 +420,24 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             } else if (selectedSources.isEmpty()) item {
                 Text("当前选择没有可用书源，请切换搜索范围。", Modifier.padding(vertical = 16.dp), color = Ink.copy(.7f))
             } else if (searched && section != 1) {
-                item {
+                // Progress and the full-search/retry actions remain visible in the status bar.
+                // Keep only result-specific empty/error details and filter actions in the list.
+                if (!busy || remote.isNotEmpty()) item {
                     Text(when {
                         progress.status == SearchRunStatus.FAILED -> progress.error ?: "搜索失败，请重试"
-                        progress.status == SearchRunStatus.STOPPED -> if (remote.isEmpty()) "搜索已停止，暂无结果" else "已保留 ${remote.size} 个在线结果"
-                        busy -> "正在搜索 · 已找到 ${remote.size} 本"
+                        progress.status == SearchRunStatus.STOPPED -> if (remote.isEmpty()) "暂无在线结果" else "已保留 ${remote.size} 个在线结果"
+                        busy -> "在线结果"
                         remote.isEmpty() && onlineMatches.isNotEmpty() -> "已加载的在线结果中没有符合筛选条件的书籍"
                         remote.isEmpty() && progress.results.isNotEmpty() -> "已加载的结果中没有符合「${match.label}」的书籍"
                         remote.isEmpty() -> "暂无在线结果，试试其他书名或作者"
-                        else -> "在线结果 · ${remote.size} 本"
+                        else -> "在线结果"
                     }, Modifier.padding(vertical = 10.dp), color = Jade, fontSize = 14.sp)
                 }
-                if (remote.isEmpty() || progress.status == SearchRunStatus.FAILED ||
-                    progress.status == SearchRunStatus.STOPPED) item {
-                    if (busy) InkRipple() else if (remote.isEmpty() && onlineMatches.isNotEmpty()) {
+                if (!busy && remote.isEmpty()) {
+                    if (onlineMatches.isNotEmpty()) item {
                         TextButton({ filters = SearchFilters() }) { Text("重置筛选", color = Jade) }
-                    } else if (remote.isEmpty() && progress.results.isNotEmpty() && match != SearchMatch.SMART) {
+                    } else if (progress.results.isNotEmpty() && match != SearchMatch.SMART) item {
                         TextButton({ chooseMatch(SearchMatch.SMART) }) { Text("查看全部相关结果", color = Jade) }
-                    } else TextButton({ submit() }) {
-                        Text("重新搜索", color = Jade)
                     }
                 }
                 itemsIndexed(remote) { index, result ->
@@ -509,6 +483,73 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             }
         }
         }
+        }
+    }
+}
+
+/** One persistent status/action area; the source selector already shows the source count. */
+@Composable
+private fun SearchStatusBar(
+    progress: SearchProgress?,
+    hasSources: Boolean,
+    hasSelectedSources: Boolean,
+    onSearch: () -> Unit,
+    onStop: () -> Unit,
+    onRetryFailed: () -> Unit,
+    onManage: () -> Unit
+) {
+    val busy = progress?.isRunning == true
+    Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (progress != null) {
+                val summary = when (progress.status) {
+                    SearchRunStatus.SEARCHING -> if (progress.retrying) "正在重试" else if (progress.page == 1) "正在搜索" else "加载第 ${progress.page} 页"
+                    SearchRunStatus.STOPPED -> "已停止"
+                    SearchRunStatus.FAILED -> "搜索失败"
+                    else -> if (progress.retrying) "重试完成" else if (progress.page > 1) "第 ${progress.page} 页完成" else "搜索完成"
+                }
+                val unit = if (progress.retrying) "次请求" else "个书源"
+                Text(if (progress.total > 0) "$summary · ${progress.completed}/${progress.total} $unit" else summary,
+                    Modifier.weight(1f), color = Jade, fontSize = 12.sp, lineHeight = 17.sp)
+            } else if (!hasSources) {
+                TextButton(onManage) { Text("添加书源", color = Jade) }
+                Spacer(Modifier.weight(1f))
+            } else {
+                Text(if (hasSelectedSources) "可搜索在线书籍" else "当前范围无可用书源",
+                    Modifier.weight(1f), color = Ink.copy(.72f), fontSize = 13.sp, lineHeight = 17.sp)
+            }
+            TextButton(if (busy) onStop else onSearch,
+                Modifier.heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)) {
+                Text(if (busy) "停止" else if (progress != null) "重搜" else "搜索",
+                    Modifier.background(Jade, CircleShape).padding(horizontal = 17.dp, vertical = 7.dp),
+                    color = Paper, maxLines = 1)
+            }
+        }
+        if (progress != null && busy) {
+            val bar = Modifier.fillMaxWidth().padding(bottom = 4.dp).height(3.dp).clip(CircleShape)
+            when {
+                progress.total > 0 -> LinearProgressIndicator(progress = { progress.fraction },
+                    modifier = bar, color = Jade, trackColor = Jade.copy(.12f))
+                InkAppearance.motionEnabled -> LinearProgressIndicator(bar, color = Jade)
+                else -> LinearProgressIndicator(progress = { 0f }, modifier = bar,
+                    color = Jade, trackColor = Jade.copy(.12f))
+            }
+        }
+        if (progress != null && progress.failed > 0) {
+            val failure = "${progress.failed} 个书源 · ${progress.failedAttempts.size} 页未完成"
+            val canRetry = !busy && progress.status != SearchRunStatus.STOPPED && progress.failedUrls.isNotEmpty()
+            if (canRetry) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(failure, Modifier.weight(1f), color = Ink.copy(.72f), fontSize = 12.sp, lineHeight = 17.sp)
+                    TextButton(onRetryFailed, Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        Text("仅重试失败项", color = Jade, fontSize = 12.sp)
+                    }
+                }
+            } else Text(failure, Modifier.padding(bottom = 5.dp),
+                color = Ink.copy(.72f), fontSize = 12.sp, lineHeight = 17.sp)
         }
     }
 }
@@ -576,7 +617,7 @@ internal fun LakeSettings(host: MainActivity, open: (String) -> Unit) {
             }
             item("preferences") {
                 ProfileGroup("阅读偏好") {
-                    SettingsLink("阅读设置", R.drawable.ic_lake_open_book,
+                    SettingsLink("阅读默认值", R.drawable.ic_lake_open_book,
                         listOf("覆盖翻页", "滑动翻页", "仿真翻页", "滚动阅读", "无动画").getOrNull(animation)) { open("readingSettings") }
                     SettingsLine()
                     SettingsLink("外观设置", R.drawable.ic_image,

@@ -157,10 +157,13 @@ internal fun InkSheet(close: () -> Unit, content: @Composable ColumnScope.() -> 
     ModalBottomSheet(onDismissRequest = close,containerColor = Color.Transparent,
         scrimColor = Color(0xff102b2a).copy(InkGlass.modalDim),dragHandle = null,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        InkPanel(isSystemInDarkTheme(),Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(InkGlass.sheetGap.dp)) {
-            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                Spacer(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp)
-                    .size(36.dp,4.dp).background(if (AppConfig.isEInkMode) Ink else Ink.copy(.32f),RoundedCornerShape(2.dp)))
+        // Respect already-consumed Material sheet insets, but also keep the rounded
+        // glass and its actions clear of the navigation bar and IME on older devices.
+        InkPanel(isSystemInDarkTheme(), Modifier.widthIn(max = 640.dp).fillMaxWidth()
+            .navigationBarsPadding().imePadding().padding(InkGlass.sheetGap.dp)) {
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp)) {
+                Spacer(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp)
+                    .size(36.dp, 4.dp).background(if (AppConfig.isEInkMode) Ink else Ink.copy(.32f), RoundedCornerShape(2.dp)))
                 content()
             }
         }

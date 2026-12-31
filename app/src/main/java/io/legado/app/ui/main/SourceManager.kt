@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -284,7 +285,7 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
         val night = isSystemInDarkTheme()
         val sorting = draft != null
         val compact = LocalConfiguration.current.screenHeightDp < 490
-        val stackActions = (sorting || batch) &&
+        val stackActions = sorting &&
             minOf(640, LocalConfiguration.current.screenWidthDp) / LocalDensity.current.fontScale < 340f
         val headerActions: @Composable () -> Unit = {
             if (sorting) {
@@ -292,9 +293,7 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                     Text("取消", color = Ink.copy(alpha = if (saving) .42f else 1f), maxLines = 1)
                 }
                 InkDoneButton(::saveOrder, enabled = !checkProgress.running, saving = saving)
-            } else if (batch) {
-                InkDoneButton({ focus.clearFocus(); finishBatch() }, enabled = !busy)
-            } else {
+            } else if (!batch) {
                 IconButton({ focus.clearFocus(); panel = SourcePanel.Import }) {
                     Box(Modifier.size(36.dp).clip(CircleShape).background(Jade),
                         contentAlignment = Alignment.Center) {
@@ -325,6 +324,10 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                             "已选 ${validSelected.size} 个 · 当前列表 ${shown.size} 个" else
                             "共 ${rows.size} 个 · 已启用 $enabled 个" + (if (compactList) " · 紧凑" else ""),
                             color = Ink.copy(.74f), fontSize = 13.sp)
+                        if (batch && !sorting) pendingGroup?.let { group ->
+                            Text("新建分组「$group」 · 请选择书源", color = Jade, fontSize = 13.sp,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     if (!stackActions) headerActions()
                 }
@@ -334,45 +337,16 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                 }
                 if (!sorting) {
                     SourceSearchField(filter, "搜索名称、分组或网址") { filter = it }
-                    groupFilter?.let { group ->
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("分组：$group", Modifier.weight(1f), color = Jade,
-                                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            TextButton({ groupFilter = null }) { Text("清除分组", color = Jade) }
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("全部", "已启用", "已停用").forEachIndexed { i, title ->
-                                Text(title, Modifier.clip(CircleShape)
-                                    .background(if (status == i) Jade else Paper.copy(.78f))
-                                    .inkClick(true) { status = i }.padding(horizontal = 13.dp, vertical = 8.dp),
-                                    fontSize = 13.sp, color = if (status == i) Paper else Ink)
-                            }
-                        }
-                        TextButton({ focus.clearFocus(); panel = SourcePanel.Filters }) {
-                            Text(if (specialIndex == 0) "筛选" else "筛选 ·", color = if (specialIndex == 0) Ink else Jade, fontSize = 13.sp)
-                        }
-                        if (!batch) TextButton({
-                            focus.clearFocus()
-                            revealed = null
-                            panel = SourcePanel.Sort
-                        }, enabled = rows.size > 1) {
-                            Icon(painterResource(R.drawable.ic_sort), null, Modifier.size(17.dp), tint = Jade)
-                            Text("排序", Modifier.padding(start = 4.dp), color = Jade, fontSize = 13.sp)
-                        }
-                    }
-                }
-                if (!sorting && (specialIndex != 0 || sortIndex != 0 || reverseSort)) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(listOfNotNull(special.label.takeIf { specialIndex != 0 },
-                            if (sortIndex != 0 || reverseSort) sortMode.label + (if (reverseSort) " ↓" else " ↑") else null)
-                            .joinToString(" · "), Modifier.weight(1f), color = Jade, fontSize = 12.sp)
-                        TextButton({ specialIndex = 0; sortIndex = 0; reverseSort = false }) { Text("重置", color = Jade) }
-                    }
+                    SourceListToolbar(
+                        group = groupFilter, status = status, filter = special, sort = sortMode,
+                        reverse = reverseSort, sortingAvailable = !batch, canSort = rows.size > 1,
+                        selectGroup = { focus.clearFocus(); panel = SourcePanel.Groups },
+                        clearGroup = { groupFilter = null },
+                        selectStatus = { status = it },
+                        selectFilter = { focus.clearFocus(); panel = SourcePanel.Filters },
+                        selectSort = { focus.clearFocus(); revealed = null; panel = SourcePanel.Sort },
+                        reset = { specialIndex = 0; sortIndex = 0; reverseSort = false }
+                    )
                 }
                 if (checkProgress.message.isNotBlank()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -382,26 +356,6 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                             Text("停止", color = Jade)
                         } else TextButton({ CheckSource.clearProgress() }) { Text("收起", color = Jade) }
                     }
-                }
-                if (batch && !sorting) {
-                    val visible = shown.map { it.url }
-                    val visibleSelected = visible.count { it in validSelected }
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        TextButton({
-                            selected = if (visibleSelected == visible.size) validSelected - visible.toSet()
-                            else validSelected + visible
-                        }, enabled = visible.isNotEmpty() && !busy) {
-                            Text(if (visible.isNotEmpty() && visibleSelected == visible.size) "取消全选" else "全选当前", color = Jade)
-                        }
-                        TextButton({ selected = validSelected + selectedSourceInterval(visible, validSelected) },
-                            enabled = visibleSelected > 1 && !busy) { Text("区间选择", color = Jade) }
-                        TextButton({ selected = emptySet() }, enabled = validSelected.isNotEmpty() && !busy) {
-                            Text("清空", color = Jade)
-                        }
-                    }
-                    pendingGroup?.let { Text("新建分组「$it」：请选择要加入的书源",
-                        Modifier.padding(horizontal = 20.dp, vertical = 5.dp), color = Jade, fontSize = 13.sp) }
                 }
                 val order = draft
                 if (order != null) {
@@ -435,19 +389,29 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                                 checkMessage = checkProgress.results[source.url], compact = compactList)
                         }
                     }
-                    if (batch) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button({
-                            focus.clearFocus()
-                            val group = pendingGroup
-                            if (group != null) changeGroups(validSelected, null, group, "已新建分组") {
-                                finishBatch()
-                                groupFilter = group
-                            } else panel = SourcePanel.Batch
-                        }, Modifier.fillMaxWidth(), enabled = validSelected.isNotEmpty() && !busy && !checkProgress.running,
-                            colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
-                            Text(if (pendingGroup != null) "加入分组 · ${validSelected.size}" else "批量操作 · ${validSelected.size}")
-                        }
+                    if (batch) {
+                        val visible = shown.map { it.url }
+                        val visibleSelected = visible.count { it in validSelected }
+                        SourceBatchFooter(
+                            visibleCount = visible.size, visibleSelected = visibleSelected,
+                            selectedCount = validSelected.size, busy = busy,
+                            checking = checkProgress.running, creatingGroup = pendingGroup != null,
+                            toggleAll = {
+                                selected = if (visibleSelected == visible.size) validSelected - visible.toSet()
+                                else validSelected + visible
+                            },
+                            selectRange = { selected = validSelected + selectedSourceInterval(visible, validSelected) },
+                            clear = { selected = emptySet() },
+                            finish = { focus.clearFocus(); finishBatch() },
+                            proceed = {
+                                focus.clearFocus()
+                                val group = pendingGroup
+                                if (group != null) changeGroups(validSelected, null, group, "已新建分组") {
+                                    finishBatch()
+                                    groupFilter = group
+                                } else panel = SourcePanel.Batch
+                            }
+                        )
                     }
                 }
             }
@@ -471,7 +435,6 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
                     panel = null
                 }
                 SettingRow("新建书源", R.drawable.ic_add) { panel = null; host.startActivity<BookSourceEditActivity>() }
-                SettingRow("分组管理", R.drawable.ic_folder_outline) { panel = SourcePanel.Groups }
                 SettingRow("批量与校验", R.drawable.ic_check) { beginBatch() }
                 SettingRow("导出在用书源", R.drawable.ic_download_line) {
                     panel = null
@@ -499,8 +462,10 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
             specialIndex = it.ordinal
             panel = null
         }
-        SourcePanel.Groups -> SourceGroupPanel(rows, { panel = null },
+        SourcePanel.Groups -> SourceGroupPanel(rows, { panel = null }, selected = groupFilter,
+            manage = !batch,
             create = { groupEdit = GroupEdit.Create; groupTarget = ""; panel = SourcePanel.GroupName },
+            clear = { groupFilter = null; panel = null },
             choose = { groupFilter = it; filter = ""; status = 0; specialIndex = 0; panel = null },
             rename = { groupEdit = GroupEdit.Rename; groupTarget = it; panel = SourcePanel.GroupName },
             delete = { groupTarget = it; panel = SourcePanel.GroupDelete })
@@ -606,6 +571,103 @@ internal fun SourceManagerSheet(host: AppCompatActivity, imports: SourceImportCo
             }
         }
         null -> Unit
+    }
+}
+
+/** One scrolling toolbar keeps even long group and sort labels on the same line. */
+@Composable
+private fun SourceListToolbar(
+    group: String?, status: Int, filter: SourceListFilter, sort: SourceListSort,
+    reverse: Boolean, sortingAvailable: Boolean, canSort: Boolean,
+    selectGroup: () -> Unit, clearGroup: () -> Unit, selectStatus: (Int) -> Unit,
+    selectFilter: () -> Unit, selectSort: () -> Unit, reset: () -> Unit
+) {
+    val sortActive = sort != SourceListSort.Manual || reverse
+    val filterActive = filter != SourceListFilter.All
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        SourceToolbarChip(group?.let { "分组：$it" } ?: "分组",
+            description = "书源分组：${group ?: "全部分组"}", active = group != null,
+            maxWidth = 148.dp, action = selectGroup)
+        if (group != null) {
+            IconButton(clearGroup, Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_baseline_close), "清除分组筛选",
+                    Modifier.size(18.dp), tint = Ink.copy(.7f))
+            }
+        }
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            listOf("全部", "启用", "停用").forEachIndexed { i, title ->
+                SourceToolbarChip(title, description = listOf("全部书源", "已启用书源", "已停用书源")[i],
+                    active = status == i, radio = true) { selectStatus(i) }
+            }
+        }
+        SourceToolbarChip(if (filterActive) "筛选：${filter.label}" else "筛选",
+            description = "筛选：${filter.label}", active = filterActive, action = selectFilter)
+        if (sortingAvailable || sortActive) {
+            val order = sort.label + if (reverse) " ↓" else " ↑"
+            SourceToolbarChip(if (sortActive) "排序：$order" else "排序",
+                description = "排序：$order", active = sortActive,
+                enabled = sortingAvailable && canSort, action = selectSort)
+        }
+        if (filterActive || sortActive) {
+            SourceToolbarChip("重置", description = "重置筛选和排序", action = reset)
+        }
+    }
+}
+
+@Composable
+private fun SourceToolbarChip(
+    label: String, description: String = label, active: Boolean = false,
+    radio: Boolean = false, enabled: Boolean = true, maxWidth: Dp? = null,
+    action: () -> Unit
+) {
+    val foreground = if (active) Paper else Ink
+    val fill = if (active) Jade else Jade.copy(.08f)
+    val view = LocalView.current
+    val click = { view.inkTick(); action() }
+    val input = if (radio) Modifier.selectable(active, enabled = enabled, role = Role.RadioButton, onClick = click)
+        else Modifier.clickable(enabled = enabled, role = Role.Button, onClick = click)
+    Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+        .then(if (maxWidth != null) Modifier.widthIn(max = maxWidth) else Modifier)
+        .clip(CircleShape).then(input).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center) {
+        Text(label, Modifier.clip(CircleShape).background(fill)
+            .then(if (AppConfig.isEInkMode) Modifier.border(1.dp, Ink, CircleShape) else Modifier)
+            .padding(horizontal = 9.dp, vertical = 6.dp), fontSize = 13.sp,
+            color = foreground.copy(alpha = if (enabled || active) 1f else .42f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The weighted source list scrolls separately; every batch action stays in this footer. */
+@Composable
+private fun SourceBatchFooter(
+    visibleCount: Int, visibleSelected: Int, selectedCount: Int,
+    busy: Boolean, checking: Boolean, creatingGroup: Boolean,
+    toggleAll: () -> Unit, selectRange: () -> Unit, clear: () -> Unit,
+    finish: () -> Unit, proceed: () -> Unit
+) {
+    Column(Modifier.fillMaxWidth().background(Paper)) {
+        HorizontalDivider(color = Ink.copy(if (AppConfig.isEInkMode) .4f else .12f))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            TextButton(toggleAll, enabled = visibleCount > 0 && !busy,
+                colors = ButtonDefaults.textButtonColors(contentColor = Jade)) {
+                Text(if (visibleCount > 0 && visibleSelected == visibleCount) "取消全选" else "全选当前")
+            }
+            TextButton(selectRange, enabled = visibleSelected > 1 && !busy,
+                colors = ButtonDefaults.textButtonColors(contentColor = Jade)) { Text("区间选择") }
+            TextButton(clear, enabled = selectedCount > 0 && !busy,
+                colors = ButtonDefaults.textButtonColors(contentColor = Jade)) { Text("清空") }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            InkDoneButton(finish, enabled = !busy)
+            InkSheetPrimaryAction(if (creatingGroup) "加入分组 · $selectedCount" else "批量操作 · $selectedCount",
+                proceed, Modifier.weight(1f), enabled = selectedCount > 0 && !busy && !checking)
+        }
     }
 }
 

@@ -8,7 +8,7 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
-import android.widget.Button
+import android.widget.Button as AndroidButton
 import android.widget.TextView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +16,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
@@ -23,6 +27,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -94,6 +102,54 @@ internal fun InkDoneButton(
     }
 }
 
+/** Fixed action area. Keep it outside the scrollable, weighted body of an InkSheet. */
+@Composable
+internal fun InkSheetFooter(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HorizontalDivider(color = Ink.copy(if (AppConfig.isEInkMode) 1f else .10f))
+        content()
+    }
+}
+
+/** Primary sheet action, separate from lightweight header completion. */
+@Composable
+internal fun InkSheetPrimaryAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Button(onClick, modifier.heightIn(min = InkGlass.actionHeight.dp), enabled = enabled,
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Jade, contentColor = Paper)) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun InkSheetSecondaryAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    TextButton(onClick, modifier.heightIn(min = InkGlass.actionHeight.dp), enabled = enabled,
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = if (AppConfig.isEInkMode) Color.Transparent else Jade.copy(DoneFill),
+            contentColor = Jade)) {
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
 /** Android View equivalent for dialogs that do not use Compose. Layout stays WRAP_CONTENT. */
 internal fun TextView.inkDoneAction() {
     val eink = AppConfig.isEInkMode
@@ -125,7 +181,7 @@ internal fun TextView.inkDoneAction() {
     accessibilityDelegate = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
-            info.className = Button::class.java.name
+            info.className = AndroidButton::class.java.name
         }
     }
 }

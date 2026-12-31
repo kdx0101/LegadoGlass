@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import io.legado.app.R
 import io.legado.app.data.appDb
@@ -219,33 +218,48 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
             if (mode == "高级规则") mode = normalMode else close()
         }
     }) {
-        val bodyModifier = if (mode == "高级规则") Modifier.fillMaxWidth()
-            else Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-        Column(bodyModifier.padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(mode, fontSize = 21.sp, color = Ink, fontFamily = FontFamily.Serif)
-            if (mode == "添加订阅") {
-                SettingsLink("添加 RSS / Atom 地址", R.drawable.ic_add) { mode = "订阅地址" }
-                SettingsLink("高级规则源", R.drawable.ic_edit, "自定义规则") { openRules() }
-                SettingsLink("网络导入", R.drawable.ic_outline_cloud_24, "订阅源配置链接") { mode = "网络导入" }
-                SettingsLink("本地导入", R.drawable.ic_folder_outline, "JSON / OPML") { file.launch(arrayOf("*/*")) }
-                SettingsLink("剪贴板导入", R.drawable.ic_copy) {
-                    val clip = host.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
-                    preview(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty())
+        Text(mode, Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+            fontSize = 21.sp, color = Ink, fontFamily = FontFamily.Serif)
+        when (mode) {
+            "添加订阅" -> {
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth()
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SettingsLink("添加 RSS / Atom 地址", R.drawable.ic_add) { mode = "订阅地址" }
+                    SettingsLink("高级规则源", R.drawable.ic_edit, "自定义规则") { openRules() }
+                    SettingsLink("网络导入", R.drawable.ic_outline_cloud_24, "订阅源配置链接") { mode = "网络导入" }
+                    SettingsLink("本地导入", R.drawable.ic_folder_outline, "JSON / OPML") { file.launch(arrayOf("*/*")) }
+                    SettingsLink("剪贴板导入", R.drawable.ic_copy) {
+                        val clip = host.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+                        preview(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty())
+                    }
+                    SettingsLink("二维码导入", R.drawable.ic_scan) { qr.launch(null) }
+                    Text("订阅规则可能包含脚本，请仅导入可信配置。", color = Ink.copy(.65f), fontSize = 13.sp)
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
-                SettingsLink("二维码导入", R.drawable.ic_scan) { qr.launch(null) }
-                Text("订阅规则可能包含脚本，请仅导入可信配置。", color = Ink.copy(.65f), fontSize = 13.sp)
-            } else if (mode == "高级规则") {
-                Text("进阶配置 · 仅信任来源的规则。启用后刷新会执行请求及脚本。",
-                    color = Ink.copy(.65f), fontSize = 13.sp)
-                PersonalTabs(listOf("基础", "列表", "正文", "请求"), ruleTab, {
-                    if (!saving && !testing) { ruleTab = it; testResult = null; error = null }
-                }, Modifier.fillMaxWidth())
+            }
+            "高级规则" -> {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PersonalTabs(listOf("基础", "列表", "正文", "请求"), ruleTab, {
+                        if (!saving && !testing) { ruleTab = it; testResult = null; error = null }
+                    }, Modifier.fillMaxWidth())
+                }
                 key(ruleTab) {
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    val scroll = rememberScrollState()
+                    LaunchedEffect(error, testResult) {
+                        // Make a validation result visible while preserving the save area.
+                        if (error != null || testResult != null) scroll.scrollTo(0)
+                    }
+                    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll)
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        testResult?.let { Text(it, color = Ink, fontSize = 13.sp) }
+                        Text("进阶配置 · 仅信任来源的规则。启用后刷新会执行请求及脚本。",
+                            color = Ink.copy(.65f), fontSize = 13.sp)
                         RssRuleFields(
-                        ruleTab, rules, url, name, group, enabled,
+                            ruleTab, rules, url, name, group, enabled,
                             changeUrl = { if (!saving && !testing) { url = it; testResult = null } },
                             changeName = { if (!saving && !testing) { name = it; testResult = null } },
                             changeGroup = { if (!saving && !testing) { group = it; testResult = null } },
@@ -254,63 +268,68 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
                         )
                     }
                 }
-                if (!rules.loginUrl.isNullOrBlank()) {
-                    TextButton({ confirmLogin = true }, enabled = !saving && !testing) {
-                        Text("保存并登录", color = Jade)
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ mode = normalMode; error = null }, enabled = !saving && !testing) {
-                        Text("返回", color = Ink)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    TextButton({ if (testing) testJob?.cancel() else confirmTest = true }, enabled = !saving) {
-                        Text(if (testing) "取消测试" else "测试规则", color = Jade)
-                    }
-                    Button({ save() }, enabled = !saving && !testing,
-                        colors = ButtonDefaults.buttonColors(containerColor = Jade)) {
-                        Text(if (saving) "保存中…" else "保存", color = Paper)
-                    }
-                }
-                testResult?.let { Text(it, color = Ink, fontSize = 13.sp, maxLines = 6, overflow = TextOverflow.Ellipsis) }
-            } else {
-                val network = mode == "网络导入"
-                InkInput(url, if (network) "配置链接" else "订阅地址", lines = if (!network && ruleAddress) 3 else 1) { url = it }
-                if (!network) {
-                    InkInput(name, "名称（留空自动识别）") { name = it }
-                    InkInput(group, "分组（选填）") { group = it }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("启用订阅", Modifier.weight(1f), color = Ink)
-                        InkToggle(enabled) { enabled = it }
-                    }
-                    SettingsLink("高级规则", R.drawable.ic_edit, if (ruleAddress) "已展开进阶配置" else "列表 · 正文 · 登录") { openRules() }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (!adding) TextButton(remove, enabled = !saving) { Text("删除", color = MaterialTheme.colorScheme.error) }
-                    Spacer(Modifier.weight(1f))
-                    TextButton({
-                        if (!adding) close() else {
-                            mode = "添加订阅"
-                            error = null
-                            url = ""
-                            name = source.sourceName
-                            group = source.sourceGroup.orEmpty()
-                            enabled = source.enabled
-                            rules = source.copy()
-                            ruleAddress = false
+                InkSheetFooter {
+                    if (!rules.loginUrl.isNullOrBlank()) {
+                        TextButton({ confirmLogin = true }, enabled = !saving && !testing,
+                            modifier = Modifier.align(Alignment.End)) {
+                            Text("保存并登录", color = Jade)
                         }
-                    }, enabled = !saving) { Text(if (adding) "返回" else "取消", color = Ink) }
-                    Button(enabled = !saving, colors = ButtonDefaults.buttonColors(containerColor = Jade),
-                        onClick = {
-                            if (network) {
-                                preview(url, true)
-                                return@Button
-                            }
-                            save()
-                        }) { Text(if (saving) "保存中…" else if (network) "预览" else "保存", color = Paper) }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        InkSheetSecondaryAction("返回", { mode = normalMode; error = null },
+                            Modifier.weight(1f), enabled = !saving && !testing)
+                        InkSheetSecondaryAction(if (testing) "取消测试" else "测试规则",
+                            { if (testing) testJob?.cancel() else confirmTest = true },
+                            Modifier.weight(1.5f), enabled = !saving)
+                        InkSheetPrimaryAction(if (saving) "保存中…" else "保存", { save() },
+                            Modifier.weight(1.5f), enabled = !saving && !testing)
+                    }
                 }
             }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            else -> {
+                val network = mode == "网络导入"
+                val scroll = rememberScrollState()
+                LaunchedEffect(error) { if (error != null) scroll.scrollTo(0) }
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll)
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    InkInput(url, if (network) "配置链接" else "订阅地址", lines = if (!network && ruleAddress) 3 else 1) { url = it }
+                    if (!network) {
+                        InkInput(name, "名称（留空自动识别）") { name = it }
+                        InkInput(group, "分组（选填）") { group = it }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("启用订阅", Modifier.weight(1f), color = Ink)
+                            InkToggle(enabled) { enabled = it }
+                        }
+                        SettingsLink("高级规则", R.drawable.ic_edit, if (ruleAddress) "已展开进阶配置" else "列表 · 正文 · 登录") { openRules() }
+                    }
+                }
+                InkSheetFooter {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!adding) TextButton(remove, enabled = !saving) {
+                            Text("删除", color = MaterialTheme.colorScheme.error)
+                        }
+                        InkSheetSecondaryAction(if (adding) "返回" else "取消", {
+                            if (!adding) close() else {
+                                mode = "添加订阅"
+                                error = null
+                                url = ""
+                                name = source.sourceName
+                                group = source.sourceGroup.orEmpty()
+                                enabled = source.enabled
+                                rules = source.copy()
+                                ruleAddress = false
+                            }
+                        }, Modifier.weight(1f), enabled = !saving)
+                        InkSheetPrimaryAction(if (saving) "保存中…" else if (network) "预览" else "保存",
+                            { if (network) preview(url, true) else save() },
+                            Modifier.weight(2f), enabled = !saving)
+                    }
+                }
+            }
         }
     }
     if (confirmTest) InkConfirm("测试订阅规则",
