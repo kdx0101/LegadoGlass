@@ -291,7 +291,7 @@ private fun ThemeTile(preset: ReadingPreset, selected: Boolean, period: ReadingC
     val base = c.curTextColor(period)
     val palette = ReaderHighlight.palette(base)
     val scheme = LetteringScheme.decode(c.lettering(period), base, palette)
-    val dialogue = preset.highlights.first()
+    val dialogue = preset.highlightsForPeriod(period).first()
     val colors = when (dialogue.mode) {
         1 -> listOf(Color(palette.resolveInk(dialogue.solid)))
         2 -> dialogue.gradient.resolve(dialogue.custom).map { Color(palette.resolveInk(it)) }

@@ -29,18 +29,18 @@ internal object ReaderHighlight {
     fun protectionForPeriod(period: ReadingColorPeriod) =
         ReadingThemes.forPeriod(period)?.protection ?: fallback
 
-    fun setOptions(next: Protection) {
-        ReadingThemes.active?.let {
+    fun setOptions(next: Protection, period: ReadingColorPeriod = ReadingColorPeriod.current()) {
+        ReadingThemes.forPeriod(period)?.let {
             it.protection = next
-            ReadingThemes.save()
-            postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
+            ReadingThemes.savePreset(it)
+            if (it === ReadingThemes.active) postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
             return
         }
         fallback = next
         appCtx.putPrefBoolean("inkAdaptive", next.adaptive)
         appCtx.putPrefInt("inkContrast", next.level)
         appCtx.putPrefBoolean("inkShadow", next.shadow)
-        postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
+        if (ReadingThemes.active == null) postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
     }
 
     val names = listOf("松青", "湖蓝", "藤紫", "胭脂", "赭石", "琥珀")
@@ -68,36 +68,37 @@ internal object ReaderHighlight {
     @Volatile private var nightStyles = List(3) { read(it, true) }
     val styles get() = stylesForPeriod(ReadingColorPeriod.current())
 
-    fun stylesForPeriod(period: ReadingColorPeriod) =
-        ReadingThemes.forPeriod(period)?.highlights
-            ?: if (period == ReadingColorPeriod.NIGHT ||
-                (period == ReadingColorPeriod.E_INK && io.legado.app.help.config.AppConfig.isNightTheme))
-                nightStyles else dayStyles
-    fun persist(rule: Int) {
-        if (ReadingThemes.active != null) ReadingThemes.save()
-        else {
-            val night = io.legado.app.help.config.AppConfig.isNightTheme
-            appCtx.putPrefString("inkHighlightStops${rule}_$night", styles[rule].encodeRule())
-        }
+    private fun nightSlot(period: ReadingColorPeriod) =
+        period == ReadingColorPeriod.NIGHT ||
+            (period == ReadingColorPeriod.E_INK && io.legado.app.help.config.AppConfig.isNightTheme)
+
+    fun stylesForPeriod(period: ReadingColorPeriod): List<HighlightStyle> =
+        ReadingThemes.forPeriod(period)?.highlightsForPeriod(period)
+            ?: if (nightSlot(period)) nightStyles else dayStyles
+
+    fun persist(rule: Int, period: ReadingColorPeriod = ReadingColorPeriod.current()) {
+        val theme = ReadingThemes.forPeriod(period)
+        if (theme != null) ReadingThemes.savePreset(theme)
+        else appCtx.putPrefString("inkHighlightStops${rule}_${nightSlot(period)}",
+            stylesForPeriod(period)[rule].encodeRule())
     }
 
-    fun update(rule: Int, style: HighlightStyle, commit: Boolean = true) {
-        if (styles[rule] == style) return
-        val night = io.legado.app.help.config.AppConfig.isNightTheme
-        val reparse = rule == 2 && styles[rule].enabled != style.enabled
-        val updated = styles.toMutableList().apply { set(rule, style) }
-        val theme = ReadingThemes.active
-        if (theme != null) {
-            theme.highlights = updated
-        } else {
-            if (night) nightStyles = updated else dayStyles = updated
-        }
-        if (commit) persist(rule)
-        if (reparse) {
-            postEvent(EventBus.UP_CONFIG, arrayListOf(5))
+    fun update(rule: Int, style: HighlightStyle, commit: Boolean = true,
+               period: ReadingColorPeriod = ReadingColorPeriod.current()) {
+        val old = stylesForPeriod(period)
+        if (old[rule] == style) {
+            if (commit) persist(rule, period)
             return
         }
-        postEvent(EventBus.UP_CONFIG, arrayListOf(9, 6, 11))
+        val reparse = rule == 2 && old[rule].enabled != style.enabled
+        val updated = old.toMutableList().apply { set(rule, style) }
+        val theme = ReadingThemes.forPeriod(period)
+        if (theme != null) theme.setHighlights(period, updated)
+        else if (nightSlot(period)) nightStyles = updated else dayStyles = updated
+        if (commit) persist(rule, period)
+        // Inactive-period edits are previewed in settings only.
+        if (period != ReadingColorPeriod.current()) return
+        postEvent(EventBus.UP_CONFIG, if (reparse) arrayListOf(5) else arrayListOf(9, 6, 11))
     }
 
     @Volatile private var originalInput = appCtx.getPrefString("inkCustomMatches").orEmpty()
@@ -110,18 +111,18 @@ internal object ReaderHighlight {
     private val matchesCache = HighlightCache()
     fun matches(text: String) = matchesCache.find(text, if (!styles[2].enabled) emptyList() else rules)
 
-    fun saveMatches(value: String) {
-        if (value == input) return
-        val theme = ReadingThemes.active
+    fun saveMatches(value: String, period: ReadingColorPeriod = ReadingColorPeriod.current()) {
+        if (value == inputForPeriod(period)) return
+        val theme = ReadingThemes.forPeriod(period)
         if (theme != null) {
             theme.matches = value
-            ReadingThemes.save()
+            ReadingThemes.savePreset(theme)
         } else {
             originalInput = value
             originalRules = HighlightRanges.parse(value)
             appCtx.putPrefString("inkCustomMatches", value)
         }
-        if (styles[2].enabled) postEvent(EventBus.UP_CONFIG, arrayListOf(5))
+        if (theme === ReadingThemes.active && styles[2].enabled) postEvent(EventBus.UP_CONFIG, arrayListOf(5))
     }
 
     fun enabled(mask: Int): Boolean {
@@ -132,11 +133,7 @@ internal object ReaderHighlight {
     }
 
     fun color(rule: Int, fraction: Float, normal: Int): Int {
-        val style = styles[rule]
-        if (style.mode == 0) return normal
-        val colors = palette(normal)
-        return if (style.mode == 1) colors.resolveInk(style.solid)
-        else style.gradient.sample(colors, fraction, style.custom)
+        return highlightStyleColor(styles[rule], fraction, normal, palette(normal))
     }
 }
 
@@ -157,4 +154,11 @@ internal fun TextLine.markHighlights(ranges: List<HighlightRange>, lineStart: In
         }
         offset += if (column is TextColumn) column.charData.length else 1
     }
+}
+
+/** Used by both live rendering and inactive-period previews. */
+internal fun highlightStyleColor(style: HighlightStyle, fraction: Float, normal: Int, colors: IntArray): Int {
+    if (style.mode == 0) return normal
+    return if (style.mode == 1) colors.resolveInk(style.solid)
+    else style.gradient.sample(colors, fraction, style.custom)
 }

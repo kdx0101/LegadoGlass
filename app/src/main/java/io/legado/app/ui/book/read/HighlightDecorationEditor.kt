@@ -21,10 +21,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.R
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
 import kotlin.math.roundToInt
 
 @Composable
 internal fun HighlightDecorationEditor(rule: Int, style: HighlightStyle, palette: IntArray,
+                                       period: ReadingColorPeriod,
                                        update: (HighlightEffects, Boolean) -> Unit) {
     val e = style.effects ?: HighlightEffects.defaults(rule)
     val accent = MaterialTheme.colorScheme.primary
@@ -35,10 +37,10 @@ internal fun HighlightDecorationEditor(rule: Int, style: HighlightStyle, palette
         update(next, !sliding)
     }
     fun finish() {
-        if (dirty) ReaderHighlight.persist(rule)
+        if (dirty) ReaderHighlight.persist(rule, period)
         dirty = false
     }
-    DisposableEffect(rule) { onDispose { finish() } }
+    DisposableEffect(rule, period) { onDispose { finish() } }
     @Composable fun header(id: Int, title: String, detail: String) {
         Row(Modifier.fillMaxWidth().background(accent.copy(.065f), RoundedCornerShape(16.dp))
             .clickable { open = if (open == id) 0 else id }
@@ -53,7 +55,7 @@ internal fun HighlightDecorationEditor(rule: Int, style: HighlightStyle, palette
     header(1, "下划线", if (!e.lineOn) "关闭" else
         "${e.line.pattern.label} · ${e.line.width / 2f} dp · ${e.line.opacity}%")
     if (open == 1) {
-        UnderlineControls(e.lineOn, e.line, true, ::finish) { line, enabled, sliding ->
+        UnderlineControls(e.lineOn, e.line, true, ::finish, palette = LetteringPaint.palette(period)) { line, enabled, sliding ->
             change(e.copy(lineOn = enabled, line = line.copy(full = false)), sliding)
         }
     }
@@ -81,22 +83,32 @@ internal fun HighlightDecorationEditor(rule: Int, style: HighlightStyle, palette
 }
 
 @Composable
-internal fun HighlightExample(rule: Int, sample: String, style: HighlightStyle, normal: Int, palette: IntArray) {
+internal fun HighlightExample(rule: Int, sample: String, style: HighlightStyle, normal: Int, palette: IntArray,
+                              paper: Int, protection: ReaderHighlight.Protection,
+                              config: ReadBookConfig.Config, period: ReadingColorPeriod) {
     val prefix = when (rule) { 0 -> "她轻声说：" ; 1 -> "眼前浮现一行字：" ; else -> "示例：" }
     val text = sample.take(120)
     val effects = style.effects
     val stops = effects?.takeIf { it.hasFill }?.fill?.stops(palette)
-    val target = ReaderHighlight.protection.target
+    val target = protection.target
+    val linePalette = LetteringPaint.palette(period)
+    val lineColors = effects?.line?.let { line -> when (line.color) {
+        LineColor.TEXT -> if (style.mode != 0) style.stops(palette) else
+            LetteringScheme.decode(config.lettering(period), normal, linePalette).colors(0, linePalette)
+        LineColor.THEME -> intArrayOf(config.commentTint.takeIf { it ushr 24 == 255 } ?: palette.first())
+        LineColor.SOLID -> intArrayOf(linePalette.resolveInk(line.tint.solid))
+        LineColor.GRADIENT -> line.tint.gradient.resolve(line.tint.custom).map { linePalette.resolveInk(it) }.toIntArray()
+    } }
     var layout by remember(rule, text) { mutableStateOf<TextLayoutResult?>(null) }
     val label = buildAnnotatedString {
         append(prefix)
         text.forEachIndexed { i, ch ->
             val f = i.toFloat() / text.lastIndex.coerceAtLeast(1)
-            var color = ReaderHighlight.color(rule, f, normal)
-            if (stops != null && effects != null) {
-                val bg = mixRgb(ReadBookConfig.bgMeanColor, sampleStops(stops, f), effects.opacity / 100f)
-                color = HighlightContrast.protect(color, HighlightContrast.luminance(bg), target)
-            }
+            val bg = if (stops != null && effects != null) mixRgb(paper, sampleStops(stops, f), effects.opacity / 100f) else paper
+            val luminance = HighlightContrast.luminance(bg)
+            val adaptiveNormal = if (protection.adaptive) (if (luminance < .1791287847) -1 else 0xff000000.toInt()) else normal
+            val raw = highlightStyleColor(style, f, adaptiveNormal, palette)
+            val color = if (style.mode != 0 || stops != null) HighlightContrast.protect(raw, luminance, target) else normal
             withStyle(SpanStyle(color = Color(color))) { append(ch) }
         }
     }
@@ -113,7 +125,7 @@ internal fun HighlightExample(rule: Int, sample: String, style: HighlightStyle, 
             val run = HighlightRun(start, end - 1, left, right, effects, style, palette)
             val bottom = result.getLineBottom(row)
             run.drawFill(drawContext.canvas.nativeCanvas, result.getLineTop(row), bottom, density)
-            run.drawLine(drawContext.canvas.nativeCanvas, bottom, density)
+            run.drawLine(drawContext.canvas.nativeCanvas, bottom, density, lineColors)
         }
     }, color = Color(normal), fontSize = 17.sp, lineHeight = 26.sp, onTextLayout = { layout = it })
 }

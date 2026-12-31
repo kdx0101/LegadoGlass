@@ -15,6 +15,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
+import io.legado.app.utils.getMeanColor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,35 +45,46 @@ import io.legado.app.R
 
 @Composable
 internal fun HighlightPanel() {
-    var rule by remember { mutableIntStateOf(0) }
-    var styles by remember { mutableStateOf(ReaderHighlight.styles) }
-    var options by remember { mutableStateOf(ReaderHighlight.protection) }
+    val current = ReadingColorPeriod.current()
+    var period by rememberSaveable(current) { mutableStateOf(current) }
+    var rule by rememberSaveable { mutableIntStateOf(0) }
+    var styles by remember(period) { mutableStateOf(ReaderHighlight.stylesForPeriod(period)) }
+    var options by remember(period) { mutableStateOf(ReaderHighlight.protectionForPeriod(period)) }
     var advanced by remember { mutableStateOf(false) }
     fun applyOptions(next: ReaderHighlight.Protection) {
         options = next
-        ReaderHighlight.setOptions(next)
+        ReaderHighlight.setOptions(next, period)
     }
     val style = styles[rule]
     fun save(next: HighlightStyle) {
-        ReaderHighlight.update(rule, next)
-        styles = ReaderHighlight.styles
+        ReaderHighlight.update(rule, next, period = period)
+        styles = ReaderHighlight.stylesForPeriod(period)
     }
     val ink = MaterialTheme.colorScheme.onSurface
-    val normal = io.legado.app.help.config.ReadBookConfig.textColor
+    val config = ReadBookConfig.paletteConfig(period)
+    val normal = config.curTextColor(period)
     val palette = ReaderHighlight.palette(normal)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!AppConfig.isEInkMode) {
+            ReaderTabs(listOf("日间高亮", "夜间高亮"), if (period == ReadingColorPeriod.NIGHT) 1 else 0, Modifier.fillMaxWidth()) {
+                period = if (it == 1) ReadingColorPeriod.NIGHT else ReadingColorPeriod.DAY
+            }
+            val name = ReadingThemes.forPeriod(period)?.config?.name
+            Text(period.label + (name?.takeIf(String::isNotBlank)?.let { " · " + it } ?: " · 高亮配色") +
+                if (period != current) " · 不切换阅读模式" else "", fontSize = 12.sp, color = ink.copy(.7f))
+        }
         ParagraphBubblePanel()
         ReaderTabs(listOf("“对话”", "【提示】", "自定义"), rule, Modifier.fillMaxWidth()) { rule = it }
-        var input by remember { mutableStateOf(ReaderHighlight.input) }
+        var input by remember(period) { mutableStateOf(ReaderHighlight.inputForPeriod(period)) }
         if (rule == 2) {
-            var editing by remember { mutableStateOf(false) }
+            var editing by remember(period) { mutableStateOf(false) }
             if (editing) {
                 var draft by remember { mutableStateOf(input) }
                 InkSheet({ editing = false }) {
                     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("自定义匹配", fontSize = 20.sp)
-                            Text("每行一条关键词，或用 … 连接起止标记。清空后保存可移除全部规则。", fontSize = 14.sp)
+                            Text("每行一条关键词，或用 … 连接起止标记。同一主题日夜共用匹配规则，清空可移除全部规则。", fontSize = 14.sp)
                             OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth(), minLines = 3, maxLines = 6,
                                 placeholder = { Text("墨舟\n《…》\n（…）") },
                                 shape = RoundedCornerShape(16.dp))
@@ -69,7 +93,7 @@ internal fun HighlightPanel() {
                         TextButton(onClick = {
                             val firstEntry = input.isBlank()
                             input = draft.trim()
-                            ReaderHighlight.saveMatches(input)
+                            ReaderHighlight.saveMatches(input, period)
                             if (firstEntry && input.isNotBlank() && !style.enabled) save(style.copy(mode = 1))
                             editing = false
                         }) { Text("保存") }
@@ -86,33 +110,25 @@ internal fun HighlightPanel() {
             1 -> "【获得一封来自远方的信】"
             else -> HighlightRanges.parse(input).firstOrNull()?.example() ?: "《墨舟》"
         }
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))) {
-        androidx.compose.ui.viewinterop.AndroidView({ context -> android.view.View(context).apply {
-            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
-                if (view.background == null && view.width > 0 && view.height > 0)
-                    view.background = io.legado.app.help.config.ReadBookConfig.readingBackground(view.width, view.height)
-            }
-        } }, Modifier.matchParentSize())
-        HighlightExample(rule, sample, style, normal, palette)
-        }
-        HighlightPresets(style, ::save)
+        HighlightPeriodPreview(rule, sample, style, config, period, options, palette)
+        key(period, rule) { HighlightPresets(style, period, ::save) }
         Text("文字颜色", fontSize = 14.sp)
         ReaderTabs(listOf("关闭", "单色", "渐变"), style.mode, Modifier.fillMaxWidth()) {
             save(style.copy(mode = it))
         }
         val custom = style.mode == 2 && style.gradient == HighlightGradient.CUSTOM
-        ColorStopEditor(rule, style, palette, ::save)
+        key(period, rule) { ColorStopEditor(rule, style, palette, ::save) }
         Text(if (custom) "点选色点换色或删除，添加会插在选中点之后" else if (rule == 0) "匹配同段的 “ ”、‘ ’、「 」、 『 』 和英文双引号" else if (rule == 1) "识别同段成对的【】及其中的文字" else "同段内优先高亮自定义内容，所有自定义规则共用此配色",
             color = ink.copy(.72f), fontSize = 12.sp)
-        key(rule) {
-            HighlightDecorationEditor(rule, style, palette) { effects, commit ->
-                ReaderHighlight.update(rule, styles[rule].copy(effects = effects), commit)
-                styles = ReaderHighlight.styles
+        key(period, rule) {
+            HighlightDecorationEditor(rule, style, palette, period) { effects, commit ->
+                ReaderHighlight.update(rule, ReaderHighlight.stylesForPeriod(period)[rule].copy(effects = effects), commit, period)
+                styles = ReaderHighlight.stylesForPeriod(period)
             }
         }
         if (styles.any { it.enabled }) {
             HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(.12f))
-            Text("高亮显示设置 · 所有规则共用", fontSize = 13.sp,
+            Text("高亮显示设置 · 同一主题日夜共用", fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.primary)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("智能背景适配", Modifier.weight(1f), fontSize = 14.sp)
@@ -258,5 +274,38 @@ internal fun ColorStopEditor(rule: Int, style: HighlightStyle, palette: IntArray
         colors("换色", stops[selected]) { color ->
             save(style.copy(custom = stops.toMutableList().apply { set(selected, color) }))
         }
+    }
+}
+
+private data class HighlightPreviewPaper(val image: Bitmap?, val base: Int)
+
+@Composable
+private fun HighlightPeriodPreview(rule: Int, sample: String, style: HighlightStyle,
+                                   config: ReadBookConfig.Config, period: ReadingColorPeriod,
+                                   protection: ReaderHighlight.Protection, palette: IntArray) {
+    val type = config.curBgType(period)
+    val source = config.curBgStr(period)
+    val effects = config.paletteEffects(period)
+    val alpha = ReadBookConfig.paletteLayout(period).paletteEffects(period).alpha.coerceIn(0, 100)
+    val fallback = if (period == ReadingColorPeriod.NIGHT) 0xff102223.toInt() else 0xfff7faf9.toInt()
+    val solid = if (type == 0) runCatching { android.graphics.Color.parseColor(source) }
+        .getOrDefault(fallback) else fallback
+    val paper by key(period, type, source, effects) {
+        produceState<HighlightPreviewPaper?>(null) {
+            if (type != 0) {
+                val copy = config.copy()
+                value = withContext(Dispatchers.IO) {
+                    val drawable = runCatching { copy.curBgDrawable(640, 220, period) }.getOrNull()
+                    val bitmap = (drawable as? BitmapDrawable)?.bitmap
+                    HighlightPreviewPaper(bitmap, bitmap?.getMeanColor() ?: (drawable as? ColorDrawable)?.color ?: fallback)
+                }
+            }
+        }
+    }
+    val bg = paper?.base ?: solid
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(bg))) {
+        paper?.image?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize(),
+            contentScale = ContentScale.FillBounds, alpha = alpha / 100f) }
+        HighlightExample(rule, sample, style, config.curTextColor(period), palette, bg, protection, config, period)
     }
 }

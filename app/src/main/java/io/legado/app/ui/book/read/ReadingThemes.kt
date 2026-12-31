@@ -17,7 +17,8 @@ import java.util.UUID
 
 internal class ReadingPreset(
     val id: String, var config: Config, var highlights: List<HighlightStyle>,
-    matches: String, var protection: ReaderHighlight.Protection
+    matches: String, var protection: ReaderHighlight.Protection,
+    var nightHighlights: List<HighlightStyle>? = null
 ) {
     init { config.initializeNightBackgroundEffects() }
 
@@ -29,8 +30,21 @@ internal class ReadingPreset(
     var rules = HighlightRanges.parse(matches)
         private set
 
+    // Legacy themes supply one shared set; editing either slot snapshots the other
+    // so changing day or night never silently overwrites its existing appearance.
+    fun highlightsForPeriod(period: ReadingColorPeriod): List<HighlightStyle> =
+        if (period == ReadingColorPeriod.NIGHT) nightHighlights ?: highlights else highlights
+
+    fun setHighlights(period: ReadingColorPeriod, value: List<HighlightStyle>) {
+        if (period == ReadingColorPeriod.NIGHT) nightHighlights = value.toList()
+        else {
+            if (nightHighlights == null) nightHighlights = highlights.toList()
+            highlights = value.toList()
+        }
+    }
+
     fun duplicate(name: String) = ReadingPreset(UUID.randomUUID().toString(),
-        config.copy(name = name), highlights, matches, protection)
+        config.copy(name = name), highlights.toList(), matches, protection, nightHighlights?.toList())
 
     companion object {
         fun builtIn(scene: Scene): ReadingPreset {
@@ -228,11 +242,11 @@ internal object ReadingThemes {
 
     fun snapshot(period: ReadingColorPeriod): ReadingPreset {
         forPeriod(period)?.let {
-            return ReadingPreset(it.id, it.config.copy(), it.highlights.toList(), it.matches, it.protection)
+            return ReadingPreset(it.id, it.config.copy(), it.highlights.toList(), it.matches, it.protection, it.nightHighlights?.toList())
         }
         return ReadingPreset("", ReadBookConfig.getExportConfig(period),
-            ReaderHighlight.stylesForPeriod(period).toList(), ReaderHighlight.inputForPeriod(period),
-            ReaderHighlight.protectionForPeriod(period))
+            ReaderHighlight.stylesForPeriod(ReadingColorPeriod.DAY).toList(), ReaderHighlight.inputForPeriod(period),
+            ReaderHighlight.protectionForPeriod(period), ReaderHighlight.stylesForPeriod(ReadingColorPeriod.NIGHT).toList())
     }
 
     val custom get() = items.filter { it.id !in defaults }
@@ -246,7 +260,7 @@ internal object ReadingThemes {
 
     fun rename(id: String, name: String) {
         items = items.map {
-            if (it.id == id) ReadingPreset(id, it.config.copy(name = name), it.highlights, it.matches, it.protection)
+            if (it.id == id) ReadingPreset(id, it.config.copy(name = name), it.highlights, it.matches, it.protection, it.nightHighlights)
             else it
         }
         save()

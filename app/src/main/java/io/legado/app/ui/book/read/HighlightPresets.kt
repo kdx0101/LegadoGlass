@@ -10,15 +10,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.ui.main.InkInput
 import io.legado.app.ui.main.InkSheet
 
 @Composable
-internal fun HighlightPresets(style: HighlightStyle, save: (HighlightStyle) -> Unit) {
+internal fun HighlightPresets(style: HighlightStyle, period: ReadingColorPeriod, save: (HighlightStyle) -> Unit) {
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }) {
-        Text(if (AppConfig.isNightTheme) "夜间配色 · 管理方案" else "日间配色 · 管理方案")
+        Text(period.label + "配色 · 管理方案")
     }
     if (!open) return
     val prefs = LocalContext.current.getSharedPreferences("ink_highlight_presets", 0)

@@ -90,6 +90,7 @@ internal fun ReadingPreset.json(portable: Boolean, backedFonts: Set<String>? = n
     }
     put("layout", JSONObject(GSON.toJson(copy)))
     put("highlight", JSONArray(highlights.map { it.encodeRule() }))
+    nightHighlights?.let { put("highlightNight", JSONArray(it.map { style -> style.encodeRule() })) }
     put("matches", matches)
     put("adaptive", protection.adaptive)
     put("contrast", protection.level)
@@ -142,6 +143,11 @@ internal fun decodePreset(root: JSONObject, portable: Boolean, restoredFonts: Ma
     val matches = root.getString("matches")
     val stops = root.getJSONArray("highlight")
     val styles = List(3) { decodeRule(stops.getString(it), 2, 0..5) }
+    val nightStyles = if (root.has("highlightNight")) {
+        val night = root.getJSONArray("highlightNight")
+        require(night.length() == 3)
+        List(3) { index -> decodeRule(night.getString(index), 2, 0..5) }
+    } else null
     if (portable) {
         require(matches.length <= 32_768 && c.name.length <= 128)
         require(c.textSize in 5..60 && c.titleSize in -20..60 && c.textSize + c.titleSize > 0)
@@ -199,5 +205,5 @@ internal fun decodePreset(root: JSONObject, portable: Boolean, restoredFonts: Ma
     }
     return ReadingPreset(root.getString("id"), c, styles, matches,
         ReaderHighlight.Protection(root.optBoolean("adaptive", true),
-            root.optInt("contrast", 2).coerceIn(0, 3), root.optBoolean("shadow", true)))
+            root.optInt("contrast", 2).coerceIn(0, 3), root.optBoolean("shadow", true)), nightStyles)
 }

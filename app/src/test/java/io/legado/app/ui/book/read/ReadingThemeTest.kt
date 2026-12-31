@@ -187,4 +187,33 @@ class ReadingThemeTest {
         assertTrue(copy.rules.isNotEmpty())
         assertEquals(1, initial.highlights.first().mode)
     }
+
+    @Test fun legacyHighlightThemeKeepsInactivePeriodWhenFirstEdited() {
+        val preset = ReadingPreset.builtIn(Scene.JADE)
+        val original = preset.highlights.toList()
+        val day = original.map { it.copy(mode = 0) }
+        val night = original.map { it.copy(mode = 1, solid = 4) }
+        assertNull(preset.nightHighlights)
+        assertEquals(original, preset.highlightsForPeriod(ReadingColorPeriod.NIGHT))
+        preset.setHighlights(ReadingColorPeriod.DAY, day)
+        assertEquals(day, preset.highlightsForPeriod(ReadingColorPeriod.DAY))
+        assertEquals(original, preset.highlightsForPeriod(ReadingColorPeriod.NIGHT))
+        preset.setHighlights(ReadingColorPeriod.NIGHT, night)
+        assertEquals(day, preset.highlightsForPeriod(ReadingColorPeriod.DAY))
+        assertEquals(night, preset.highlightsForPeriod(ReadingColorPeriod.NIGHT))
+        val copied = preset.duplicate("夜读")
+        copied.setHighlights(ReadingColorPeriod.NIGHT, original)
+        assertEquals(night, preset.highlightsForPeriod(ReadingColorPeriod.NIGHT))
+        assertEquals(day, copied.highlightsForPeriod(ReadingColorPeriod.DAY))
+        assertEquals(preset.matches, copied.matches)
+    }
+
+    @Test fun firstNightEditDoesNotChangeLegacyDayStyle() {
+        val preset = ReadingPreset.builtIn(Scene.MOON)
+        val old = preset.highlights.toList()
+        val next = old.map { it.copy(mode = 0) }
+        preset.setHighlights(ReadingColorPeriod.NIGHT, next)
+        assertEquals(old, preset.highlightsForPeriod(ReadingColorPeriod.DAY))
+        assertEquals(next, preset.highlightsForPeriod(ReadingColorPeriod.NIGHT))
+    }
 }

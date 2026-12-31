@@ -48,11 +48,11 @@ internal class HighlightRun(
         else canvas.clipRect(left, 0f, right, height, Region.Op.DIFFERENCE)
     }
 
-    fun drawLine(canvas: Canvas, bottom: Float, density: Float) {
+    fun drawLine(canvas: Canvas, bottom: Float, density: Float, previewColors: IntArray? = null) {
         if (!effects.hasLine) return
         val painter = UnderlinePainter.current()
         val line = effects.line
-        val colors = if (line.color == LineColor.TEXT && style.mode != 0)
+        val colors = previewColors ?: if (line.color == LineColor.TEXT && style.mode != 0)
             style.stops(ReaderHighlight.palette(ReadBookConfig.textColor)) else painter.colors(line)
         painter.draw(canvas, line, colors, left, right, bottom, density)
     }

@@ -46,12 +46,13 @@ internal fun UnderlinePanel() {
     }
     DisposableEffect(Unit) { onDispose { persist() } }
 
-    UnderlineControls(enabled, style, false, ::persist, ::update)
+    UnderlineControls(enabled, style, false, ::persist, change = ::update)
 }
 
 @Composable
 internal fun UnderlineControls(enabled: Boolean, style: UnderlineStyle, matched: Boolean,
-                               finish: () -> Unit, change: (UnderlineStyle, Boolean, Boolean) -> Unit) {
+                               finish: () -> Unit, palette: IntArray = LetteringPaint.palette(),
+                               change: (UnderlineStyle, Boolean, Boolean) -> Unit) {
     val accent = MaterialTheme.colorScheme.primary
     val ink = LocalContentColor.current
     fun update(next: UnderlineStyle, on: Boolean = true, sliding: Boolean = false) = change(next, on, sliding)
@@ -105,7 +106,7 @@ internal fun UnderlineControls(enabled: Boolean, style: UnderlineStyle, matched:
     }
     if (style.color == LineColor.SOLID || style.color == LineColor.GRADIENT) {
         val mode = if (style.color == LineColor.SOLID) 1 else 2
-        ColorStopEditor(6, style.tint.copy(mode = mode), LetteringPaint.palette(),
+        ColorStopEditor(6, style.tint.copy(mode = mode), palette,
             { update(style.copy(tint = it)) }, solidLabel = "线色")
     }
     TextButton({ update(UnderlineStyle()) }, Modifier.fillMaxWidth()) { Text("恢复水墨渐隐默认值") }
