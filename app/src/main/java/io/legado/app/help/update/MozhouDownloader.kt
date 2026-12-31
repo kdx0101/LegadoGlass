@@ -17,7 +17,9 @@ internal data class DownloadProgress(
     val downloaded: Long,
     val total: Long,
     val bytesPerSecond: Long = 0,
-    val verifying: Boolean = false
+    val verifying: Boolean = false,
+    val retrying: Boolean = false,
+    val resumed: Boolean = false
 ) {
     val percent: Int get() = if (verifying) 100 else (downloaded * 100 / total).toInt().coerceIn(0, 99)
     val secondsRemaining: Long? get() = if (bytesPerSecond > 0 && !verifying)
@@ -67,7 +69,9 @@ internal class MozhouDownloader(private val http: OkHttpClient) {
                 ranges.all { it.length() == it.size } -> ranges
                 else -> {
                     val supportsRanges = try {
-                        retry { probe(release) }
+                        retry(onRetry = { waiting ->
+                            onProgress(DownloadProgress(0, release.size, retrying = waiting))
+                        }) { probe(release) }
                         true
                     } catch (_: RangeUnsupported) { false }
                     if (supportsRanges) {
@@ -79,7 +83,11 @@ internal class MozhouDownloader(private val http: OkHttpClient) {
                             withReporter(reporter) {
                                 coroutineScope {
                                     plan.mapIndexed { i, part ->
-                                        async(Dispatchers.IO) { retry { fetchRange(release, part, i, reporter) } }
+                                        async(Dispatchers.IO) {
+                                        retry(onRetry = { waiting -> reporter.retry(i, waiting) }) {
+                                            fetchRange(release, part, i, reporter)
+                                        }
+                                    }
                                     }.awaitAll()
                                 }
                             }
@@ -195,10 +203,10 @@ internal class MozhouDownloader(private val http: OkHttpClient) {
     private suspend fun fetchSingleWithRetry(
         release: MozhouRelease, single: Part, progress: (DownloadProgress) -> Unit
     ) {
-        val reporter = Reporter(release.size, listOf(single), progress)
+        val reporter = Reporter(release.size, listOf(single), progress, allowResume = false)
         reporter.update(0, 0)
         withReporter(reporter) {
-            retry {
+            retry(onRetry = { waiting -> reporter.retry(0, waiting) }) {
                 execute(request(release)) { response, job ->
                     requireStatus(response, 200, false)
                     if (!validLength(response, single.size)) throw IOException("安装包大小异常")
@@ -246,7 +254,7 @@ internal class MozhouDownloader(private val http: OkHttpClient) {
         try { block() } finally { ticker.cancel() }
     }
 
-    private suspend fun <T> retry(action: suspend () -> T): T {
+    private suspend fun <T> retry(onRetry: (Boolean) -> Unit = {}, action: suspend () -> T): T {
         var failures = 0
         while (true) {
             currentCoroutineContext().ensureActive()
@@ -257,19 +265,36 @@ internal class MozhouDownloader(private val http: OkHttpClient) {
                 if (e is RangeUnsupported || (e is HttpFailure && !e.retryable) || failures >= 3) throw e
                 val wait = 1000L shl failures
                 failures++
-                delay(maxOf(wait, (e as? HttpFailure)?.waitMillis ?: 0))
+                onRetry(true)
+                try { delay(maxOf(wait, (e as? HttpFailure)?.waitMillis ?: 0)) }
+                finally { onRetry(false) }
             }
         }
     }
 
-    private class Reporter(total: Long, parts: List<Part>, private val emit: (DownloadProgress) -> Unit) {
+    private class Reporter(total: Long, parts: List<Part>, private val emit: (DownloadProgress) -> Unit,
+        private val allowResume: Boolean = true) {
         private val total = total
         private val lengths = LongArray(parts.size) { parts[it].length() }
         private var sampleBytes = lengths.sum()
         private var sampleTime = System.nanoTime()
         private var speed = 0L
+        private val retryingParts = mutableSetOf<Int>()
+        private var resumed = allowResume && sampleBytes > 0
 
-        init { emit(DownloadProgress(sampleBytes, total)) }
+        private fun report(downloaded: Long) = emit(DownloadProgress(downloaded, total, speed,
+            retrying = retryingParts.isNotEmpty(), resumed = resumed))
+
+        init { report(sampleBytes) }
+
+        @Synchronized
+        fun retry(index: Int, waiting: Boolean) {
+            if (waiting) {
+                retryingParts.add(index)
+                if (allowResume && lengths[index] > 0) resumed = true
+            } else retryingParts.remove(index)
+            report(lengths.sum())
+        }
 
         @Synchronized
         fun update(index: Int, length: Long) {
@@ -288,14 +313,14 @@ internal class MozhouDownloader(private val http: OkHttpClient) {
                 sampleBytes = downloaded
                 sampleTime = now
                 speed = 0
-                emit(DownloadProgress(downloaded, total))
+                report(downloaded)
             } else if (elapsed >= 400_000_000L || downloaded == total) {
                 val instant = if (elapsed > 0) (downloaded - sampleBytes) * 1_000_000_000.0 / elapsed else 0.0
                 speed = if (instant == 0.0 || speed == 0L) instant.toLong()
                     else (speed * .6 + instant * .4).toLong()
                 sampleBytes = downloaded
                 sampleTime = now
-                emit(DownloadProgress(downloaded, total, speed))
+                report(downloaded)
             }
         }
     }

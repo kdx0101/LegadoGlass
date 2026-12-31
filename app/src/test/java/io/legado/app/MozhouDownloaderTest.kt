@@ -78,8 +78,10 @@ class MozhouDownloaderTest {
             requested.add(requireNotNull(request.header("Range")))
             rangeResponse(request, bytes)
         })
-        val file = downloader.download(info, dir) {}
+        val progress = Collections.synchronizedList(mutableListOf<DownloadProgress>())
+        val file = downloader.download(info, dir) { progress.add(it) }
         assertArrayEquals(bytes, file.readBytes())
+        assertTrue(progress.any { it.resumed })
         assertEquals(setOf("bytes=0-0", "bytes=1024-${quarter - 1}",
             "bytes=$quarter-${quarter * 2 - 1}", "bytes=${quarter * 2}-${quarter * 3 - 1}",
             "bytes=${quarter * 3}-${bytes.lastIndex}"), requested.toSet())
@@ -105,8 +107,11 @@ class MozhouDownloaderTest {
                 response(request, 206, body, "bytes 0-${bytes.lastIndex}/${bytes.size}")
             } else rangeResponse(request, bytes)
         })
-        assertArrayEquals(bytes, downloader.download(info, dir) {}.readBytes())
+        val progress = Collections.synchronizedList(mutableListOf<DownloadProgress>())
+        assertArrayEquals(bytes, downloader.download(info, dir) { progress.add(it) }.readBytes())
         assertTrue(requests.contains("bytes=4096-${bytes.lastIndex}"))
+        assertTrue(progress.any { it.retrying })
+        assertTrue(progress.any { it.resumed })
     }
 
     @Test fun inconsistentRangeFallsBackToOneStreamWithoutAppending() = runBlocking {

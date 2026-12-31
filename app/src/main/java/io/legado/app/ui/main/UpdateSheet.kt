@@ -97,7 +97,13 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                         LinearProgressIndicator(progress = { progress / 100f },
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                             color = Jade, trackColor = Jade.copy(.14f))
-                        Text(if (progress == 100) "正在校验安装包…" else "正在下载  $progress%", color = Jade)
+                        val state = when {
+                            progress == 100 -> "正在校验安装包…"
+                            model.downloadDetail?.retrying == true -> "网络重试中  $progress%"
+                            model.downloadDetail?.resumed == true -> "断点续传  $progress%"
+                            else -> "正在下载  $progress%"
+                        }
+                        Text(state, color = Jade)
                         if (progress < 100) model.downloadDetail?.let { detail ->
                             val received = Formatter.formatShortFileSize(host, detail.downloaded)
                             val total = Formatter.formatShortFileSize(host, detail.total)

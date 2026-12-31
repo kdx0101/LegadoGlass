@@ -2,6 +2,10 @@ package io.legado.app.ui.main
 
 import android.Manifest
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -15,10 +19,13 @@ import io.legado.app.utils.getPrefBoolean
 import kotlinx.coroutines.*
 import java.io.File
 import java.io.IOException
+import java.util.UUID
 
 internal class UpdateModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("mozhou_update", 0)
-    private val notification = UpdateNotification(app)
+    private val noticeToken = UUID.randomUUID().toString()
+    private val notification = UpdateNotification(app, noticeToken)
+    private var controlsRegistered = false
     private var task: Job? = null
     private var downloadAttempt = 0L
     private var downloadStarted by mutableStateOf(false)
@@ -48,7 +55,31 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
             else -> null
         }
 
+    // Only our own immutable PendingIntents can reach this non-exported receiver.
+    // A token, release and attempt guard reject stale actions from previous transfers.
+    private val notificationControls = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action != UpdateNotification.ACTION_CONTROL ||
+                intent.getStringExtra(UpdateNotification.EXTRA_TOKEN) != noticeToken ||
+                intent.getLongExtra(UpdateNotification.EXTRA_ATTEMPT, -1L) != downloadAttempt ||
+                intent.getStringExtra(UpdateNotification.EXTRA_TAG) != release?.tag) return
+            when (intent.getStringExtra(UpdateNotification.EXTRA_ACTION)) {
+                UpdateNoticeAction.PAUSE.name -> if (progress in 0..99) cancelDownload()
+                UpdateNoticeAction.CONTINUE.name, UpdateNoticeAction.RETRY.name ->
+                    if (downloadStarted && progress < 0 && apk == null && !checking) download()
+            }
+        }
+    }
+
     init {
+        controlsRegistered = runCatching {
+            val filter = IntentFilter(UpdateNotification.ACTION_CONTROL).apply {
+                addDataScheme(UpdateNotification.CONTROL_SCHEME)
+                addDataAuthority(UpdateNotification.CONTROL_HOST, null)
+            }
+            ContextCompat.registerReceiver(app, notificationControls, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            true
+        }.getOrDefault(false)
         viewModelScope.launch(Dispatchers.IO) {
             File(app.cacheDir, "mozhou-updates").listFiles()?.filter {
                 it.isFile && it.lastModified() < System.currentTimeMillis() - 86400000L
@@ -97,7 +128,23 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
     fun refreshDownloadNotification() {
         val info = release ?: return
         val detail = downloadDetail ?: return
-        if (progress >= 0) notification.progress(info, detail)
+        if (progress >= 0) notification.progress(info, detail, downloadAttempt, controlsRegistered)
+    }
+
+    fun installFromNotification(intent: Intent) {
+        check(true)
+        // MainActivity is exported; never trust the intent action alone. A process restart
+        // or stale notification simply opens the update sheet instead of launching an installer.
+        if (intent.getStringExtra(UpdateNotification.EXTRA_TOKEN) != noticeToken ||
+            intent.getLongExtra(UpdateNotification.EXTRA_ATTEMPT, -1L) != downloadAttempt ||
+            intent.getStringExtra(UpdateNotification.EXTRA_TAG) != release?.tag) return
+        val file = apk ?: return
+        if (!file.isFile) {
+            installError(true)
+            return
+        }
+        notification.clear()
+        openInstaller = true
     }
 
     fun hide() {
@@ -132,7 +179,8 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
         progress = -1
         downloadDetail = null
         message = "下载已暂停，支持断点续传时下次继续"
-        release?.let { notification.result(it, "下载已暂停", "点击打开更新页面继续下载") }
+        release?.let { notification.result(it, "下载已暂停", "点击继续下载，支持断点续传",
+            UpdateNoticeAction.CONTINUE, downloadAttempt, controlsRegistered) }
     }
 
     fun download() {
@@ -151,7 +199,7 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
                         if (attempt == downloadAttempt && progress >= 0) {
                             downloadDetail = value
                             progress = value.percent
-                            notification.progress(info, value)
+                            notification.progress(info, value, attempt, controlsRegistered)
                         }
                     }
                 }
@@ -164,7 +212,8 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
                 progress = -1
                 message = "已通过文件与签名校验"
                 openInstaller = visible
-                val notified = notification.result(info, "下载完成", "安装包已通过校验，点击打开更新页面安装")
+                val notified = notification.result(info, "下载完成", "安装包已通过校验，可安装更新",
+                    UpdateNoticeAction.INSTALL, attempt, controlsRegistered)
                 if (!visible && !notified) notifyDownload("更新已下载，可在版本与更新中安装")
             } catch (e: CancellationException) {
                 throw e
@@ -174,7 +223,8 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
                     progress = -1
                     message = if (e is IllegalArgumentException) "安装包校验失败，已阻止安装"
                         else "下载失败，请检查网络或存储空间后重试（已保留可续传部分）"
-                    val notified = notification.result(info, "下载失败", message + "。点击查看")
+                    val notified = notification.result(info, "下载失败", message + "。可直接重试",
+                        UpdateNoticeAction.RETRY, attempt, controlsRegistered)
                     if (!visible && !notified) notifyDownload("更新下载失败，请在版本与更新中查看")
                 }
             }
@@ -189,6 +239,8 @@ internal class UpdateModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        if (controlsRegistered) runCatching { getApplication<Application>().unregisterReceiver(notificationControls) }
+        controlsRegistered = false
         notification.clear()
         super.onCleared()
     }
