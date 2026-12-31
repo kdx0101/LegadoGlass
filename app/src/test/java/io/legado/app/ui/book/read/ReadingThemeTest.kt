@@ -3,6 +3,7 @@ package io.legado.app.ui.book.read
 import com.google.gson.Gson
 import io.legado.app.help.config.ReadBookConfig.Config
 import io.legado.app.help.config.ReadingColorPeriod
+import io.legado.app.help.config.TipAppearance
 import io.legado.app.ui.main.Scene
 import io.legado.app.ui.main.contrast
 import org.junit.Assert.*
@@ -101,6 +102,55 @@ class ReadingThemeTest {
         assertEquals(dayEffects, updated.paletteEffects(day))
         assertEquals(Config.BackgroundEffects(12, 80, 30, 70), updated.paletteEffects(night))
         assertEquals(26, updated.textSize)
+    }
+
+    @Test fun oldTipStylesMigrateWithoutChangingTheirAppearance() {
+        val gson = Gson()
+        val config = gson.fromJson("""{"inkTipsSize":14,"inkTipsOpacity":72,"inkTipsRadius":5,"tipColor":-16711936,"tipDividerColor":-1}""", Config::class.java)
+        val legacy = config.tipAppearance()
+        assertEquals(14, legacy.size)
+        assertEquals(72, legacy.opacity)
+        assertEquals(5, legacy.radius)
+        assertEquals(-16711936, legacy.textColor(ReadingColorPeriod.DAY))
+        assertEquals(legacy, config.tipAppearance(true))
+        assertEquals(legacy, config.tipAppearance(false))
+        config.switchTipStyles(true)
+        config.writeTipAppearance(true, config.tipAppearance(true).copy(size = 18, face = 2, weight = 2))
+        assertEquals(18, config.tipAppearance(true).size)
+        assertEquals(legacy, config.tipAppearance(false))
+        config.switchTipStyles(false)
+        assertEquals(legacy, config.tipAppearance(true))
+        config.switchTipStyles(true)
+        assertEquals(18, config.tipAppearance(true).size)
+        val restored = gson.fromJson(gson.toJson(config), Config::class.java)
+        assertTrue(restored.separateTipStyles)
+        assertEquals(config.tipAppearance(true), restored.tipAppearance(true))
+        assertEquals(config.tipAppearance(false), restored.tipAppearance(false))
+        val copy = restored.copy()
+        copy.writeTipAppearance(false, copy.tipAppearance(false).copy(size = 9))
+        assertEquals(14, restored.tipAppearance(false).size)
+        assertEquals(9, copy.tipAppearance(false).size)
+    }
+
+    @Test fun tipColorsAreIndependentAcrossPeriodsAndBars() {
+        val day = ReadingColorPeriod.DAY
+        val night = ReadingColorPeriod.NIGHT
+        val eink = ReadingColorPeriod.E_INK
+        val config = Config(tipColor = -12345, tipDividerColor = -54321)
+        config.switchTipStyles(true)
+        config.writeTipAppearance(true, config.tipAppearance(true)
+            .withTextColor(day, -10).withDividerColor(night, -20))
+        val header = config.tipAppearance(true)
+        assertEquals(-10, header.textColor(day))
+        assertEquals(-12345, header.textColor(night))
+        assertEquals(-12345, header.textColor(eink))
+        assertEquals(-54321, header.dividerColor(day))
+        assertEquals(-20, header.dividerColor(night))
+        assertEquals(-54321, header.dividerColor(eink))
+        assertEquals(-12345, config.tipAppearance(false).textColor(day))
+        assertEquals(-54321, config.tipAppearance(false).dividerColor(night))
+        assertTrue(header.isValid())
+        assertFalse(TipAppearance(size = 100).isValid())
     }
 
     @Test fun copiedLayoutAndCustomRulesDoNotModifyOriginal() {

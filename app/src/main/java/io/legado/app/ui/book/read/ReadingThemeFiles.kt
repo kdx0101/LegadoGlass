@@ -95,6 +95,17 @@ internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
         val safe = JSONObject(GSON.toJson(Config()))
         data.keys().asSequence().toList().forEach { key ->
             val v = data.get(key)
+            if (key in setOf("commonTipAppearance", "headerTipAppearance", "footerTipAppearance")) {
+                require(v is JSONObject)
+                val keys = setOf("size", "opacity", "radius", "face", "weight",
+                    "colorDay", "colorNight", "colorEInk", "dividerDay", "dividerNight", "dividerEInk")
+                v.keys().asSequence().forEach { field ->
+                    val number = v.get(field)
+                    require(field in keys && number is Number &&
+                        number.toDouble() == number.toInt().toDouble())
+                }
+                return@forEach
+            }
             when (safe.opt(key)) {
                 is Number -> {
                     require(v is Number)
@@ -120,6 +131,7 @@ internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
         require(c.letterSpacing in -1f..2f && c.lineSpacingExtra in 0..100 && c.paragraphSpacing in 0..100)
         require(c.paragraphIndent.length <= 40 && c.textBold in 0..2 && c.titleMode in 0..2)
         require(c.headerMode in 0..2 && c.footerMode in 0..2)
+        require(listOfNotNull(c.commonTipAppearance, c.headerTipAppearance, c.footerTipAppearance).all { it.isValid() })
         require(c.inkBlur in 0..25 && c.inkBrightness in 50..150 && c.inkMask in 0..100 && c.bgAlpha in 0..100)
         require(c.inkBlurNight == -1 || c.inkBlurNight in 0..25)
         require(c.inkBrightnessNight == -1 || c.inkBrightnessNight in 50..150)

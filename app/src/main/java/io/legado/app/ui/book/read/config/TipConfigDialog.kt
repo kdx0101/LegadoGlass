@@ -14,6 +14,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
+import io.legado.app.help.config.TipAppearance
 import io.legado.app.ui.book.read.*
 import io.legado.app.ui.main.*
 import io.legado.app.help.config.ReadTipConfig as Tips
@@ -30,23 +32,59 @@ class TipConfigDialog : ReaderPagePanel() {
     override fun Controls(tab: Int, revision: Int) {
         when (tab) {
             0, 1 -> Positions(tab, revision)
-            2 -> {
-                val config = ReadBookConfig.config
-                PageMeasure("字号", config.inkTipsSize.coerceIn(9, 18), 18, 9) {
-                    config.inkTipsSize = it.coerceAtLeast(9)
-                    update(2, 10, 5)
-                }
-                PageMeasure("不透明度", config.inkTipsOpacity, 100) {
-                    config.inkTipsOpacity = it
-                    update(2)
-                }
-                PageMeasure("底色圆角", config.inkTipsRadius, 24) {
-                    config.inkTipsRadius = it
-                    update(2)
-                }
-                ColorSetting("页眉与页脚文字", Tips.tipColor, listOf(0)) { Tips.tipColor = it }
-                ColorSetting("分隔线", Tips.tipDividerColor, listOf(-1, 0)) { Tips.tipDividerColor = it }
+            2 -> AppearanceControls(revision)
+        }
+    }
+
+    @Composable
+    private fun AppearanceControls(revision: Int) {
+        val current = ReadingColorPeriod.current()
+        var period by remember(current) { mutableStateOf(current) }
+        var header by rememberSaveable { mutableStateOf(true) }
+        val config = ReadBookConfig.paletteLayout(period)
+        fun save(vararg flags: Int) {
+            ReadBookConfig.savePalette(period)
+            update(*flags)
+        }
+        PalettePeriodTabs(period) { period = it }
+        Text("当前编辑 · " + period.label + if (period != current) "（不切换阅读模式）" else "",
+            fontSize = 12.sp, color = Ink.copy(.65f))
+        ReaderTabs(listOf("共用样式", "独立设置"), if (config.separateTipStyles) 1 else 0,
+            Modifier.fillMaxWidth()) {
+            config.switchTipStyles(it == 1)
+            save(2, 10, 5, 6)
+        }
+        if (config.separateTipStyles) {
+            ReaderTabs(listOf("页眉", "页脚"), if (header) 0 else 1, Modifier.fillMaxWidth()) { header = it == 0 }
+        }
+        val target = if (config.separateTipStyles) header else null
+        val style = config.tipAppearance(target)
+        fun write(metricsChanged: Boolean = false, transform: (TipAppearance) -> TipAppearance) {
+            config.writeTipAppearance(target, transform(config.tipAppearance(target)))
+            if (metricsChanged) save(2, 10, 5, 6) else save(2, 6)
+        }
+        key(period, target) {
+            Text("字体", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            ReaderTabs(listOf("跟随正文", "无衬线", "衬线", "等宽"), style.face.coerceIn(0, 3),
+                Modifier.fillMaxWidth()) { val face = it; write(true) { latest -> latest.copy(face = face) } }
+            val weights = listOf(1, 0, 2)
+            Text("字重", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            ReaderTabs(listOf("细体", "常规", "粗体"), weights.indexOf(style.weight).coerceAtLeast(0),
+                Modifier.fillMaxWidth()) { val weight = weights[it]; write(true) { latest -> latest.copy(weight = weight) } }
+            PageMeasure("字号", style.size.coerceIn(9, 18), 18, 9) { val size = it; write(true) { latest -> latest.copy(size = size) } }
+            Text("颜色与效果", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Text("文字与分隔线颜色按日夜分别保存；字体、字号和效果随排版主题保存。",
+                color = Ink.copy(.65f), fontSize = 12.sp)
+            ColorSetting("文字颜色", style.textColor(period), listOf(0)) {
+                val color = it
+                write { latest -> latest.withTextColor(period, color) }
             }
+            ColorSetting("分隔线颜色", style.dividerColor(period), listOf(-1, 0)) {
+                val color = it
+                write { latest -> latest.withDividerColor(period, color) }
+            }
+            PageMeasure("不透明度", style.opacity.coerceIn(0, 100), 100) { val opacity = it; write { latest -> latest.copy(opacity = opacity) } }
+            PageMeasure("底色圆角", style.radius.coerceIn(0, 24), 24) { val radius = it; write { latest -> latest.copy(radius = radius) } }
         }
     }
 
@@ -126,14 +164,12 @@ class TipConfigDialog : ReaderPagePanel() {
         ReaderTabs(options, selected, Modifier.fillMaxWidth()) {
             if (it == defaults.size) picking = true else {
                 write(defaults[it])
-                update(2)
             }
         }
         if (picking) {
             HighlightPicker(if (value in defaults) 0xff508988.toInt() else value, { picking = false }) {
                 write(it)
                 picking = false
-                update(2)
             }
         }
     }

@@ -504,6 +504,10 @@ object ReadBookConfig {
             exportConfig.inkTipsSize = shareConfig.inkTipsSize
             exportConfig.inkTipsOpacity = shareConfig.inkTipsOpacity
             exportConfig.inkTipsRadius = shareConfig.inkTipsRadius
+            exportConfig.separateTipStyles = shareConfig.separateTipStyles
+            exportConfig.commonTipAppearance = shareConfig.commonTipAppearance
+            exportConfig.headerTipAppearance = shareConfig.headerTipAppearance
+            exportConfig.footerTipAppearance = shareConfig.footerTipAppearance
             exportConfig.titleFace = shareConfig.titleFace
             exportConfig.underline = shareConfig.underline
             exportConfig.underlineStyle = shareConfig.underlineStyle
@@ -689,8 +693,49 @@ object ReadBookConfig {
         var tipColor: Int = 0,
         var tipDividerColor: Int = -1,
         var headerMode: Int = 0,
-        var footerMode: Int = 0
+        var footerMode: Int = 0,
+        var separateTipStyles: Boolean = false,
+        var commonTipAppearance: TipAppearance? = null,
+        var headerTipAppearance: TipAppearance? = null,
+        var footerTipAppearance: TipAppearance? = null
     ) {
+
+        /** Old layouts have no appearance object; retain all original values until edited. */
+        fun tipAppearance(header: Boolean? = null): TipAppearance {
+            val common = commonTipAppearance ?: TipAppearance(
+                size = inkTipsSize, opacity = inkTipsOpacity, radius = inkTipsRadius,
+                colorDay = tipColor, dividerDay = tipDividerColor)
+            return when {
+                header == null || !separateTipStyles -> common
+                header == true -> headerTipAppearance ?: common
+                else -> footerTipAppearance ?: common
+            }.normalized()
+        }
+
+        fun switchTipStyles(separate: Boolean) {
+            if (separate && !separateTipStyles) {
+                val common = tipAppearance()
+                if (headerTipAppearance == null) headerTipAppearance = common
+                if (footerTipAppearance == null) footerTipAppearance = common
+            }
+            separateTipStyles = separate
+        }
+
+        fun writeTipAppearance(header: Boolean?, appearance: TipAppearance) {
+            when {
+                header == null || !separateTipStyles -> {
+                    commonTipAppearance = appearance
+                    // Keep the original shared fields usable by legacy imports/readers.
+                    inkTipsSize = appearance.size
+                    inkTipsOpacity = appearance.opacity
+                    inkTipsRadius = appearance.radius
+                    tipColor = appearance.colorDay
+                    tipDividerColor = appearance.dividerDay
+                }
+                header == true -> headerTipAppearance = appearance
+                else -> footerTipAppearance = appearance
+            }
+        }
 
         @Transient
         private var textColorIntEInk = -1

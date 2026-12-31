@@ -51,6 +51,12 @@ class BatteryView @JvmOverloads constructor(
         }
     }
 
+    /** Tip styling may explicitly override the battery label family without losing its indicator. */
+    fun setTipTypeface(tf: Typeface?, preserveBatteryDefault: Boolean) {
+        super.setTypeface(if (isBattery && preserveBatteryDefault) batteryTypeface else tf)
+        invalidate()
+    }
+
     fun setColor(@ColorInt color: Int) {
         setTextColor(color)
         batteryPaint.color = color

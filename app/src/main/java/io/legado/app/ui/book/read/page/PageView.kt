@@ -2,6 +2,8 @@ package io.legado.app.ui.book.read.page
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Typeface
+import android.os.Build
 import android.graphics.drawable.LayerDrawable
 import android.view.LayoutInflater
 import android.widget.FrameLayout
@@ -17,6 +19,8 @@ import io.legado.app.data.entities.Bookmark
 import io.legado.app.databinding.ViewBookPageBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
+import io.legado.app.help.config.TipAppearance
 import io.legado.app.help.config.ReadTipConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ReadBookActivity
@@ -84,38 +88,52 @@ class PageView(context: Context) : FrameLayout(context) {
     fun upStyle() = binding.run {
         upTipStyle()
         ReadBookConfig.let {
+            val period = ReadingColorPeriod.current()
             val textColor = it.textColor
-            val tipColor = with(ReadTipConfig) {
-                if (tipColor == 0) textColor else tipColor
-            }
-            val tipDividerColor = with(ReadTipConfig) {
-                when (tipDividerColor) {
-                    -1 -> ContextCompat.getColor(context, R.color.divider)
-                    0 -> textColor
-                    else -> tipDividerColor
-                }
-            }
             val style = it.config
-            listOf(tvHeaderLeft, tvHeaderMiddle, tvHeaderRight, tvFooterLeft, tvFooterMiddle, tvFooterRight)
-                .forEach { label -> label.textSize = style.inkTipsSize.coerceIn(9, 18).toFloat() }
-            listOf(llHeader, llFooter).forEach { bar ->
-                bar.alpha = style.inkTipsOpacity.coerceIn(0, 100) / 100f
-                bar.background = if (style.inkTipsRadius == 0) null else android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = style.inkTipsRadius.dpToPx().toFloat()
+            val header = style.tipAppearance(true)
+            val footer = style.tipAppearance(false)
+            fun color(appearance: TipAppearance): Int =
+                appearance.textColor(period).takeUnless { color -> color == 0 } ?: textColor
+            fun divider(appearance: TipAppearance): Int = when (val value = appearance.dividerColor(period)) {
+                -1 -> ContextCompat.getColor(context, R.color.divider)
+                0 -> textColor
+                else -> value
+            }
+            fun applyAppearance(appearance: TipAppearance, bar: android.view.View, labels: List<BatteryView>) {
+                val tipColor = color(appearance)
+                val face = when (appearance.face) {
+                    1 -> Typeface.SANS_SERIF
+                    2 -> Typeface.SERIF
+                    3 -> Typeface.MONOSPACE
+                    else -> ChapterProvider.typeface
+                }
+                val font = when (appearance.weight) {
+                    1 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                        Typeface.create(face ?: Typeface.DEFAULT, 300, false)
+                    else if (appearance.face == 1) Typeface.create("sans-serif-light", Typeface.NORMAL)
+                    else Typeface.create(face, Typeface.NORMAL)
+                    2 -> Typeface.create(face, Typeface.BOLD)
+                    else -> face
+                }
+                labels.forEach { label ->
+                    label.textSize = appearance.size.coerceIn(9, 18).toFloat()
+                    label.setTipTypeface(font, appearance.face == 0 && appearance.weight == 0)
+                    label.setColor(tipColor)
+                }
+                bar.alpha = appearance.opacity.coerceIn(0, 100) / 100f
+                bar.background = if (appearance.radius <= 0) null else android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = appearance.radius.coerceIn(0, 24).dpToPx().toFloat()
                     setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tipColor, 15))
                 }
             }
+            applyAppearance(header, llHeader, listOf(tvHeaderLeft, tvHeaderMiddle, tvHeaderRight))
+            applyAppearance(footer, llFooter, listOf(tvFooterLeft, tvFooterMiddle, tvFooterRight))
             showProgress = style.inkProgress
-            progressPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(tipColor, 158)
+            progressPaint.color = androidx.core.graphics.ColorUtils.setAlphaComponent(color(footer), 158)
             invalidate()
-            tvHeaderLeft.setColor(tipColor)
-            tvHeaderMiddle.setColor(tipColor)
-            tvHeaderRight.setColor(tipColor)
-            tvFooterLeft.setColor(tipColor)
-            tvFooterMiddle.setColor(tipColor)
-            tvFooterRight.setColor(tipColor)
-            vwTopDivider.backgroundColor = tipDividerColor
-            vwBottomDivider.backgroundColor = tipDividerColor
+            vwTopDivider.backgroundColor = divider(header)
+            vwBottomDivider.backgroundColor = divider(footer)
             upStatusBar()
             upNavigationBar()
             upPaddingDisplayCutouts()
@@ -198,67 +216,46 @@ class PageView(context: Context) : FrameLayout(context) {
         tvTitle = getTipView(ReadTipConfig.chapterTitle)?.apply {
             tag = ReadTipConfig.chapterTitle
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
         tvTime = getTipView(ReadTipConfig.time)?.apply {
             tag = ReadTipConfig.time
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
         tvBattery = getTipView(ReadTipConfig.battery)?.apply {
             tag = ReadTipConfig.battery
             isBattery = true
-            textSize = 11f
         }
         tvPage = getTipView(ReadTipConfig.page)?.apply {
             tag = ReadTipConfig.page
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
         tvTotalProgress = getTipView(ReadTipConfig.totalProgress)?.apply {
             tag = ReadTipConfig.totalProgress
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
         tvTotalProgress1 = getTipView(ReadTipConfig.totalProgress1)?.apply {
             tag = ReadTipConfig.totalProgress1
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
         tvPageAndTotal = getTipView(ReadTipConfig.pageAndTotal)?.apply {
             tag = ReadTipConfig.pageAndTotal
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
         tvBookName = getTipView(ReadTipConfig.bookName)?.apply {
             tag = ReadTipConfig.bookName
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
         tvTimeBattery = getTipView(ReadTipConfig.timeBattery)?.apply {
             tag = ReadTipConfig.timeBattery
             isBattery = true
-            typeface = ChapterProvider.typeface
-            textSize = 11f
         }
         tvBatteryP = getTipView(ReadTipConfig.batteryPercentage)?.apply {
             tag = ReadTipConfig.batteryPercentage
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
         tvTimeBatteryP = getTipView(ReadTipConfig.timeBatteryPercentage)?.apply {
             tag = ReadTipConfig.timeBatteryPercentage
             isBattery = false
-            typeface = ChapterProvider.typeface
-            textSize = 12f
         }
     }
 
