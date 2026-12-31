@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import io.legado.app.constant.EventBus
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.help.config.ReadBookConfig.Config
 import io.legado.app.ui.main.*
 import io.legado.app.utils.postEvent
@@ -87,15 +88,17 @@ internal object ReadingThemes {
     private var timed by mutableStateOf(false)
     val mode get() = if (InkThemes.follow) 1 else if (timed) 2 else 0
     val active: ReadingPreset?
-        get() {
-            if (AppConfig.isEInkMode || ReadBookConfig.isComic) return null
-            val modeNow = mode
-            if (modeNow == 0 && single.isEmpty()) return null
-            val dark = modeNow != 0 && AppConfig.isNightTheme
-            val id = readingSelection(modeNow, dark, single, day, night,
-                if (modeNow == 1) InkThemes.style(dark).scene.name else "")
-            return items.firstOrNull { it.id == id } ?: defaults[id]
-        }
+        get() = forPeriod(ReadingColorPeriod.current())
+
+    fun forPeriod(period: ReadingColorPeriod): ReadingPreset? {
+        if (period == ReadingColorPeriod.E_INK || AppConfig.isEInkMode || ReadBookConfig.isComic) return null
+        val modeNow = mode
+        if (modeNow == 0 && single.isEmpty()) return null
+        val dark = modeNow != 0 && period == ReadingColorPeriod.NIGHT
+        val id = readingSelection(modeNow, dark, single, day, night,
+            if (modeNow == 1) InkThemes.style(dark).scene.name else "")
+        return items.firstOrNull { it.id == id } ?: defaults[id]
+    }
 
     init {
         prefs.getString("data", null)?.let { runCatching { load(JSONObject(it), false) } }
@@ -131,8 +134,10 @@ internal object ReadingThemes {
         save()
     }
 
-    fun save() {
-        active?.let { current ->
+    fun save() = savePreset(active)
+
+    fun savePreset(preset: ReadingPreset?) {
+        preset?.let { current ->
             current.config.initializeNightBackgroundEffects()
             if (current.id in defaults && current !in items) items = items + current
         }

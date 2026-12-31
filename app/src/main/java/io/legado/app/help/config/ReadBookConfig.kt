@@ -37,9 +37,20 @@ import io.legado.app.utils.resizeAndRecycle
 import splitties.init.appCtx
 import java.io.File
 
-/**
- * 阅读界面配置
- */
+/** Explicit target of a palette edit, independent of the actual reading mode. */
+enum class ReadingColorPeriod(val label: String) {
+    DAY("日间"), NIGHT("夜间"), E_INK("墨水屏");
+
+    companion object {
+        fun current() = when {
+            AppConfig.isEInkMode -> E_INK
+            AppConfig.isNightTheme -> NIGHT
+            else -> DAY
+        }
+    }
+}
+
+/** 阅读界面配置 */
 @Suppress("ConstPropertyName")
 @Keep
 object ReadBookConfig {
@@ -241,6 +252,37 @@ object ReadBookConfig {
                 }
             }
         }
+    // Explicit editing never changes the live reader mode.
+    fun paletteStyleIndex(period: ReadingColorPeriod): Int = when {
+        isComic -> comicStyleSelect
+        period == ReadingColorPeriod.E_INK -> styleSelect
+        period == ReadingColorPeriod.NIGHT && nightSelection in configList.indices -> nightSelection
+        else -> readStyleSelect
+    }
+
+    fun selectPaletteStyle(period: ReadingColorPeriod, index: Int) {
+        if (index !in configList.indices) return
+        when {
+            isComic || period == ReadingColorPeriod.E_INK -> styleSelect = index
+            period == ReadingColorPeriod.NIGHT -> nightSelection = index
+            else -> {
+                if (nightSelection < 0) nightSelection = readStyleSelect
+                readStyleSelect = index
+            }
+        }
+    }
+
+    internal fun paletteConfig(period: ReadingColorPeriod) =
+        ReadingThemes.forPeriod(period)?.config ?: getConfig(paletteStyleIndex(period))
+
+    internal fun paletteLayout(period: ReadingColorPeriod) =
+        ReadingThemes.forPeriod(period)?.config ?: if (shareLayout) shareConfig else paletteConfig(period)
+
+    internal fun savePalette(period: ReadingColorPeriod) {
+        ReadingThemes.forPeriod(period)?.let { ReadingThemes.savePreset(it) }
+        save()
+    }
+
     var readStyleSelect = appCtx.getPrefInt(PreferKey.readStyleSelect)
         set(value) {
             field = value
@@ -669,14 +711,14 @@ object ReadBookConfig {
             initColorInt = true
         }
 
-        fun setCurTextColor(color: Int) {
-            when {
-                AppConfig.isEInkMode -> {
+        fun setCurTextColor(color: Int, period: ReadingColorPeriod = ReadingColorPeriod.current()) {
+            when (period) {
+                ReadingColorPeriod.E_INK -> {
                     textColorEInk = "#${color.hexString}"
                     textColorIntEInk = color
                 }
 
-                AppConfig.isNightTheme -> {
+                ReadingColorPeriod.NIGHT -> {
                     textColorNight = "#${color.hexString}"
                     textColorIntNight = color
                 }
@@ -689,44 +731,44 @@ object ReadBookConfig {
         }
 
         var currentLettering: String?
-            get() = when {
-                AppConfig.isEInkMode -> letteringEInk
-                AppConfig.isNightTheme -> letteringNight
-                else -> letteringDay
-            }
-            set(value) {
-                when {
-                    AppConfig.isEInkMode -> letteringEInk = value
-                    AppConfig.isNightTheme -> letteringNight = value
-                    else -> letteringDay = value
-                }
-            }
+            get() = lettering(ReadingColorPeriod.current())
+            set(value) = setLettering(ReadingColorPeriod.current(), value)
 
-        fun curTextColor(): Int {
-            if (!initColorInt) {
-                initColorInt()
-            }
-            return when {
-                AppConfig.isEInkMode -> textColorIntEInk
-                AppConfig.isNightTheme -> textColorIntNight
-                else -> textColorInt
+        fun lettering(period: ReadingColorPeriod): String? = when (period) {
+            ReadingColorPeriod.E_INK -> letteringEInk
+            ReadingColorPeriod.NIGHT -> letteringNight
+            ReadingColorPeriod.DAY -> letteringDay
+        }
+
+        fun setLettering(period: ReadingColorPeriod, value: String?) {
+            when (period) {
+                ReadingColorPeriod.E_INK -> letteringEInk = value
+                ReadingColorPeriod.NIGHT -> letteringNight = value
+                ReadingColorPeriod.DAY -> letteringDay = value
             }
         }
 
-        fun setCurStatusIconDark(isDark: Boolean) {
-            when {
-                AppConfig.isEInkMode -> darkStatusIconEInk = isDark
-                AppConfig.isNightTheme -> darkStatusIconNight = isDark
-                else -> darkStatusIcon = isDark
+        fun curTextColor(period: ReadingColorPeriod = ReadingColorPeriod.current()): Int {
+            if (!initColorInt) initColorInt()
+            return when (period) {
+                ReadingColorPeriod.E_INK -> textColorIntEInk
+                ReadingColorPeriod.NIGHT -> textColorIntNight
+                ReadingColorPeriod.DAY -> textColorInt
             }
         }
 
-        fun curStatusIconDark(): Boolean {
-            return when {
-                AppConfig.isEInkMode -> darkStatusIconEInk
-                AppConfig.isNightTheme -> darkStatusIconNight
-                else -> darkStatusIcon
+        fun setCurStatusIconDark(isDark: Boolean, period: ReadingColorPeriod = ReadingColorPeriod.current()) {
+            when (period) {
+                ReadingColorPeriod.E_INK -> darkStatusIconEInk = isDark
+                ReadingColorPeriod.NIGHT -> darkStatusIconNight = isDark
+                ReadingColorPeriod.DAY -> darkStatusIcon = isDark
             }
+        }
+
+        fun curStatusIconDark(period: ReadingColorPeriod = ReadingColorPeriod.current()): Boolean = when (period) {
+            ReadingColorPeriod.E_INK -> darkStatusIconEInk
+            ReadingColorPeriod.NIGHT -> darkStatusIconNight
+            ReadingColorPeriod.DAY -> darkStatusIcon
         }
 
         fun setCurPageAnim(@PageAnim.Anim anim: Int) {
@@ -777,53 +819,51 @@ object ReadBookConfig {
             inkBlurNight >= 0 || inkBrightnessNight >= 0 || inkMaskNight >= 0 || bgAlphaNight >= 0
 
         var currentBackgroundEffects: BackgroundEffects
-            get() = backgroundEffects(AppConfig.isNightTheme && !AppConfig.isEInkMode)
-            set(value) = setBackgroundEffects(
-                independentBackgroundEffects && AppConfig.isNightTheme && !AppConfig.isEInkMode, value
-            )
+            get() = paletteEffects(ReadingColorPeriod.current())
+            set(value) = setPaletteEffects(ReadingColorPeriod.current(), value)
+
+        fun paletteEffects(period: ReadingColorPeriod): BackgroundEffects =
+            backgroundEffects(period == ReadingColorPeriod.NIGHT)
+
+        fun setPaletteEffects(period: ReadingColorPeriod, value: BackgroundEffects) =
+            setBackgroundEffects(independentBackgroundEffects && period == ReadingColorPeriod.NIGHT, value)
 
         internal fun textColorForPeriod(night: Boolean): Int {
             if (!initColorInt) initColorInt()
             return if (night) textColorIntNight else textColorInt
         }
 
-        fun setCurBg(bgType: Int, bg: String) {
-            when {
-                AppConfig.isEInkMode -> {
+        fun setCurBg(bgType: Int, bg: String, period: ReadingColorPeriod = ReadingColorPeriod.current()) {
+            when (period) {
+                ReadingColorPeriod.E_INK -> {
                     bgTypeEInk = bgType
                     bgStrEInk = bg
                 }
-
-                AppConfig.isNightTheme -> {
+                ReadingColorPeriod.NIGHT -> {
                     bgTypeNight = bgType
                     bgStrNight = bg
                 }
-
-                else -> {
+                ReadingColorPeriod.DAY -> {
                     this.bgType = bgType
                     bgStr = bg
                 }
             }
         }
 
-        fun curBgStr(): String {
-            return when {
-                AppConfig.isEInkMode -> bgStrEInk
-                AppConfig.isNightTheme -> bgStrNight
-                else -> bgStr
-            }
+        fun curBgStr(period: ReadingColorPeriod = ReadingColorPeriod.current()): String = when (period) {
+            ReadingColorPeriod.E_INK -> bgStrEInk
+            ReadingColorPeriod.NIGHT -> bgStrNight
+            ReadingColorPeriod.DAY -> bgStr
         }
 
-        fun curBgType(): Int {
-            return when {
-                AppConfig.isEInkMode -> bgTypeEInk
-                AppConfig.isNightTheme -> bgTypeNight
-                else -> bgType
-            }
+        fun curBgType(period: ReadingColorPeriod = ReadingColorPeriod.current()): Int = when (period) {
+            ReadingColorPeriod.E_INK -> bgTypeEInk
+            ReadingColorPeriod.NIGHT -> bgTypeNight
+            ReadingColorPeriod.DAY -> bgType
         }
 
-        private fun renderPaper(source: android.graphics.Bitmap, w: Int, h: Int): android.graphics.Bitmap {
-            val (inkBlur, inkBrightness, inkMask) = currentBackgroundEffects
+        private fun renderPaper(source: android.graphics.Bitmap, w: Int, h: Int, period: ReadingColorPeriod): android.graphics.Bitmap {
+            val (inkBlur, inkBrightness, inkMask) = paletteEffects(period)
             if (inkBrightness == 100 && inkMask == 0 && inkBlur == 0) return source.resizeAndRecycle(w, h)
             val scale = if (inkBlur > 0) minOf(1f, 680f / maxOf(w, h)) else 1f
             val small = source.resizeAndRecycle((w * scale).toInt().coerceAtLeast(1), (h * scale).toInt().coerceAtLeast(1))
@@ -836,36 +876,36 @@ object ReadBookConfig {
                 setScale(gain, gain, gain, 1f)
             })
             canvas.drawBitmap(paper, null, android.graphics.Rect(0, 0, w, h), paint)
-            val shade = if (AppConfig.isNightTheme) 0x00102223 else 0x00f7faf9
+            val shade = if (period == ReadingColorPeriod.NIGHT) 0x00102223 else 0x00f7faf9
             canvas.drawColor(shade or ((inkMask.coerceIn(0, 100) * 255 / 100) shl 24))
             if (paper !== small) small.recycle()
             paper.recycle()
             return output
         }
 
-        fun curBgDrawable(width: Int, height: Int): Drawable {
+        fun curBgDrawable(width: Int, height: Int, period: ReadingColorPeriod = ReadingColorPeriod.current()): Drawable {
             if (width == 0 || height == 0) {
                 return ColorDrawable(appCtx.getCompatColor(R.color.background))
             }
             var bgDrawable: Drawable? = null
             val resources = appCtx.resources
             try {
-                bgDrawable = when (curBgType()) {
-                    0 -> ColorDrawable(Color.parseColor(curBgStr()))
-                    3 -> BitmapDrawable(resources, renderPaper(readingPaper(curBgStr(), width, height), width, height))
+                bgDrawable = when (curBgType(period)) {
+                    0 -> ColorDrawable(Color.parseColor(curBgStr(period)))
+                    3 -> BitmapDrawable(resources, renderPaper(readingPaper(curBgStr(period), width, height), width, height, period))
                     1 -> {
-                        val path = "bg" + File.separator + curBgStr()
+                        val path = "bg" + File.separator + curBgStr(period)
                         val bitmap = BitmapUtils.decodeAssetsBitmap(appCtx, path, width, height)
-                        BitmapDrawable(resources, bitmap?.let { renderPaper(it, width, height) })
+                        BitmapDrawable(resources, bitmap?.let { renderPaper(it, width, height, period) })
                     }
 
                     else -> {
-                        val path = curBgStr().let {
+                        val path = curBgStr(period).let {
                             if (it.contains(File.separator)) it
-                            else FileUtils.getPath(appCtx.externalFiles, "bg", curBgStr())
+                            else FileUtils.getPath(appCtx.externalFiles, "bg", curBgStr(period))
                         }
                         val bitmap = BitmapUtils.decodeBitmap(path, width, height)
-                        BitmapDrawable(resources, bitmap?.let { renderPaper(it, width, height) })
+                        BitmapDrawable(resources, bitmap?.let { renderPaper(it, width, height, period) })
                     }
                 }
             } catch (e: OutOfMemoryError) {

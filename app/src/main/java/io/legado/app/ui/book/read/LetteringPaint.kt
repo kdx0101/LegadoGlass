@@ -3,13 +3,13 @@ package io.legado.app.ui.book.read
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
-import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextLine
 
 internal object LetteringPaint {
-    fun palette() = ReaderHighlight.palette(if (AppConfig.isNightTheme && !AppConfig.isEInkMode) -1 else 0xff000000.toInt())
+    fun palette(period: ReadingColorPeriod = ReadingColorPeriod.current()) = ReaderHighlight.palette(if (period == ReadingColorPeriod.NIGHT) -1 else 0xff000000.toInt())
 
     private class Cache(val raw: String, val palette: IntArray, val base: Int) {
         val scheme = LetteringScheme.decode(raw, base, palette)

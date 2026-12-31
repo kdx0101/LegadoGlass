@@ -25,6 +25,7 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.databinding.ViewReadMenuBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.help.source.getSourceType
@@ -248,9 +249,13 @@ class ReadMenu @JvmOverloads constructor(
                             }
                             15 -> runMenuOut { (activity as? ReadBookActivity)?.showPaddingConfig() }
                             10 -> runMenuOut { (activity as? ReadBookActivity)?.chooseReaderFont() }
-                            17 -> runMenuOut {
+                            17, 18, 19 -> runMenuOut {
                                 (activity as? ReadBookActivity)?.let {
-                                    io.legado.app.ui.book.read.config.BgTextConfigDialog.backgrounds()
+                                    io.legado.app.ui.book.read.config.BgTextConfigDialog.backgrounds(when (n) {
+                                        18 -> ReadingColorPeriod.DAY
+                                        19 -> ReadingColorPeriod.NIGHT
+                                        else -> ReadingColorPeriod.current()
+                                    })
                                         .show(it.supportFragmentManager, "readerBackgrounds")
                                 }
                             }

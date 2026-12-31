@@ -2,6 +2,7 @@ package io.legado.app.ui.book.read
 
 import com.google.gson.Gson
 import io.legado.app.help.config.ReadBookConfig.Config
+import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.ui.main.Scene
 import io.legado.app.ui.main.contrast
 import org.junit.Assert.*
@@ -72,6 +73,34 @@ class ReadingThemeTest {
         assertEquals("night lettering", copy.letteringNight)
         copy.bgStrNight = "new-night.jpg"
         assertEquals("moon.jpg", preset.config.bgStrNight)
+    }
+
+    @Test fun explicitPaletteEditsKeepOtherPeriodsAndLayoutUnchanged() {
+        val day = ReadingColorPeriod.DAY
+        val night = ReadingColorPeriod.NIGHT
+        val eink = ReadingColorPeriod.E_INK
+        val config = Config(textSize = 26, bgStr = "#EEEEEE", bgStrNight = "#101010",
+            bgStrEInk = "#FFFFFF", letteringDay = "day", letteringNight = "night",
+            letteringEInk = "eink")
+        config.initializeNightBackgroundEffects()
+        val dayEffects = config.paletteEffects(day)
+        config.setCurBg(2, "moon.jpg", night)
+        config.setLettering(night, "night changed")
+        config.setCurStatusIconDark(true, night)
+        config.setPaletteEffects(night, Config.BackgroundEffects(12, 80, 30, 70))
+        val updated = Gson().fromJson(Gson().toJson(config), Config::class.java)
+        assertEquals("#EEEEEE", updated.curBgStr(day))
+        assertEquals(0, updated.curBgType(day))
+        assertEquals("moon.jpg", updated.curBgStr(night))
+        assertEquals(2, updated.curBgType(night))
+        assertEquals("#FFFFFF", updated.curBgStr(eink))
+        assertEquals("day", updated.lettering(day))
+        assertEquals("night changed", updated.lettering(night))
+        assertEquals("eink", updated.lettering(eink))
+        assertTrue(updated.curStatusIconDark(night))
+        assertEquals(dayEffects, updated.paletteEffects(day))
+        assertEquals(Config.BackgroundEffects(12, 80, 30, 70), updated.paletteEffects(night))
+        assertEquals(26, updated.textSize)
     }
 
     @Test fun copiedLayoutAndCustomRulesDoNotModifyOriginal() {

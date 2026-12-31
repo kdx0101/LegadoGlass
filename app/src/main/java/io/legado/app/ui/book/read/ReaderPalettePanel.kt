@@ -27,6 +27,7 @@ import io.legado.app.R
 import io.legado.app.constant.EventBus
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.ui.book.read.config.LetteringControls
 import io.legado.app.ui.book.read.config.LetteringProtectionControl
 import io.legado.app.ui.book.read.config.PageMeasure
@@ -36,15 +37,18 @@ import io.legado.app.utils.postEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal fun palettePeriod() = when {
-    AppConfig.isEInkMode -> "墨水屏"
-    AppConfig.isNightTheme -> "夜间"
-    else -> "日间"
+internal fun palettePeriod(period: ReadingColorPeriod = ReadingColorPeriod.current()) = period.label
+
+internal fun paletteScopeHint(period: ReadingColorPeriod = ReadingColorPeriod.current()): String = when {
+    ReadingThemes.forPeriod(period) == null -> "正在编辑" + period.label + "配色"
+    else -> "正在编辑" + period.label + "配色；背景、文字与图片效果日夜独立"
 }
 
-internal fun paletteScopeHint(): String = when {
-    ReadingThemes.active == null -> "仅修改当前" + palettePeriod() + "配色"
-    else -> "正在编辑" + palettePeriod() + "配色；背景、文字与图片效果日夜独立"
+@Composable
+internal fun PalettePeriodTabs(period: ReadingColorPeriod, select: (ReadingColorPeriod) -> Unit) {
+    if (AppConfig.isEInkMode) return
+    ReaderTabs(listOf("日间配色", "夜间配色"), if (period == ReadingColorPeriod.NIGHT) 1 else 0,
+        Modifier.fillMaxWidth()) { select(if (it == 1) ReadingColorPeriod.NIGHT else ReadingColorPeriod.DAY) }
 }
 
 private data class PreviewPaper(val image: Bitmap?, val base: Int)
@@ -55,30 +59,33 @@ internal fun ReadingColorPreview(
     config: ReadBookConfig.Config,
     layout: ReadBookConfig.Config,
     showDecoration: Boolean = layout.inkTitle && layout.titleMode != 2,
-    scheme: LetteringScheme = LetteringScheme.decode(config.currentLettering, config.curTextColor(), LetteringPaint.palette()),
+    period: ReadingColorPeriod = ReadingColorPeriod.current(),
+    scheme: LetteringScheme = LetteringScheme.decode(config.lettering(period), config.curTextColor(period), LetteringPaint.palette(period)),
     compact: Boolean = false,
     revision: Int = 0
 ) {
-    val palette = LetteringPaint.palette()
-    val type = config.curBgType()
-    val source = config.curBgStr()
-    val alpha = layout.currentBackgroundEffects.alpha.coerceIn(0, 100)
+    val palette = LetteringPaint.palette(period)
+    val type = config.curBgType(period)
+    val source = config.curBgStr(period)
+    val alpha = layout.paletteEffects(period).alpha.coerceIn(0, 100)
+    val defaultPaper = if (period == ReadingColorPeriod.NIGHT) 0xff102223.toInt() else 0xfff7faf9.toInt()
     val fallback = if (type == 0) runCatching { android.graphics.Color.parseColor(source) }
-        .getOrDefault(ReadBookConfig.bgMeanColor) else ReadBookConfig.bgMeanColor
-    val paper by produceState<PreviewPaper?>(null, type, source, config.currentBackgroundEffects, compact, palettePeriod()) {
-        value = null
-        if (type != 0) {
-            val snapshot = config.copy()
-            value = withContext(Dispatchers.IO) {
-                val bg = snapshot.curBgDrawable(if (compact) 150 else 640, if (compact) 180 else 280)
-                val bitmap = (bg as? BitmapDrawable)?.bitmap
-                PreviewPaper(bitmap, bitmap?.getMeanColor() ?: (bg as? ColorDrawable)?.color ?: fallback)
+        .getOrDefault(defaultPaper) else defaultPaper
+    val paper by key(period, type, source, config.paletteEffects(period), compact) {
+        produceState<PreviewPaper?>(null) {
+            if (type != 0) {
+                val snapshot = config.copy()
+                value = withContext(Dispatchers.IO) {
+                    val bg = snapshot.curBgDrawable(if (compact) 150 else 640, if (compact) 180 else 280, period)
+                    val bitmap = (bg as? BitmapDrawable)?.bitmap
+                    PreviewPaper(bitmap, bitmap?.getMeanColor() ?: (bg as? ColorDrawable)?.color ?: fallback)
+                }
             }
         }
     }
     val img = if (type == 0) null else paper?.image
     val base = if (type == 0) fallback else paper?.base ?: fallback
-    val protect = config.currentLettering != null && scheme.protect
+    val protect = config.lettering(period) != null && scheme.protect
     fun brush(slot: Int, y: Float): Brush {
         val colors = scheme.colors(slot, palette)
         val stops = colors.mapIndexed { i, raw ->
@@ -118,86 +125,99 @@ internal fun ReaderPalettePanel(open: (Int) -> Unit, onThemes: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
     var editing by remember { mutableIntStateOf(-1) }
     var pickingBackground by remember { mutableStateOf(false) }
-    val theme = ReadingThemes.active
-    val config = remember(revision, theme) { ReadBookConfig.durConfig }
-    val layout = ReadBookConfig.config
+    val currentPeriod = ReadingColorPeriod.current()
+    var period by remember(currentPeriod) { mutableStateOf(currentPeriod) }
+    val theme = ReadingThemes.forPeriod(period)
+    val config = ReadBookConfig.paletteConfig(period)
+    val layout = ReadBookConfig.paletteLayout(period)
     val jade = MaterialTheme.colorScheme.primary
     val ink = LocalContentColor.current
-    val scheme = LetteringScheme.decode(config.currentLettering, config.curTextColor(), LetteringPaint.palette())
+    val scheme = LetteringScheme.decode(config.lettering(period), config.curTextColor(period), LetteringPaint.palette(period))
     fun changed(vararg flags: Int) {
         revision++
-        ReadBookConfig.save()
+        ReadBookConfig.savePalette(period)
         postEvent(EventBus.UP_CONFIG, ArrayList(flags.toList()))
     }
     fun select(index: Int) {
         if (index !in ReadBookConfig.configList.indices) return
-        ReadBookConfig.styleSelect = index
+        ReadBookConfig.selectPaletteStyle(period, index)
         editing = -1
         changed(1, 2, 8, 5, 9, 11)
         postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PalettePeriodTabs(period) {
+            if (period != it) {
+                period = it
+                pickingBackground = false
+            }
+        }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(config.name.ifBlank { "当前配色" }, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(palettePeriod() + if (theme == null) " · 配色" else " · 阅读主题",
+                Text(palettePeriod(period) + if (theme == null) " · 配色" else " · 阅读主题",
                     color = jade, fontSize = 12.sp)
             }
             if (theme == null) TextButton({ open(2) }) { Text("管理配色") }
             else TextButton(onThemes) { Text("主题管理") }
         }
         ReadingColorPreview(config, layout, showDecoration = (layout.inkTitle && layout.titleMode != 2) || editing == 2,
-            scheme = scheme, revision = revision)
-        Text(paletteScopeHint(), fontSize = 12.sp, color = ink.copy(.7f))
+            period = period, scheme = scheme, revision = revision)
+        Text(paletteScopeHint(period) + if (period != currentPeriod) " · 不切换阅读模式" else "",
+            fontSize = 12.sp, color = ink.copy(.7f))
         if (layout.titleMode == 2) Text("章节标题当前已隐藏，预览仅供配色参考",
             fontSize = 12.sp, color = ink.copy(.68f))
         if (editing >= 0) {
             TextButton({ editing = -1 }) { Text("‹ 返回配色") }
             ReaderTabs(listOf("正文", "章节标题", "标题装饰"), editing, Modifier.fillMaxWidth()) { editing = it }
-            key(editing) {
-                LetteringControls(editing, showPreview = false) { flags -> changed(*flags) }
+            key(period, editing) {
+                LetteringControls(editing, showPreview = false, period = period) { flags -> changed(*flags) }
             }
         } else {
             PaletteCard {
                 val names = listOf("正文颜色", "章节标题颜色", "标题装饰颜色")
                 names.forEachIndexed { i, name ->
-                    val colors = scheme.colors(i, LetteringPaint.palette()).map { Color(it) }
+                    val colors = scheme.colors(i, LetteringPaint.palette(period)).map { Color(it) }
                     val style = scheme.slots[i]
                     val label = when (style.mode) {
                         0 -> if (i == 1) "跟随正文" else "跟随标题"
                         2 -> "渐变"
-                        else -> "#" + scheme.colors(i, LetteringPaint.palette()).first().hexRgb()
+                        else -> "#" + scheme.colors(i, LetteringPaint.palette(period)).first().hexRgb()
                     }
                     PaletteColorRow(name, label, colors) { editing = i }
                     HorizontalDivider(color = jade.copy(.13f))
                 }
-                LetteringProtectionControl(config, scheme) { flags -> changed(*flags) }
+                LetteringProtectionControl(config, scheme, period) { flags -> changed(*flags) }
                 HorizontalDivider(color = jade.copy(.13f))
-                val background = if (config.curBgType() == 0) runCatching {
-                    android.graphics.Color.parseColor(config.curBgStr())
+                val background = if (config.curBgType(period) == 0) runCatching {
+                    android.graphics.Color.parseColor(config.curBgStr(period))
                 }.getOrDefault(ReadBookConfig.bgMeanColor) else ReadBookConfig.bgMeanColor
-                PaletteColorRow("背景颜色", if (config.curBgType() == 0) "#" + background.hexRgb() else "图片背景",
+                PaletteColorRow("背景颜色", if (config.curBgType(period) == 0) "#" + background.hexRgb() else "图片背景",
                     listOf(Color(background))) { pickingBackground = true }
                 HorizontalDivider(color = jade.copy(.13f))
-                Row(Modifier.fillMaxWidth().inkClick { open(17) }.heightIn(min = 48.dp),
+                Row(Modifier.fillMaxWidth().inkClick { open(when (period) {
+                    ReadingColorPeriod.DAY -> 18
+                    ReadingColorPeriod.NIGHT -> 19
+                    ReadingColorPeriod.E_INK -> 17
+                }) }.heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("背景图片", Modifier.weight(1f))
-                    Text(if (config.curBgType() != 0) "已启用" else "选择图片", color = jade, fontSize = 13.sp)
+                    Text(if (config.curBgType(period) != 0) "已启用" else "选择图片", color = jade, fontSize = 13.sp)
                     Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(19.dp), tint = jade)
                 }
                 if (pickingBackground) HighlightPicker(background, { pickingBackground = false }) {
-                    config.setCurBg(0, "#" + it.hexRgb())
+                    config.setCurBg(0, "#" + it.hexRgb(), period)
                     pickingBackground = false
                     changed(1, 9, 6, 11)
                     if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
                 }
             }
-            PaletteBackgroundEffects(config) { flags -> changed(*flags) }
+            PaletteBackgroundEffects(config, period, revision) { flags -> changed(*flags) }
             if (theme == null) {
                 Text("快速切换配色", fontWeight = FontWeight.Medium, fontSize = 14.sp)
                 val styles = remember(revision) { ReadBookConfig.configList.toList() }
-                val selected = ReadBookConfig.styleSelect.coerceIn(0, styles.lastIndex.coerceAtLeast(0))
+                val selected = ReadBookConfig.paletteStyleIndex(period).coerceIn(0, styles.lastIndex.coerceAtLeast(0))
                 val strip = rememberLazyListState(initialFirstVisibleItemIndex = selected)
                 LaunchedEffect(selected, styles.size) {
                     if (styles.isNotEmpty() && strip.layoutInfo.visibleItemsInfo.none { it.index == selected })
@@ -213,7 +233,7 @@ internal fun ReaderPalettePanel(open: (Int) -> Unit, onThemes: () -> Unit) {
                             .padding(5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             ReadingColorPreview(style, if (ReadBookConfig.shareLayout) layout else style,
-                                compact = true, revision = revision)
+                                period = period, compact = true, revision = revision)
                             Text((if (i == selected) "✓ " else "") + style.name.ifBlank { "配色 " + (i + 1) },
                                 fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 color = if (i == selected) jade else ink.copy(.75f))
@@ -227,28 +247,30 @@ internal fun ReaderPalettePanel(open: (Int) -> Unit, onThemes: () -> Unit) {
 
 /** Shared picture controls on the color tab and the picture chooser. */
 @Composable
-internal fun PaletteBackgroundEffects(config: ReadBookConfig.Config, onChanged: (IntArray) -> Unit) {
-    if (config.curBgType() == 0) return
+internal fun PaletteBackgroundEffects(config: ReadBookConfig.Config,
+    period: ReadingColorPeriod = ReadingColorPeriod.current(), revision: Int = 0, onChanged: (IntArray) -> Unit) {
+    if (config.curBgType(period) == 0) return
     val ink = LocalContentColor.current
     Text("背景效果", fontWeight = FontWeight.Medium, fontSize = 14.sp)
     PaletteCard {
-        PageMeasure("不透明度", ReadBookConfig.bgAlpha.coerceIn(0, 100), 100) {
-            ReadBookConfig.bgAlpha = it
+        val layout = ReadBookConfig.paletteLayout(period)
+        PageMeasure("不透明度", layout.paletteEffects(period).alpha.coerceIn(0, 100), 100) {
+            layout.setPaletteEffects(period, layout.paletteEffects(period).copy(alpha = it))
             onChanged(intArrayOf(3, 9, 6))
         }
-        PageMeasure("亮度", config.currentBackgroundEffects.brightness.coerceIn(50, 150), 150, 50) {
-            config.currentBackgroundEffects = config.currentBackgroundEffects.copy(brightness = it)
+        PageMeasure("亮度", config.paletteEffects(period).brightness.coerceIn(50, 150), 150, 50) {
+            config.setPaletteEffects(period, config.paletteEffects(period).copy(brightness = it))
             onChanged(intArrayOf(1, 9, 6))
         }
-        PageMeasure("模糊", config.currentBackgroundEffects.blur.coerceIn(0, 25), 25) {
-            config.currentBackgroundEffects = config.currentBackgroundEffects.copy(blur = it)
+        PageMeasure("模糊", config.paletteEffects(period).blur.coerceIn(0, 25), 25) {
+            config.setPaletteEffects(period, config.paletteEffects(period).copy(blur = it))
             onChanged(intArrayOf(1, 9, 6))
         }
-        PageMeasure("遮罩", config.currentBackgroundEffects.mask.coerceIn(0, 100), 100) {
-            config.currentBackgroundEffects = config.currentBackgroundEffects.copy(mask = it)
+        PageMeasure("遮罩", config.paletteEffects(period).mask.coerceIn(0, 100), 100) {
+            config.setPaletteEffects(period, config.paletteEffects(period).copy(mask = it))
             onChanged(intArrayOf(1, 9, 6))
         }
-        if (ReadingThemes.active == null && ReadBookConfig.shareLayout) Text("透明度随共用排版设置",
+        if (ReadingThemes.forPeriod(period) == null && ReadBookConfig.shareLayout) Text("透明度随共用排版设置",
             fontSize = 12.sp, color = ink.copy(.65f))
     }
 }

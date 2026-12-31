@@ -26,6 +26,7 @@ import io.legado.app.constant.EventBus
 import io.legado.app.help.DefaultData
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.help.http.newCallResponseBody
 import io.legado.app.help.http.okHttpClient
 import io.legado.app.lib.dialogs.SelectItem
@@ -42,14 +43,20 @@ import java.io.FileOutputStream
 class BgTextConfigDialog : ReaderPagePanel() {
     companion object {
         const val BG_COLOR = 122
-        fun backgrounds() = BgTextConfigDialog().apply {
-            arguments = Bundle().apply { putBoolean("backgrounds", true) }
+        fun backgrounds(period: ReadingColorPeriod = ReadingColorPeriod.current()) = BgTextConfigDialog().apply {
+            arguments = Bundle().apply {
+                putBoolean("backgrounds", true)
+                putString("colorPeriod", period.name)
+            }
         }
     }
 
+    private var backgroundPeriod by mutableStateOf<ReadingColorPeriod?>(null)
+    private val editPeriod get() = backgroundPeriod ?: ReadingColorPeriod.current()
+
     override val panelTitle get() = when {
-        ReadingThemes.active != null -> "主题背景"
-        arguments?.getBoolean("backgrounds") == true -> "背景图片"
+        ReadingThemes.active != null -> "主题背景 · " + editPeriod.label
+        arguments?.getBoolean("backgrounds") == true -> "背景图片 · " + editPeriod.label
         else -> "配色管理"
     }
     override val sections get() = if (ReadingThemes.active == null) listOf("管理配色", "背景图片")
@@ -74,10 +81,17 @@ class BgTextConfigDialog : ReaderPagePanel() {
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
+        backgroundPeriod = (savedInstanceState?.getString("colorPeriod") ?: arguments?.getString("colorPeriod"))
+            ?.let { runCatching { ReadingColorPeriod.valueOf(it) }.getOrNull() }
         (activity as? ReadBookActivity)?.let {
             if (!counted) { it.bottomDialog++; counted = true }
         }
         super.onFragmentCreated(view, savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("colorPeriod", editPeriod.name)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -90,6 +104,12 @@ class BgTextConfigDialog : ReaderPagePanel() {
 
     private fun changed(vararg flags: Int) {
         ReadBookConfig.save()
+        update(*flags)
+        if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
+    }
+
+    private fun backgroundChanged(period: ReadingColorPeriod, vararg flags: Int) {
+        ReadBookConfig.savePalette(period)
         update(*flags)
         if (AppConfig.readBarStyleFollowPage) postEvent(EventBus.UPDATE_READ_ACTION_BAR, true)
     }
@@ -261,61 +281,63 @@ class BgTextConfigDialog : ReaderPagePanel() {
 
     @Composable
     private fun Backgrounds(revision: Int) {
-        val config = ReadBookConfig.durConfig
-        val layout = ReadBookConfig.config
+        val period = editPeriod
+        val config = ReadBookConfig.paletteConfig(period)
+        val layout = ReadBookConfig.paletteLayout(period)
         val jade = MaterialTheme.colorScheme.primary
         val context = androidx.compose.ui.platform.LocalContext.current
         val assets = remember(context) { context.assets.list("bg")?.toList().orEmpty() }
-        var pickingColor by remember { mutableStateOf(false) }
-        ReadingColorPreview(config, layout, revision = revision)
-        Text(if (ReadingThemes.active != null) paletteScopeHint() else "正在编辑" + palettePeriod() + "背景",
+        var pickingColor by remember(period) { mutableStateOf(false) }
+        PalettePeriodTabs(period) { backgroundPeriod = it }
+        ReadingColorPreview(config, layout, period = period, revision = revision)
+        Text(paletteScopeHint(period),
             fontSize = 12.sp, color = LocalContentColor.current.copy(.68f))
         ActionRow("选择本地图片", "相册或文件", !busy) {
             selectBgImage.launch { mode = HandleFileContract.IMAGE }
         }
         ActionRow("使用纯色背景", enabled = !busy) { pickingColor = true }
         if (pickingColor) {
-            val current = if (config.curBgType() == 0) runCatching {
-                android.graphics.Color.parseColor(config.curBgStr())
+            val current = if (config.curBgType(period) == 0) runCatching {
+                android.graphics.Color.parseColor(config.curBgStr(period))
             }.getOrDefault(ReadBookConfig.bgMeanColor) else ReadBookConfig.bgMeanColor
             HighlightPicker(current, { pickingColor = false }) {
-                config.setCurBg(0, "#" + it.hexRgb())
+                config.setCurBg(0, "#" + it.hexRgb(), period)
                 pickingColor = false
-                changed(1, 9, 6, 11)
+                backgroundChanged(period, 1, 9, 6, 11)
             }
         }
         if (assets.isNotEmpty()) {
             Text("内置背景", fontWeight = FontWeight.Medium)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(assets, key = { it }) { name ->
-                    val selected = config.curBgType() == 1 && config.curBgStr() == name
+                    val selected = config.curBgType(period) == 1 && config.curBgStr(period) == name
                     val shape = RoundedCornerShape(14.dp)
-                    val preview = remember(name, revision) {
+                    val preview = remember(name, revision, period, config) {
                         config.copy(inkBrightness = 100, inkBlur = 0, inkMask = 0, bgAlpha = 100,
                             inkBrightnessNight = 100, inkBlurNight = 0, inkMaskNight = 0, bgAlphaNight = 100)
-                            .apply { setCurBg(1, name) }
+                            .apply { setCurBg(1, name, period) }
                     }
                     Column(Modifier.width(94.dp).clip(shape)
                         .border(if (selected) 2.dp else 1.dp, jade.copy(if (selected) 1f else .18f), shape)
                         .clickable(enabled = !busy) {
-                            config.setCurBg(1, name)
-                            changed(1, 9, 6, 11)
+                            config.setCurBg(1, name, period)
+                            backgroundChanged(period, 1, 9, 6, 11)
                         }.padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        ReadingColorPreview(preview, preview, compact = true, revision = revision)
+                        ReadingColorPreview(preview, preview, period = period, compact = true, revision = revision)
                         Text((if (selected) "✓ " else "") + name.substringBeforeLast("."),
                             fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
-        PaletteBackgroundEffects(config) { flags -> changed(*flags) }
+        PaletteBackgroundEffects(config, period, revision) { flags -> backgroundChanged(period, *flags) }
         HorizontalDivider(color = jade.copy(.12f))
         Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("深色状态栏图标", Modifier.weight(1f))
-            InkToggle(config.curStatusIconDark()) {
-                config.setCurStatusIconDark(it)
-                (activity as? ReadBookActivity)?.upSystemUiVisibility()
-                changed(2)
+            InkToggle(config.curStatusIconDark(period)) {
+                config.setCurStatusIconDark(it, period)
+                if (period == ReadingColorPeriod.current()) (activity as? ReadBookActivity)?.upSystemUiVisibility()
+                backgroundChanged(period, 2)
             }
         }
     }
@@ -412,6 +434,8 @@ class BgTextConfigDialog : ReaderPagePanel() {
     }
 
     private fun setBgFromUri(uri: Uri) {
+        val period = editPeriod
+        val target = ReadBookConfig.paletteConfig(period)
         readUri(uri) { fileDoc, inputStream ->
             kotlin.runCatching {
                 val suffix = fileDoc.name.substringAfterLast(".").lowercase()
@@ -420,8 +444,8 @@ class BgTextConfigDialog : ReaderPagePanel() {
                 }
                 val file = FileUtils.createFileIfNotExist(requireContext().externalFiles, "bg", fileName)
                 FileOutputStream(file).use { outputStream -> inputStream.copyTo(outputStream) }
-                ReadBookConfig.durConfig.setCurBg(2, fileName)
-                changed(1, 9, 6, 11)
+                target.setCurBg(2, fileName, period)
+                backgroundChanged(period, 1, 9, 6, 11)
             }.onFailure { appCtx.toastOnUi(it.localizedMessage) }
         }
     }
