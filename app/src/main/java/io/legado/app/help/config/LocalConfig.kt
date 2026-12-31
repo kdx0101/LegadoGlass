@@ -35,6 +35,12 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
             putLong("lastBackup", value)
         }
 
+    var lastBackupAttempt: Long
+        get() = getLong("lastBackupAttempt", 0)
+        set(value) {
+            putLong("lastBackupAttempt", value)
+        }
+
     var privacyPolicyOk: Boolean
         get() = getBoolean("privacyPolicyOk")
         set(value) {

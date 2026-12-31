@@ -7,7 +7,6 @@ import androidx.documentfile.provider.DocumentFile
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.appDb
-import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.DirectLinkUpload
 import io.legado.app.help.config.AppConfig
@@ -41,8 +40,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import java.io.IOException
+import java.util.UUID
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -102,18 +101,25 @@ object Backup {
         }.normalizeFileName()
     }
 
-    private fun shouldBackup(): Boolean {
-        val lastBackup = LocalConfig.lastBackup
-        return lastBackup + TimeUnit.DAYS.toMillis(1) < System.currentTimeMillis()
-    }
+    private fun shouldBackup(): Boolean = BackupRetryPolicy.shouldAttempt(
+        System.currentTimeMillis(), LocalConfig.lastBackup, LocalConfig.lastBackupAttempt
+    )
 
     fun autoBack(context: Context) {
         if (shouldBackup()) {
             Coroutine.async {
                 mutex.withLock {
                     if (shouldBackup()) {
+                        LocalConfig.lastBackupAttempt = System.currentTimeMillis()
                         val backupZipFileName = getNowZipFileName()
-                        if (!AppWebDav.hasBackUp(backupZipFileName)) {
+                        val cloudExists = try {
+                            AppWebDav.hasBackUp(backupZipFileName)
+                        } catch (e: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            AppLog.put("检查 WebDAV 备份失败，继续本地备份", e)
+                            false
+                        }
+                        if (!cloudExists) {
                             backup(context, AppConfig.backupPath)
                         } else {
                             LocalConfig.lastBackup = System.currentTimeMillis()
@@ -136,7 +142,15 @@ object Backup {
 
     private suspend fun backup(context: Context, path: String?) {
         LogUtils.d(TAG, "开始备份 path:$path")
-        LocalConfig.lastBackup = System.currentTimeMillis()
+        try {
+            backupFiles(context, path)
+        } finally {
+            FileUtils.delete(backupPath)
+            FileUtils.delete(zipFilePath)
+        }
+    }
+
+    private suspend fun backupFiles(context: Context, path: String?) {
         val aes = BackupAES()
         FileUtils.delete(backupPath)
         writeListToJson(appDb.bookDao.all, "bookshelf.json", backupPath)
@@ -239,13 +253,15 @@ object Backup {
             paths[i] = backupPath + File.separator + paths[i]
         }
         FileUtils.delete(zipFilePath)
-        FileUtils.delete(zipFilePath.replace("tmp_", ""))
         val backupFileName = if (AppConfig.onlyLatestBackup) {
             "backup.zip"
         } else {
             zipFileName
         }
-        if (ZipUtils.zipFiles(paths, zipFilePath)) {
+        if (!ZipUtils.zipFiles(paths, zipFilePath)) {
+            throw IOException("创建备份压缩包失败")
+        }
+        run {
             when {
                 path.isNullOrBlank() -> {
                     copyBackup(context.getExternalFilesDir(null)!!, backupFileName)
@@ -269,9 +285,10 @@ object Backup {
                 AppWebDav.BackupUpload.FAILED
             }
             status.edit().putString("upload", upload.name).apply()
+            if (upload == AppWebDav.BackupUpload.SUCCESS || upload == AppWebDav.BackupUpload.UNCONFIGURED) {
+                LocalConfig.lastBackup = System.currentTimeMillis()
+            }
         }
-        FileUtils.delete(backupPath)
-        FileUtils.delete(zipFilePath)
         currentCoroutineContext().ensureActive()
         ReadBookConfig.getAllPicBgStr().map {
             if (it.contains(File.separator)) {
@@ -303,28 +320,63 @@ object Backup {
     @Throws(Exception::class)
     @Suppress("SameParameterValue")
     private fun copyBackup(context: Context, uri: Uri, fileName: String) {
-        val treeDoc = DocumentFile.fromTreeUri(context, uri)!!
-        treeDoc.findFile(fileName)?.delete()
-        val fileDoc = treeDoc.createFile("", fileName)
-            ?: throw NoStackTraceException("创建文件失败")
-        val outputS = fileDoc.openOutputStream()
-            ?: throw NoStackTraceException("打开OutputStream失败")
-        outputS.use {
-            FileInputStream(zipFilePath).use { inputS ->
-                inputS.copyTo(outputS)
+        val treeDoc = DocumentFile.fromTreeUri(context, uri)
+            ?: throw IOException("无法访问备份目录")
+        val source = File(zipFilePath)
+        val expected = VerifiedBackupCopy.digest(source.inputStream())
+        val nonce = UUID.randomUUID().toString()
+        val existing = treeDoc.findFile(fileName)
+        val stagedName = if (existing == null) fileName else "mozhou-staged-$nonce.zip"
+        val staged = treeDoc.createFile("application/zip", stagedName)
+            ?: throw IOException("无法创建临时备份")
+        var movedOld = false
+        var installed = false
+        try {
+            val output = staged.openOutputStream() ?: throw IOException("无法写入临时备份")
+            output.use { target -> source.inputStream().use { it.copyTo(target) } }
+            val stagedInput = context.contentResolver.openInputStream(staged.uri)
+                ?: throw IOException("无法验证临时备份")
+            if (!VerifiedBackupCopy.digest(stagedInput).contentEquals(expected)) {
+                throw IOException("临时备份完整性校验失败")
             }
+            if (existing == null) {
+                // First backup: no previous file is at risk, and providers without rename
+                // support can still save it under the requested name.
+                if (staged.name != fileName) throw IOException("备份文件名称不匹配")
+                return
+            }
+            run {
+                // Only move the previous complete backup after the replacement was read back.
+                if (!existing.renameTo("backup-previous-$nonce.zip")) {
+                    throw IOException("此目录不支持安全替换备份，已保留旧备份")
+                }
+                movedOld = true
+            }
+            if (!staged.renameTo(fileName)) {
+                throw IOException("无法提交新备份，已保留旧备份")
+            }
+            installed = true
+            if (staged.name != fileName) throw IOException("备份文件名称不匹配")
+            val installedInput = context.contentResolver.openInputStream(staged.uri)
+                ?: throw IOException("无法读取新备份")
+            if (!VerifiedBackupCopy.digest(installedInput).contentEquals(expected)) {
+                throw IOException("新备份完整性校验失败")
+            }
+            if (movedOld) runCatching { existing.delete() }
+        } catch (e: Exception) {
+            // Never discard a prior backup on failure even if this provider cannot rename it back.
+            runCatching { if (installed || staged.exists()) staged.delete() }
+            if (movedOld && runCatching { existing?.renameTo(fileName) }.getOrNull() != true) {
+                AppLog.put("无法恢复旧备份名称，旧备份已保留为 backup-previous-$nonce.zip")
+            }
+            throw e
         }
     }
 
     @Throws(Exception::class)
     @Suppress("SameParameterValue")
     private fun copyBackup(rootFile: File, fileName: String) {
-        FileInputStream(File(zipFilePath)).use { inputS ->
-            val file = FileUtils.createFileIfNotExist(rootFile, fileName)
-            FileOutputStream(file).use { outputS ->
-                inputS.copyTo(outputS)
-            }
-        }
+        VerifiedBackupCopy.replace(File(zipFilePath), File(rootFile, fileName))
     }
 
     fun clearCache() {
