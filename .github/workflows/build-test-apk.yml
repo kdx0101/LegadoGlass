@@ -94,7 +94,7 @@ jobs:
           mkdir staging
           cp app/build/outputs/apk/app/debug/*.apk staging/input.bin
           cp app/mozhou-version.properties staging/
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signing-input
           path: staging/
@@ -159,7 +159,7 @@ jobs:
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "Mozhou $VERSION ($CODE) · SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Mozhou-signed-${{ steps.verify.outputs.version }}
           path: signed/*.apk
