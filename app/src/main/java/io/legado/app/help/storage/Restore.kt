@@ -35,6 +35,9 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.model.BookCover
 import io.legado.app.model.localBook.LocalBook
+import io.legado.app.ui.font.ImportedFontArchive
+import io.legado.app.ui.font.ImportedFontReferences
+import io.legado.app.ui.font.ImportedFontStore
 import io.legado.app.utils.ACache
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
@@ -42,6 +45,7 @@ import io.legado.app.utils.LogUtils
 import io.legado.app.utils.compress.ZipUtils
 import io.legado.app.utils.defaultSharedPreferences
 import io.legado.app.utils.fromJsonArray
+import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefInt
 import io.legado.app.utils.getPrefString
@@ -58,6 +62,7 @@ import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 
 /**
  * 恢复
@@ -71,13 +76,10 @@ object Restore {
     suspend fun restore(context: Context, uri: Uri) {
         LogUtils.d(TAG, "开始恢复备份 uri:$uri")
         kotlin.runCatching {
-            FileUtils.delete(Backup.backupPath)
             if (uri.isContentScheme()) {
-                DocumentFile.fromSingleUri(context, uri)!!.openInputStream()!!.use {
-                    ZipUtils.unZipToPath(it, Backup.backupPath)
-                }
+                DocumentFile.fromSingleUri(context, uri)!!.openInputStream()!!.use(::unpackBackup)
             } else {
-                ZipUtils.unZipToPath(File(uri.path!!), Backup.backupPath)
+                File(uri.path!!).inputStream().use(::unpackBackup)
             }
         }.onFailure {
             AppLog.put("复制解压文件出错\n${it.localizedMessage}", it)
@@ -92,6 +94,18 @@ object Restore {
         }
     }
 
+    /** Both local and WebDAV backups use the same bounded font-archive extraction. */
+    internal fun unpackBackup(input: InputStream) {
+        FileUtils.delete(Backup.backupPath)
+        try {
+            ZipUtils.unZipToPathLimited(input, Backup.backupPath,
+                mapOf(ImportedFontArchive.FILE to ImportedFontArchive.MAX_ARCHIVE_BYTES))
+        } catch (e: Throwable) {
+            FileUtils.delete(Backup.backupPath)
+            throw e
+        }
+    }
+
     suspend fun restoreLocked(path: String) {
         mutex.withLock {
             restore(path)
@@ -99,6 +113,14 @@ object Restore {
     }
 
     private suspend fun restore(path: String) {
+        // Validate the entire font archive before other backup data is restored.
+        // An older backup has no font archive; leave the existing library untouched.
+        val fontMappings = if (!BackupConfig.ignoreReadConfig) {
+            File(path, ImportedFontArchive.FILE).takeIf { it.exists() }?.let {
+                require(it.canonicalFile == File(File(path).canonicalFile, ImportedFontArchive.FILE))
+                ImportedFontStore.restore(appCtx, it)
+            }
+        } else null
         val aes = BackupAES()
         fileToListT<Book>(path, "bookshelf.json")?.let {
             it.forEach { book ->
@@ -224,13 +246,14 @@ object Restore {
             //恢复阅读界面配置
             val reader = io.legado.app.ui.book.read.ReadingThemes
             File(path, reader.FILE).takeIf { it.isFile }?.runCatching {
-                reader.restore(this)
+                reader.restore(this, fontMappings)
             }?.onFailure { AppLog.put("恢复阅读主题失败", it) }
             File(path, ReadBookConfig.configFileName).takeIf {
                 it.exists()
             }?.runCatching {
-                FileUtils.delete(ReadBookConfig.configFilePath)
-                copyTo(File(ReadBookConfig.configFilePath))
+                val configs = GSON.fromJsonArray<ReadBookConfig.Config>(readText()).getOrThrow()
+                    .map { ImportedFontReferences.restoreLayout(appCtx, it, fontMappings) }
+                File(ReadBookConfig.configFilePath).writeText(GSON.toJson(configs))
                 ReadBookConfig.initConfigs()
             }?.onFailure {
                 AppLog.put("恢复阅读界面出错\n${it.localizedMessage}", it)
@@ -238,8 +261,9 @@ object Restore {
             File(path, ReadBookConfig.shareConfigFileName).takeIf {
                 it.exists()
             }?.runCatching {
-                FileUtils.delete(ReadBookConfig.shareConfigFilePath)
-                copyTo(File(ReadBookConfig.shareConfigFilePath))
+                val config = GSON.fromJsonObject<ReadBookConfig.Config>(readText()).getOrThrow()
+                val restored = ImportedFontReferences.restoreLayout(appCtx, config, fontMappings)
+                File(ReadBookConfig.shareConfigFilePath).writeText(GSON.toJson(restored))
                 ReadBookConfig.initShareConfig()
             }?.onFailure {
                 AppLog.put("恢复阅读界面出错\n${it.localizedMessage}", it)

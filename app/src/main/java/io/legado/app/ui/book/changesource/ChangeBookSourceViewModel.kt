@@ -2,6 +2,7 @@ package io.legado.app.ui.book.changesource
 
 import android.app.Application
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.annotation.CallSuper
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
@@ -36,6 +37,7 @@ import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -106,7 +108,8 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
                 appDb.searchBookDao.insert(searchBook)
                 when {
                     screenKey.isEmpty() -> searchBooks.add(searchBook)
-                    searchBook.name.contains(screenKey) -> searchBooks.add(searchBook)
+                    searchBook.originName.contains(screenKey, ignoreCase = true) ||
+                            searchBook.latestChapterTitle.orEmpty().contains(screenKey, ignoreCase = true) -> searchBooks.add(searchBook)
                     else -> return
                 }
                 trySend(arrayOf(searchBooks))
@@ -177,6 +180,29 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         return searchBooks.isEmpty()
     }
 
+    /** Return from the shared source manager without losing the reader or reusing
+     * a TOC obtained with an edited/removed rule. Keep valid cached matches and
+     * search again automatically if the currently selected range is empty.
+     */
+    fun refreshAfterSourceManager() {
+        val previousTask = task
+        execute {
+            previousTask?.cancelAndJoin()
+            if (AppConfig.searchGroup.isNotBlank() &&
+                appDb.bookSourceDao.getEnabledPartByGroup(AppConfig.searchGroup).isEmpty()) {
+                AppConfig.searchGroup = ""
+            }
+            tocMap.clear()
+            bookMap.clear()
+            tocMapChapterCount = 0
+            _changeSourceProgress.value = 0 to ""
+            if (refresh()) startSearch()
+        }
+    }
+
+    private fun elapsedMillis(startedAt: Long): Int =
+        (SystemClock.elapsedRealtime() - startedAt).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+
     /**
      * 搜索书籍
      */
@@ -217,7 +243,13 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             tocMap.clear()
             bookMap.clear()
             tocMapChapterCount = 0
-            bookSourceParts.add(appDb.bookSourceDao.getBookSourcePart(origin)!!)
+            _changeSourceProgress.value = 0 to ""
+            val part = appDb.bookSourceDao.getBookSourcePart(origin)
+            if (part == null || !part.enabled) {
+                refresh()
+                return@execute
+            }
+            bookSourceParts.add(part)
             searchBooks.removeIf { it.origin == origin }
             initSearchPool()
             search()
@@ -262,38 +294,43 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         val loadInfo = AppConfig.changeSourceLoadInfo
         val loadToc = AppConfig.changeSourceLoadToc
         val loadWordCount = AppConfig.changeSourceLoadWordCount
+        val startedAt = SystemClock.elapsedRealtime()
         val resultBooks = WebBook.searchBookAwait(
             source, name,
             filter = { fName, fAuthor ->
                 fName == name && (!checkAuthor || fAuthor.contains(author))
             })
+        val matchTime = elapsedMillis(startedAt)
         resultBooks.forEach { searchBook ->
             when {
                 loadInfo || loadToc || loadWordCount -> {
-                    loadBookInfo(source, searchBook.toBook())
+                    loadBookInfo(source, searchBook.toBook(), startedAt)
                 }
 
                 else -> {
+                    searchBook.respondTime = matchTime
                     searchCallback?.searchSuccess(searchBook)
                 }
             }
         }
     }
 
-    private suspend fun loadBookInfo(source: BookSource, book: Book) {
+    private suspend fun loadBookInfo(source: BookSource, book: Book, startedAt: Long? = null) {
+        var measuredFrom = startedAt
         if (book.tocUrl.isEmpty()) {
+            if (measuredFrom == null) measuredFrom = SystemClock.elapsedRealtime()
             WebBook.getBookInfoAwait(source, book)
         }
         if (AppConfig.changeSourceLoadToc || AppConfig.changeSourceLoadWordCount) {
-            loadBookToc(source, book)
+            loadBookToc(source, book, measuredFrom ?: SystemClock.elapsedRealtime())
         } else {
-            //从详情页里获取最新章节
-            val searchBook = book.toSearchBook()
+            // A cache-only refresh is not a real response measurement.
+            val searchBook = book.toSearchBook().apply { respondTime = measuredFrom?.let { elapsedMillis(it) } ?: -1 }
             searchCallback?.searchSuccess(searchBook)
         }
     }
 
-    private suspend fun loadBookToc(source: BookSource, book: Book) {
+    private suspend fun loadBookToc(source: BookSource, book: Book, startedAt: Long) {
         val chapters = WebBook.getChapterListAwait(source, book).getOrThrow()
         for (chapter in chapters) {
             chapter.internString()
@@ -307,7 +344,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         if (AppConfig.changeSourceLoadWordCount) {
             loadBookWordCount(source, book, chapters)
         } else {
-            val searchBook = book.toSearchBook()
+            val searchBook = book.toSearchBook().apply { respondTime = elapsedMillis(startedAt) }
             searchCallback?.searchSuccess(searchBook)
         }
     }
@@ -327,7 +364,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         if (title.length > 20) {
             title = title.substring(0, 20) + "…"
         }
-        val startTime = System.currentTimeMillis()
+        val startTime = SystemClock.elapsedRealtime()
         val pair = try {
             val nextChapterUrl = chapters.getOrNull(chapterIndex + 1)?.url
             var content = WebBook.getContentAwait(source, book, bookChapter, nextChapterUrl, false)
@@ -338,11 +375,10 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
             if (t is CancellationException) throw t
             -1 to "[${chapterIndex + 1}] ${title}\n获取字数失败：${t.localizedMessage}"
         }
-        val endTime = System.currentTimeMillis()
         val searchBook = book.toSearchBook().apply {
             chapterWordCountText = pair.second
             chapterWordCount = pair.first
-            respondTime = (endTime - startTime).toInt()
+            respondTime = elapsedMillis(startTime)
         }
         searchCallback?.searchSuccess(searchBook)
     }
@@ -360,6 +396,7 @@ open class ChangeBookSourceViewModel(application: Application) : BaseViewModel(a
         execute {
             stopSearch()
             searchBookList.clear()
+            _changeSourceProgress.value = 0 to ""
             if (onlyRefreshNoWordCountBook) {
                 searchBooks.filterTo(searchBookList) {
                     it.chapterWordCountText == null

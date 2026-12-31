@@ -16,6 +16,9 @@ import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ThemeConfig
 import io.legado.app.help.coroutine.Coroutine
 import io.legado.app.model.BookCover
+import io.legado.app.ui.font.ImportedFontArchive
+import io.legado.app.ui.font.ImportedFontReferences
+import io.legado.app.ui.font.ImportedFontStore
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
 import io.legado.app.utils.LogUtils
@@ -163,11 +166,22 @@ object Backup {
             }
         }
         currentCoroutineContext().ensureActive()
-        GSON.toJson(ReadBookConfig.configList).let {
+        // Snapshot the font library before serializing configs; names in the backup refer
+        // only to font bytes actually present in its private-font archive.
+        val backedFonts = if (!BackupConfig.ignoreReadConfig)
+            ImportedFontStore.backup(appCtx, File(backupPath, ImportedFontArchive.FILE))
+        else null
+        val configs = backedFonts?.let { names -> ReadBookConfig.configList.map {
+            ImportedFontReferences.forBackup(appCtx, it, names, keepExternal = true)
+        } } ?: ReadBookConfig.configList
+        GSON.toJson(configs).let {
             FileUtils.createFileIfNotExist(backupPath + File.separator + ReadBookConfig.configFileName)
                 .writeText(it)
         }
-        GSON.toJson(ReadBookConfig.shareConfig).let {
+        val sharedConfig = backedFonts?.let {
+            ImportedFontReferences.forBackup(appCtx, ReadBookConfig.shareConfig, it, keepExternal = true)
+        } ?: ReadBookConfig.shareConfig
+        GSON.toJson(sharedConfig).let {
             FileUtils.createFileIfNotExist(backupPath + File.separator + ReadBookConfig.shareConfigFileName)
                 .writeText(it)
         }
@@ -210,10 +224,11 @@ object Backup {
         currentCoroutineContext().ensureActive()
         val zipFileName = getNowZipFileName()
         val paths = arrayListOf(*backupFileNames)
-        if (!BackupConfig.ignoreReadConfig) {
+        if (backedFonts != null) {
             val reader = io.legado.app.ui.book.read.ReadingThemes
-            reader.backup(File(backupPath, reader.FILE))
+            reader.backup(File(backupPath, reader.FILE), backedFonts)
             paths.add(reader.FILE)
+            paths.add(ImportedFontArchive.FILE)
         }
         if (!BackupConfig.ignoreThemeConfig) {
             val themes = io.legado.app.ui.main.InkThemes

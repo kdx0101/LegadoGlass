@@ -168,6 +168,24 @@ class ReadMenu @JvmOverloads constructor(
     internal fun openOriginal() { binding.tvChapterName.performClick() }
     internal fun openSourceTools() { binding.tvSourceAction.performClick() }
 
+    // Reuse the original menu and its callbacks for inline reader tools.
+    internal fun sourceToolsItems(): List<android.view.MenuItem> {
+        if (ReadBook.isLocalBook) return emptyList()
+        val options = sourceMenu.menu
+        val canLogin = !ReadBook.bookSource?.loginUrl.isNullOrEmpty()
+        options.findItem(R.id.menu_login).isVisible = canLogin
+        options.findItem(R.id.menu_chapter_pay).isVisible =
+            canLogin && ReadBook.curTextChapter?.isVip == true &&
+                ReadBook.curTextChapter?.isPay != true
+        return (0 until options.size()).map(options::getItem).filter { it.isVisible }
+    }
+
+    internal fun selectSourceTool(item: android.view.MenuItem) {
+        // Recheck visibility before performing the action (chapter/source may have changed).
+        if (sourceToolsItems().none { it.itemId == item.itemId && it.isEnabled }) return
+        sourceMenu.menu.performIdentifierAction(item.itemId, 0)
+    }
+
     private val dockPosition = androidx.compose.runtime.mutableStateOf(Position())
     private val reopenTypography = androidx.compose.runtime.mutableStateOf(false)
 
@@ -525,16 +543,9 @@ class ReadMenu @JvmOverloads constructor(
         tvChapterUrl.setOnLongClickListener(chapterViewLongClickListener)
         //书源操作
         tvSourceAction.onClick {
-            sourceMenu.menu.findItem(R.id.menu_login).isVisible =
-                !ReadBook.bookSource?.loginUrl.isNullOrEmpty()
-            sourceMenu.menu.findItem(R.id.menu_chapter_pay).isVisible =
-                !ReadBook.bookSource?.loginUrl.isNullOrEmpty()
-                        && ReadBook.curTextChapter?.isVip == true
-                        && ReadBook.curTextChapter?.isPay != true
-            val options = sourceMenu.menu
-            val visible = (0 until options.size()).map(options::getItem).filter { it.isVisible }
+            val visible = sourceToolsItems()
             activity?.inkMenu("书源操作",mapOf("" to visible)) {
-                options.performIdentifierAction(it.itemId, 0)
+                selectSourceTool(it)
             }
         }
         //亮度跟随

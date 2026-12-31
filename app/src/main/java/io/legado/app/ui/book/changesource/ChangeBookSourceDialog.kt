@@ -17,7 +17,6 @@ import androidx.lifecycle.Lifecycle.State.STARTED
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.AppLog
@@ -43,13 +42,12 @@ import io.legado.app.utils.applyTint
 import io.legado.app.utils.dpToPx
 import io.legado.app.utils.getCompatDrawable
 import io.legado.app.utils.observeEvent
-import io.legado.app.utils.startActivity
+import io.legado.app.utils.toastOnUi
 import io.legado.app.utils.transaction
 import io.legado.app.utils.viewbindingdelegate.viewBinding
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -78,6 +76,27 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
             val origin = it.data?.getStringExtra("origin") ?: return@registerForActivityResult
             viewModel.startSearch(origin)
         }
+    private var resultCount = 0
+    // BookSourceActivity now hosts the shared Compose SourceManagerSheet.
+    // Keep it in the existing back stack (never relaunch MainActivity here).
+    private val manageSourcesResult =
+        registerForActivityResult(StartActivityContract(BookSourceActivity::class.java)) {
+            viewModel.refreshAfterSourceManager()
+        }
+
+    private fun openSourceManager() {
+        viewModel.stopSearch()
+        manageSourcesResult.launch(null)
+    }
+
+    private fun updateStatus() {
+        val (completed, name) = viewModel.changeSourceProgress.value
+        binding.tvDur.text = sourceSheetStatus(
+            viewModel.searchStateData.value != false, resultCount, completed,
+            viewModel.totalSourceCount, name, AppConfig.searchGroup
+        )
+    }
+
     private val searchFinishCallback: (isEmpty: Boolean) -> Unit = {
         if (it) {
             val searchGroup = AppConfig.searchGroup
@@ -103,7 +122,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
         resizeSheet()
     }
 
-    private fun resizeSheet() = sizeSourceSheet(adapter.itemCount)
+    private fun resizeSheet() = sizeSourceSheet()
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.toolBar.setBackgroundColor(primaryColor)
@@ -151,26 +170,12 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
 
     private fun initRecyclerView() {
         binding.recyclerView.adapter = adapter
-        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
-            override fun onChanged() = resizeSheet()
-            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = resizeSheet()
-            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) {
-                resizeSheet()
-                if (positionStart == 0) {
-                    binding.recyclerView.scrollToPosition(0)
-                }
-            }
 
-            override fun onItemRangeMoved(fromPosition: Int, toPosition: Int, itemCount: Int) {
-                if (toPosition == 0) {
-                    binding.recyclerView.scrollToPosition(0)
-                }
-            }
-        })
     }
 
     private fun initSearchView() {
         val searchView = binding.toolBar.menu.findItem(R.id.menu_screen).actionView as SearchView
+        searchView.queryHint = "筛选书源或章节"
         searchView.setOnCloseListener {
             showTitle()
             false
@@ -213,22 +218,22 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
     }
 
     private fun initBottomBar() {
-        binding.tvDur.text = "当前 · " + callBack?.oldBook?.originName.orEmpty()
-        binding.tvDur.setOnClickListener {
-            scrollToDurSource()
-        }
+        bindSourceOverview(binding.sourceSheetHandle, binding.sourceOverview,
+            binding.currentSource, binding.manageSources, callBack?.oldBook,
+            ::scrollToDurSource, ::openSourceManager)
+        updateStatus()
         binding.ivTop.setOnClickListener {
-            binding.recyclerView.scrollToPosition(0)
+            if (adapter.itemCount > 0) binding.recyclerView.scrollToPosition(0)
         }
         binding.ivBottom.setOnClickListener {
-            binding.recyclerView.scrollToPosition(adapter.itemCount - 1)
+            if (adapter.itemCount > 0) binding.recyclerView.scrollToPosition(adapter.itemCount - 1)
         }
     }
 
     private fun initLiveData() {
         viewModel.searchStateData.observe(viewLifecycleOwner) {
-            binding.emptySources.visibility = if (!it && adapter.itemCount == 0) View.VISIBLE else View.GONE
-            if (!it) binding.tvDur.text = "当前 · " + callBack?.oldBook?.originName.orEmpty()
+            binding.emptySources.visibility = if (!it && resultCount == 0) View.VISIBLE else View.GONE
+            updateStatus()
             binding.refreshProgressBar.isAutoLoading = it
             if (it) {
                 startStopMenuItem?.let { item ->
@@ -243,42 +248,31 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
             }
             binding.toolBar.menu.applyTint(requireContext())
         }
-        lifecycleScope.launch {
-            lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.lifecycle.currentStateFlow.first { it.isAtLeast(STARTED) }
             viewModel.searchDataFlow.conflate().collect {
+                resultCount = it.size
                 adapter.setItems(it)
-                binding.llBottomBar.visibility = if (it.size == 1 &&
-                    it.first().origin == callBack?.oldBook?.origin) View.GONE else View.VISIBLE
-                binding.emptySources.visibility = if (it.isNullOrEmpty() && viewModel.searchStateData.value == false)
+                binding.emptySources.visibility = if (it.isEmpty() && viewModel.searchStateData.value == false)
                     View.VISIBLE else View.GONE
-                delay(1000)
+                updateStatus()
+                delay(500)
             }
         }
-
-        lifecycleScope.launch {
-            repeatOnLifecycle(STARTED) {
-                viewModel.changeSourceProgress
-                    .drop(1)
-                    .collect { (count, name) ->
-                        if (viewModel.searchStateData.value != true) return@collect
-                        binding.tvDur.text =
-                            getString(
-                                R.string.change_source_progress,
-                                adapter.itemCount,
-                                count,
-                                viewModel.totalSourceCount,
-                                name
-                            )
-                        delay(500)
-                    }
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(STARTED) {
+                viewModel.changeSourceProgress.collect {
+                    updateStatus()
+                    delay(300)
+                }
             }
         }
-
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             appDb.bookSourceDao.flowEnabledGroups().conflate().collect {
                 groups.clear()
                 groups.addAll(it)
                 upGroupMenu()
+                updateStatus()
             }
         }
     }
@@ -308,10 +302,13 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                 AppConfig.changeSourceLoadWordCount = !item.isChecked
                 item.isChecked = !item.isChecked
                 viewModel.onLoadWordCountChecked(item.isChecked)
+                if (!item.isChecked && adapter.itemCount > 0) {
+                    adapter.notifyItemRangeChanged(0, adapter.itemCount)
+                }
             }
 
             R.id.menu_start_stop -> viewModel.startOrStopSearch()
-            R.id.menu_source_manage -> startActivity<BookSourceActivity>()
+            R.id.menu_source_manage -> openSourceManager()
             R.id.menu_close -> dismissAllowingStateLoss()
             R.id.menu_refresh_list -> viewModel.startRefreshList()
             else -> if (item?.groupId == R.id.source_group && !item.isChecked) {
@@ -322,6 +319,7 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
                     AppConfig.searchGroup = item.title.toString()
                 }
                 upGroupMenuName()
+                updateStatus()
                 lifecycleScope.launch(IO) {
                     viewModel.stopSearch()
                     if (viewModel.refresh()) {
@@ -337,10 +335,11 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
         adapter.getItems().forEachIndexed { index, searchBook ->
             if (searchBook.bookUrl == oldBookUrl) {
                 (binding.recyclerView.layoutManager as LinearLayoutManager)
-                    .scrollToPositionWithOffset(index, 60.dpToPx())
+                    .scrollToPositionWithOffset(index, 6.dpToPx())
                 return
             }
         }
+        toastOnUi("当前书源不在候选列表中")
     }
 
     override fun changeTo(searchBook: SearchBook) {
@@ -463,6 +462,11 @@ class ChangeBookSourceDialog() : BaseDialogFragment(R.layout.dialog_book_change_
 
     override fun observeLiveBus() {
         observeEvent<String>(EventBus.SOURCE_CHANGED) {
+            view?.let {
+                bindSourceOverview(binding.sourceSheetHandle, binding.sourceOverview,
+                    binding.currentSource, binding.manageSources, callBack?.oldBook,
+                    ::scrollToDurSource, ::openSourceManager)
+            }
             adapter.notifyItemRangeChanged(
                 0,
                 adapter.itemCount,

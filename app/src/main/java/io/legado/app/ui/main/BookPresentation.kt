@@ -88,7 +88,8 @@ internal fun searchLabel(label: String, keyword: String): androidx.compose.ui.te
 
 @Composable
 internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: Boolean,
-    saved: Boolean = false, sourceCount: Int? = null, keyword: String = "", hold: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, open: () -> Unit) {
+    saved: Boolean = false, sourceCount: Int? = null, keyword: String = "", hold: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null, actions: (@Composable () -> Unit)? = null, open: () -> Unit) {
     val facts = remember(book.kind,book.intro) { BookFacts(book.kind,book.intro) }
     val top = if (first) 23.dp else 0.dp
     val bottom = if (last) 23.dp else 0.dp
@@ -143,6 +144,7 @@ internal fun DiscoveryBook(book: SearchBook, rank: Int?, first: Boolean, last: B
             }
             if (trailing != null) trailing() else Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(17.dp),tint = Ink.copy(.55f))
         }
+        actions?.invoke()
         if (!last) HorizontalDivider(Modifier.padding(start = 79.dp),thickness = .7.dp,color = Ink.copy(.09f))
     }
 }

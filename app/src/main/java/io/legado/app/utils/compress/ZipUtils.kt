@@ -223,7 +223,7 @@ object ZipUtils {
         filter: ((String) -> Boolean)? = null
     ): List<File> {
         return ZipInputStream(inputStream).use {
-            unZipToPath(it, File(path), filter)
+            unZipEntries(it, File(path), filter)
         }
     }
 
@@ -234,25 +234,40 @@ object ZipUtils {
         filter: ((String) -> Boolean)? = null
     ): List<File> {
         return ZipInputStream(inputStream).use {
-            unZipToPath(it, dir, filter)
+            unZipEntries(it, dir, filter)
         }
     }
 
+    /** Limit selected root entries while streaming (never trust ZIP entry sizes). */
+    @Throws(SecurityException::class, IOException::class)
+    fun unZipToPathLimited(input: InputStream, path: String, entryLimits: Map<String, Long>): List<File> =
+        ZipInputStream(input).use { unZipEntries(it, File(path), entryLimits = entryLimits) }
+
     @Throws(SecurityException::class)
-    private fun unZipToPath(
+    private fun unZipEntries(
         zipInputStream: ZipInputStream,
         dir: File,
-        filter: ((String) -> Boolean)? = null
+        filter: ((String) -> Boolean)? = null,
+        entryLimits: Map<String, Long> = emptyMap()
     ): List<File> {
         val files = arrayListOf<File>()
+        val root = dir.canonicalPath
+        val limitedEntries = hashSetOf<String>()
         var entry: ZipEntry?
         while (zipInputStream.nextEntry.also { entry = it } != null) {
-            val entryName = entry!!.name
+            val currentEntry = requireNotNull(entry)
+            val entryName = currentEntry.name
             val entryFile = File(dir, entryName)
-            if (!entryFile.canonicalPath.startsWith(dir.canonicalPath)) {
+            val canonical = entryFile.canonicalPath
+            if (!canonical.startsWith(root + File.separator) && !(canonical == root && currentEntry.isDirectory)) {
                 throw SecurityException("压缩文件只能解压到指定路径")
             }
-            if (entry.isDirectory) {
+            val relative = canonical.removePrefix(root + File.separator)
+            val maxBytes = entryLimits[relative]
+            if (maxBytes != null && (currentEntry.isDirectory || !limitedEntries.add(relative))) {
+                throw IOException("备份压缩文件条目无效")
+            }
+            if (currentEntry.isDirectory) {
                 if (!entryFile.exists()) {
                     entryFile.mkdirs()
                 }
@@ -267,9 +282,26 @@ object ZipUtils {
                 entryFile.setReadable(true)
                 entryFile.setExecutable(true)
             }
-            FileOutputStream(entryFile).use {
-                zipInputStream.copyTo(it)
-                files.add(entryFile)
+            try {
+                FileOutputStream(entryFile).use { output ->
+                    if (maxBytes == null) zipInputStream.copyTo(output)
+                    else {
+                        if (currentEntry.size > maxBytes) throw IOException("备份压缩文件超过大小限制")
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = zipInputStream.read(buffer)
+                            if (read < 0) break
+                            total += read
+                            if (total > maxBytes) throw IOException("备份压缩文件超过大小限制")
+                            output.write(buffer, 0, read)
+                        }
+                    }
+                    files.add(entryFile)
+                }
+            } catch (e: Throwable) {
+                if (maxBytes != null) entryFile.delete()
+                throw e
             }
         }
         return files

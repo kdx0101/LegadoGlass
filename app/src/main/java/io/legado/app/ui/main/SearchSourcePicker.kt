@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,6 +49,7 @@ internal fun SearchSourcePicker(
     sources: List<BookSourcePart>,
     selected: String,
     expanded: Boolean,
+    usage: SearchSourceUsageStore,
     onExpand: () -> Unit,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
@@ -88,6 +90,15 @@ internal fun SearchSourcePicker(
                                 it.bookSourceUrl.contains(term, ignoreCase = true)
                         }
                     }
+                    val sections = remember(sources, usage.favorites, usage.recents) {
+                        SearchSourceUsage.sections(sources, usage.favorites, usage.recents)
+                    }
+                    @Composable fun SourceRow(source: BookSourcePart) {
+                        val key = SearchSourceRange.source(source.bookSourceUrl)
+                        SourceRangeRow(source.bookSourceName, selected == key,
+                            favorite = source.bookSourceUrl in usage.favorites,
+                            onFavorite = { usage.toggleFavorite(source.bookSourceUrl) }) { onSelect(key) }
+                    }
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                         Text("选择书源", Modifier.padding(start = 5.dp, top = 2.dp, bottom = 6.dp),
                             color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -121,6 +132,16 @@ internal fun SearchSourcePicker(
                                     onSelect(SearchSourceRange.ALL)
                                 }
                             }
+                            if (term.isEmpty()) {
+                                if (sections.favorites.isNotEmpty()) {
+                                    item { SourceRangeHeading("常用书源") }
+                                    items(sections.favorites, key = { "source:" + it.bookSourceUrl }) { SourceRow(it) }
+                                }
+                                if (sections.recents.isNotEmpty()) {
+                                    item { SourceRangeHeading("最近使用") }
+                                    items(sections.recents, key = { "source:" + it.bookSourceUrl }) { SourceRow(it) }
+                                }
+                            }
                             if (term.isEmpty() && groups.isNotEmpty()) {
                                 item { SourceRangeHeading("书源分组") }
                                 items(groups, key = { "group:" + it.first }) { (group, count) ->
@@ -128,17 +149,15 @@ internal fun SearchSourcePicker(
                                     SourceRangeRow(group, selected == key, count) { onSelect(key) }
                                 }
                             }
-                            item { SourceRangeHeading("指定书源") }
+                            val available = if (term.isEmpty()) sections.others else filtered
+                            if (available.isNotEmpty() || filtered.isEmpty()) item { SourceRangeHeading("指定书源") }
                             if (filtered.isEmpty()) {
                                 item {
                                     Text(if (sources.isEmpty()) "暂无启用的小说书源" else "没有匹配的书源",
                                         Modifier.padding(10.dp), fontSize = 12.sp, color = Ink.copy(if (eink) 1f else .72f))
                                 }
                             }
-                            items(filtered, key = { "source:" + it.bookSourceUrl }) { source ->
-                                val key = SearchSourceRange.source(source.bookSourceUrl)
-                                SourceRangeRow(source.bookSourceName, selected == key) { onSelect(key) }
-                            }
+                            items(available, key = { "source:" + it.bookSourceUrl }) { SourceRow(it) }
                         }
                         HorizontalDivider(color = Ink.copy(if (eink) 1f else .14f))
                         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -148,7 +167,7 @@ internal fun SearchSourcePicker(
                             Spacer(Modifier.weight(1f))
                             Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(16.dp), tint = Jade)
                         }
-                        Text("仅影响本次搜索范围，不改变书源启用状态",
+                        Text("星标收藏常用书源；不会改变书源启用状态",
                             Modifier.padding(start = 5.dp, end = 5.dp, bottom = 2.dp),
                             fontSize = 11.sp, color = Ink.copy(if (eink) 1f else .7f))
                     }
@@ -195,7 +214,8 @@ private fun SourceRangeHeading(title: String) {
 }
 
 @Composable
-private fun SourceRangeRow(title: String, selected: Boolean, count: Int? = null, hint: String? = null, onClick: () -> Unit) {
+private fun SourceRangeRow(title: String, selected: Boolean, count: Int? = null, hint: String? = null,
+    favorite: Boolean? = null, onFavorite: (() -> Unit)? = null, onClick: () -> Unit) {
     val eink = AppConfig.isEInkMode
     val shape = RoundedCornerShape(11.dp)
     Row(
@@ -203,7 +223,7 @@ private fun SourceRangeRow(title: String, selected: Boolean, count: Int? = null,
             .background(if (selected && !eink) Jade.copy(.13f) else Color.Transparent)
             .then(if (selected && eink) Modifier.border(1.dp, Ink, shape) else Modifier)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = if (favorite == null) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -218,6 +238,13 @@ private fun SourceRangeRow(title: String, selected: Boolean, count: Int? = null,
             fontSize = 12.sp)
         if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(17.dp), tint = Jade)
         else Spacer(Modifier.size(17.dp))
+        if (favorite != null && onFavorite != null) {
+            IconButton(onClick = onFavorite, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(if (favorite) R.drawable.ic_star else R.drawable.ic_star_border),
+                    if (favorite) "取消常用 $title" else "设为常用 $title",
+                    Modifier.size(20.dp), tint = if (favorite) Jade else Ink.copy(if (eink) 1f else .54f))
+            }
+        }
     }
 }
 

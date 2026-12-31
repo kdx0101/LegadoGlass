@@ -117,18 +117,18 @@ internal object ReadingThemes {
 
     fun preview(scene: Scene) = items.firstOrNull { it.id == scene.name } ?: defaults.getValue(scene.name)
 
-    private fun pack(portable: Boolean) = JSONObject().apply {
+    private fun pack(portable: Boolean, backedFonts: Set<String>? = null) = JSONObject().apply {
         put("single", single)
         put("day", day)
         put("night", night)
         put("timed", timed)
-        put("items", JSONArray().apply { items.forEach { put(it.json(portable)) } })
+        put("items", JSONArray().apply { items.forEach { put(it.json(portable, backedFonts)) } })
     }
 
-    private fun load(root: JSONObject, portable: Boolean) {
+    private fun load(root: JSONObject, portable: Boolean, restoredFonts: Map<String, String>? = null) {
         val array = root.getJSONArray("items")
         require(array.length() <= 18)
-        val restored = List(array.length()) { i -> decodePreset(array.getJSONObject(i), portable) }
+        val restored = List(array.length()) { i -> decodePreset(array.getJSONObject(i), portable, restoredFonts) }
         require(restored.distinctBy { it.id }.size == restored.size)
         defaults = Scene.entries.associate { it.name to ReadingPreset.builtIn(it) }
         items = restored
@@ -138,10 +138,10 @@ internal object ReadingThemes {
         timed = root.optBoolean("timed")
     }
 
-    fun backup(file: File) = file.writeText(pack(true).toString())
-    fun restore(file: File) {
+    fun backup(file: File, backedFonts: Set<String> = emptySet()) = file.writeText(pack(true, backedFonts).toString())
+    fun restore(file: File, restoredFonts: Map<String, String>? = null) {
         require(file.length() <= 128_000_000)
-        load(JSONObject(file.readText()), true)
+        load(JSONObject(file.readText()), true, restoredFonts)
         save()
     }
 

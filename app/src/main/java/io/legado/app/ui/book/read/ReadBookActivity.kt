@@ -399,11 +399,12 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
         return super.onPrepareOptionsMenu(menu)
     }
 
-    private fun showReadingScope(changeSource: Boolean) {
-        val resource = if (changeSource) R.menu.book_read_change_source else R.menu.book_read_refresh
+    private fun readingScopeItems(parent: MenuItem?, resource: Int): List<MenuItem> {
+        if (parent == null || !parent.isVisible) return emptyList()
         val options = PopupMenu(this, binding.readMenu).apply { inflate(resource) }.menu
-        val items = (0 until options.size()).map(options::getItem).filter { it.isVisible }
-        binding.readMenu.showOptionGrid(if (changeSource) "换源范围" else "刷新范围", items) { onMenuItemClick(it) }
+        return (0 until options.size()).map(options::getItem).filter { it.isVisible }.onEach {
+            it.isEnabled = it.isEnabled && parent.isEnabled
+        }
     }
 
     internal fun openInkOptions() {
@@ -415,6 +416,12 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
         val menu = menu ?: return
         menu.findItem(R.id.menu_same_title_removed)?.isChecked =
             ReadBook.curTextChapter?.sameTitleRemoved == true
+        ReadBook.book?.let { book ->
+            menu.findItem(R.id.menu_enable_replace)?.isChecked = book.getUseReplaceRule()
+            menu.findItem(R.id.menu_re_segment)?.isChecked = book.getReSegment()
+            menu.findItem(R.id.menu_del_ruby_tag)?.isChecked = book.getDelTag(Book.rubyTag)
+            menu.findItem(R.id.menu_del_h_tag)?.isChecked = book.getDelTag(Book.hTag)
+        }
         val online = !ReadBook.isLocalBook
         // WebDAV initializes over the network. Never initialize it from this menu on the UI thread.
         val webDavReady = ReadBook.inBookshelf && AppConfig.syncBookProgress &&
@@ -423,9 +430,10 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
         menu.findItem(R.id.menu_get_progress)?.isVisible = webDavReady
         menu.findItem(R.id.menu_cover_progress)?.isVisible = webDavReady
         val extras = PopupMenu(this, binding.readMenu).menu
+        val sourceTools = if (online) binding.readMenu.sourceToolsItems() else emptyList()
+        val changeScopes = readingScopeItems(toolbarMenu?.findItem(R.id.menu_change_source), R.menu.book_read_change_source)
+        val refreshScopes = readingScopeItems(toolbarMenu?.findItem(R.id.menu_refresh), R.menu.book_read_refresh)
         val actions = listOfNotNull(
-            toolbarMenu?.findItem(R.id.menu_change_source),
-            toolbarMenu?.findItem(R.id.menu_refresh),
             menu.findItem(R.id.menu_update_toc),
             menu.findItem(R.id.menu_download),
             menu.findItem(R.id.menu_edit_content),
@@ -436,7 +444,6 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
             toolbarMenu?.findItem(R.id.menu_set_charset),
             menu.findItem(R.id.menu_del_ruby_tag),
             menu.findItem(R.id.menu_del_h_tag),
-            if (online) extras.add(0, R.id.tv_source_action, 0, "书源操作") else null,
             menu.findItem(R.id.menu_enable_replace),
             menu.findItem(R.id.menu_reverse_content),
             menu.findItem(R.id.menu_image_style),
@@ -445,13 +452,12 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
             menu.findItem(R.id.menu_cover_progress),
             menu.findItem(R.id.menu_simulated_reading),
             menu.findItem(R.id.menu_log)
-        ).filter { it.isVisible }
+        ).filter { it.isVisible } + changeScopes + refreshScopes + sourceTools
+        val sourceToolIds = sourceTools.map { it.itemId }.toSet()
         binding.readMenu.showOptionGrid("阅读选项", actions) { item ->
-            when (item.itemId) {
-                R.id.tv_chapter_name -> binding.readMenu.openOriginal()
-                R.id.tv_source_action -> binding.readMenu.openSourceTools()
-                R.id.menu_change_source -> showReadingScope(true)
-                R.id.menu_refresh -> showReadingScope(false)
+            when {
+                item.itemId == R.id.tv_chapter_name -> binding.readMenu.openOriginal()
+                item.itemId in sourceToolIds -> binding.readMenu.selectSourceTool(item)
                 else -> onCompatOptionsItemSelected(item)
             }
         }

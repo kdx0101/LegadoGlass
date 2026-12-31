@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -56,81 +57,95 @@ private fun MenuItem.presentation() = when (itemId) {
     R.id.menu_del_h_tag -> R.drawable.ic_chapter_list to "移除标题标签"
     R.id.menu_chapter_change_source -> R.drawable.ic_chapter_list to "单章换源"
     R.id.menu_book_change_source -> R.drawable.ic_lake_open_book to "整书换源"
-    R.id.menu_refresh_dur -> R.drawable.ic_refresh_black_24dp to "当前章节"
-    R.id.menu_refresh_after -> R.drawable.ic_read_next_chapters to "之后章节"
-    R.id.menu_refresh_all -> R.drawable.ic_lake_open_book to "全部章节"
+    R.id.menu_refresh_dur -> R.drawable.ic_refresh_black_24dp to "刷新当前章"
+    R.id.menu_refresh_after -> R.drawable.ic_read_next_chapters to "刷新之后章节"
+    R.id.menu_refresh_all -> R.drawable.ic_lake_open_book to "刷新全部章节"
+    R.id.menu_login -> R.drawable.ic_lock_outline to title.toString()
+    R.id.menu_chapter_pay -> R.drawable.ic_lake_open_book to title.toString()
+    R.id.menu_edit_source -> R.drawable.ic_edit to "编辑书源"
+    R.id.menu_disable_source -> R.drawable.ic_baseline_close to "停用书源"
     else -> R.drawable.ic_settings to title.toString()
 }
+
+internal enum class ReadingOptionSection(val label: String, val icon: Int) {
+    QUICK("常用", R.drawable.ic_lake_open_book),
+    EDITING("正文处理", R.drawable.ic_edit),
+    SOURCE("书源操作", R.drawable.ic_cfg_source),
+    SYNC("进度同步", R.drawable.ic_outline_cloud_24),
+    OTHER("更多工具", R.drawable.ic_more)
+}
+
+// Keep every action in exactly one section; new/unknown actions remain reachable under 更多工具.
+internal fun readingOptionSection(itemId: Int): ReadingOptionSection = when (itemId) {
+    R.id.menu_book_change_source, R.id.menu_refresh_dur, R.id.menu_update_toc,
+    R.id.menu_download, R.id.menu_toc_regex, R.id.menu_enable_replace,
+    R.id.menu_change_source, R.id.menu_refresh -> ReadingOptionSection.QUICK
+    R.id.menu_edit_content, R.id.menu_same_title_removed, R.id.menu_re_segment,
+    R.id.menu_del_ruby_tag, R.id.menu_del_h_tag, R.id.menu_reverse_content,
+    R.id.menu_image_style, R.id.menu_effective_replaces, R.id.menu_set_charset -> ReadingOptionSection.EDITING
+    R.id.tv_chapter_name, R.id.tv_source_action, R.id.menu_chapter_change_source,
+    R.id.menu_refresh_after, R.id.menu_refresh_all, R.id.menu_login,
+    R.id.menu_chapter_pay, R.id.menu_edit_source, R.id.menu_disable_source -> ReadingOptionSection.SOURCE
+    R.id.menu_get_progress, R.id.menu_cover_progress -> ReadingOptionSection.SYNC
+    else -> ReadingOptionSection.OTHER
+}
+
+private val commonOrder = listOf(R.id.menu_book_change_source, R.id.menu_refresh_dur,
+    R.id.menu_update_toc, R.id.menu_download, R.id.menu_toc_regex)
 
 @Composable
 internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, rules: () -> Unit, close: () -> Unit) {
     val ink = io.legado.app.ui.main.Ink
     val jade = io.legado.app.ui.main.Jade
-    var section by remember(grid) { mutableIntStateOf(0) }
-    fun back() { if (section != 0) section = 0 else close() }
-    androidx.activity.compose.BackHandler { back() }
+    var expanded by remember(grid) { mutableStateOf<ReadingOptionSection?>(null) }
+    androidx.activity.compose.BackHandler(onBack = close)
+
+    fun action(item: MenuItem): Tool {
+        val (icon, name) = item.presentation()
+        return Tool(icon, name, item.isCheckable && item.isChecked, item.isEnabled, item.isCheckable) {
+            if (item.isEnabled) {
+                close()
+                grid.select(item)
+            }
+        }
+    }
+
+    val sections = grid.items.filter { it.isVisible }.groupBy { readingOptionSection(it.itemId) }
+    val common = sections[ReadingOptionSection.QUICK].orEmpty()
+    val replace = common.firstOrNull { it.itemId == R.id.menu_enable_replace }
+    val quick = common.filterNot { it.itemId == R.id.menu_enable_replace }
+        .sortedBy { commonOrder.indexOf(it.itemId).let { order -> if (order == -1) Int.MAX_VALUE else order } }
     InkPanel(night, Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(when (section) { 1 -> "正文处理"; 2 -> "更多工具"; else -> grid.title }, Modifier.weight(1f).padding(start = 9.dp), fontSize = 20.sp,
+                Text(grid.title, Modifier.weight(1f).padding(start = 9.dp), fontSize = 20.sp,
                     fontWeight = FontWeight.Bold, color = ink)
-                IconButton({ back() }) {
-                    if (section != 0) Text("返回", color = jade)
-                    else Icon(painterResource(R.drawable.ic_baseline_close), "关闭", Modifier.size(21.dp), tint = ink)
+                IconButton(close) {
+                    Icon(painterResource(R.drawable.ic_baseline_close), "关闭", Modifier.size(21.dp), tint = ink)
                 }
             }
-            val (footer, main) = grid.items.partition {
-                it.itemId == R.id.menu_enable_replace || it.itemId == R.id.tv_source_action
-            }
-            fun action(item: MenuItem): Tool {
-                val (icon, name) = item.presentation()
-                return Tool(icon, name, item.isCheckable && item.isChecked, item.isEnabled) {
-                    close()
-                    grid.select(item)
+            // Header stays fixed even if an expanded group exceeds the available floating space.
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (quick.isNotEmpty()) ToolGrid(quick.map(::action), jade, ink)
+                replace?.let {
+                    val tool = action(it)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(jade.copy(.08f)).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("替换净化", Modifier.weight(1f), color = ink, fontSize = 14.sp)
+                        Text("规则管理", Modifier.inkClick { rules() }.padding(horizontal = 12.dp, vertical = 14.dp),
+                            color = jade, fontSize = 13.sp)
+                        io.legado.app.ui.main.InkToggle(tool.active,
+                            if (tool.enabled) { _ -> tool.select() } else null)
+                    }
                 }
-            }
-            val (editing, other) = main.partition {
-                it.itemId in listOf(R.id.menu_edit_content, R.id.menu_same_title_removed, R.id.menu_re_segment,
-                    R.id.menu_del_ruby_tag, R.id.menu_del_h_tag, R.id.menu_reverse_content,
-                    R.id.menu_image_style, R.id.menu_effective_replaces)
-            }
-            val (advanced, common) = other.partition {
-                it.itemId in listOf(R.id.menu_get_progress, R.id.menu_cover_progress,
-                    R.id.menu_simulated_reading, R.id.menu_log)
-            }
-            val tools = when (section) {
-                1 -> editing.map(::action)
-                2 -> advanced.map(::action)
-                else -> buildList {
-                    addAll(common.map(::action))
-                    if (editing.isNotEmpty()) add(Tool(R.drawable.ic_edit, "正文处理") { section = 1 })
-                    if (advanced.isNotEmpty()) add(Tool(R.drawable.ic_more, "更多工具") { section = 2 })
-                }
-            }
-            if (tools.isNotEmpty()) ToolGrid(tools, jade, ink)
-            if (section == 0 && footer.isNotEmpty()) {
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = jade.copy(.13f))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    footer.forEach { item ->
-                        val tool = action(item)
-                        if (item.itemId == R.id.menu_enable_replace) {
-                            Row(Modifier.weight(1.25f).clip(RoundedCornerShape(18.dp))
-                                .background(jade.copy(.08f)).padding(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text("替换规则", Modifier.weight(1f).inkClick { rules() }.padding(vertical = 14.dp),
-                                    color = ink, fontSize = 13.sp)
-                                io.legado.app.ui.main.InkToggle(tool.active) { if (tool.enabled) tool.select() }
-                            }
-                        } else Row(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                            .background(jade.copy(if (tool.active) .15f else .05f))
-                            .then(tool.click()).heightIn(min = 46.dp),
-                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(painterResource(tool.icon), null, Modifier.size(19.dp), tint = jade)
-                            Text(tool.name, Modifier.padding(horizontal = 6.dp), color = ink, fontSize = 13.sp)
-                            if (item.isCheckable) {
-                                Text(if (tool.active) "开" else "关", color = jade, fontSize = 12.sp)
-                            } else Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(16.dp), tint = jade)
+                ReadingOptionSection.entries.filterNot { it == ReadingOptionSection.QUICK }.forEach { section ->
+                    val items = sections[section].orEmpty()
+                    if (items.isNotEmpty()) {
+                        OptionSection(section, expanded == section, jade, ink,
+                            toggle = { expanded = if (expanded == section) null else section }) {
+                            ToolGrid(items.map(::action), jade, ink)
                         }
                     }
                 }
@@ -139,11 +154,37 @@ internal fun ReadingOptionsSheet(grid: ReadingOptionGrid, night: Boolean, rules:
     }
 }
 
+@Composable
+private fun OptionSection(section: ReadingOptionSection, expanded: Boolean, jade: Color, ink: Color,
+                          toggle: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(jade.copy(.055f))) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                stateDescription = if (expanded) "已展开" else "已收起"
+            }.inkClick(tick = true, action = toggle).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(section.icon), null, Modifier.size(20.dp), tint = jade)
+            Text(section.label, Modifier.weight(1f).padding(start = 10.dp),
+                color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Icon(painterResource(R.drawable.ic_arrow_right), null,
+                Modifier.size(17.dp).rotate(if (expanded) 90f else 0f), tint = jade)
+        }
+        if (expanded) {
+            HorizontalDivider(Modifier.padding(horizontal = 10.dp), color = jade.copy(.12f))
+            Box(Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) { content() }
+        }
+    }
+}
+
 private class Tool(val icon: Int, val name: String, val active: Boolean = false,
-                   val enabled: Boolean = true, val select: () -> Unit) {
+                   val enabled: Boolean = true, val checkable: Boolean = false, val select: () -> Unit) {
     fun click() = Modifier.semantics(mergeDescendants = true) {
         role = Role.Button
-        if (active) selected = true
+        if (checkable) {
+            selected = active
+            stateDescription = if (active) "已开启" else "已关闭"
+        }
         if (!enabled) disabled()
     }.then(if (enabled) Modifier.inkClick(tick = true, action = select) else Modifier)
 }
@@ -164,7 +205,7 @@ private fun ToolGrid(tools: List<Tool>, jade: Color, ink: Color) {
                             verticalArrangement = Arrangement.spacedBy(7.dp)) {
                             Icon(painterResource(tool.icon), null, Modifier.size(24.dp),
                                 tint = if (tool.enabled) jade else jade.copy(.4f))
-                            Text(tool.name, color = when {
+                            Text(tool.name + if (tool.checkable) (if (tool.active) " · 开" else " · 关") else "", color = when {
                                 !tool.enabled -> ink.copy(.4f)
                                 tool.active -> jade
                                 else -> ink

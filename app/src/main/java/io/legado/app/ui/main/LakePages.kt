@@ -159,6 +159,11 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     var submitted by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable(query.trim()) { mutableIntStateOf(0) }
     val shelfKeys = remember(books) { books.map { it.name to it.author }.toSet() }
+    val shelfByTitle = remember(books) { books.associateBy { it.name to it.author } }
+    val sourceUsage = remember(host) { SearchSourceUsageStore(host) }
+    // Use the same validated, transactional quick-add path as the Discovery page.
+    // The ViewModel belongs to the activity, not a lazy result row or the search overlay.
+    val shelfActions: DiscoveryModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val progress by vm.searchProgress.collectAsStateWithLifecycle()
     var pickerExpanded by remember { mutableStateOf(false) }
     var selectedRange by rememberSaveable { mutableStateOf(SearchSourceRange.ALL) }
@@ -219,6 +224,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
         if (term.isNotEmpty()) {
             vm.saveSearchKey(term)
             if (selectedSourceUrls.isNotEmpty()) {
+                sourceUsage.record(selectedRange, sources)
                 vm.search(term, selectedSourceUrls)
             } else {
                 vm.stop()
@@ -296,7 +302,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) {
                 SearchSourcePicker(
-                    sources, selectedRange, pickerExpanded,
+                    sources, selectedRange, pickerExpanded, sourceUsage,
                     onExpand = {
                         focus.clearFocus()
                         keyboard?.hide()
@@ -458,14 +464,41 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     }
                 }
                 itemsIndexed(remote) { index, result ->
-                    DiscoveryBook(result, null, index == 0, index == remote.lastIndex,
-                        (result.name to result.author) in shelfKeys, result.origins.size, keyword = submitted) {
+                    val existing = shelfByTitle[result.name to result.author]
+                    val adding = shelfActions.pending[result.bookUrl] == true
+                    fun openDetail(trial: Boolean = false) {
+                        keyboard?.hide()
+                        focus.clearFocus()
                         host.startActivity<BookInfoActivity> {
-                            putExtra("name",result.name)
-                            putExtra("author",result.author)
-                            putExtra("bookUrl",result.bookUrl)
+                            putExtra("name", result.name)
+                            putExtra("author", result.author)
+                            putExtra("bookUrl", result.bookUrl)
+                            putExtra("discoveryTrial", trial)
                         }
                     }
+                    DiscoveryBook(result, null, index == 0, index == remote.lastIndex,
+                        existing != null, result.origins.size, keyword = submitted,
+                        actions = {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                TextButton({
+                                    if (existing != null) {
+                                        focus.clearFocus()
+                                        keyboard?.hide()
+                                        host.startActivityForBook(existing)
+                                    } else openDetail(true)
+                                }) { Text(if (existing != null) "阅读" else "试读", color = Jade) }
+                                if (existing == null) TextButton({
+                                    focus.clearFocus()
+                                    keyboard?.hide()
+                                    shelfActions.add(result)
+                                }, enabled = !adding) {
+                                    Text(if (adding) "加入中…" else if (shelfActions.pending[result.bookUrl] == false)
+                                        "重新加入" else "加入书架",
+                                        color = Jade.copy(if (adding) .5f else 1f))
+                                }
+                            }
+                        }) { openDetail() }
                 }
                 if (progress.hasMore && !busy) item {
                     TextButton({ vm.search("") }, Modifier.fillMaxWidth()) { Text("加载更多", color = Jade) }

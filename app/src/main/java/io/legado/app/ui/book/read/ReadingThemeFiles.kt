@@ -3,6 +3,7 @@ package io.legado.app.ui.book.read
 import android.graphics.*
 import android.util.Base64
 import io.legado.app.help.config.ReadBookConfig.Config
+import io.legado.app.ui.font.ImportedFontReferences
 import io.legado.app.ui.main.Scene
 import io.legado.app.ui.main.image
 import io.legado.app.utils.GSON
@@ -51,17 +52,22 @@ private fun photoData(file: File): String {
     return Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
 }
 
-internal fun ReadingPreset.json(portable: Boolean): JSONObject = JSONObject().apply {
+internal fun ReadingPreset.json(portable: Boolean, backedFonts: Set<String>? = null): JSONObject = JSONObject().apply {
     put("format", "mozhou-reading-2")
     put("id", id)
-    val copy = config.copy()
+    val copy = if (portable && backedFonts != null)
+        ImportedFontReferences.forBackup(appCtx, config, backedFonts, keepExternal = false)
+    else config.copy()
     if (portable) {
-        // Never export a device path, content URI or font file.
-        if (copy.textFont != "serif") copy.textFont = ""
-        copy.titleCustomFont = ""
-        copy.commonTipAppearance = copy.commonTipAppearance?.copy(customFont = "")
-        copy.headerTipAppearance = copy.headerTipAppearance?.copy(customFont = "")
-        copy.footerTipAppearance = copy.footerTipAppearance?.copy(customFont = "")
+        // A standalone theme still never exports device paths or font files.
+        // Only the full backup may reference names present in its font archive.
+        if (backedFonts == null) {
+            if (copy.textFont != "serif") copy.textFont = ""
+            copy.titleCustomFont = ""
+            copy.commonTipAppearance = copy.commonTipAppearance?.copy(customFont = "")
+            copy.headerTipAppearance = copy.headerTipAppearance?.copy(customFont = "")
+            copy.footerTipAppearance = copy.footerTipAppearance?.copy(customFont = "")
+        }
         for (night in listOf(false, true)) {
             val type = if (night) copy.bgTypeNight else copy.bgType
             if (type != 2) continue
@@ -90,7 +96,7 @@ internal fun ReadingPreset.json(portable: Boolean): JSONObject = JSONObject().ap
     put("shadow", protection.shadow)
 }
 
-internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
+internal fun decodePreset(root: JSONObject, portable: Boolean, restoredFonts: Map<String, String>? = null): ReadingPreset {
     val legacy = root.getString("format") == "mozhou-reading-1"
     require(legacy || root.getString("format") == "mozhou-reading-2")
     val data = root.getJSONObject("layout")
@@ -103,12 +109,15 @@ internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
                 require(v is JSONObject)
                 val keys = setOf("size", "opacity", "radius", "face", "weight",
                     "colorDay", "colorNight", "colorEInk", "dividerDay", "dividerNight", "dividerEInk")
-                v.remove("customFont") // local font references are not portable
+                val font = v.optString("customFont")
+                v.remove("customFont") // validate the existing numeric style fields first
                 v.keys().asSequence().forEach { field ->
                     val number = v.get(field)
                     require(field in keys && number is Number &&
                         number.toDouble() == number.toInt().toDouble())
                 }
+                if (restoredFonts != null) v.put("customFont",
+                    ImportedFontReferences.restoredName(font, restoredFonts, keepLegacy = false))
                 return@forEach
             }
             when (safe.opt(key)) {
@@ -123,8 +132,10 @@ internal fun decodePreset(root: JSONObject, portable: Boolean): ReadingPreset {
                 else -> require(key in setOf("letteringDay", "letteringNight", "letteringEInk", "underlineStyle") && v is String)
             }
         }
-        data.put("textFont", if (data.optString("textFont") == "serif") "serif" else "")
-        data.put("titleCustomFont", "")
+        data.put("textFont", ImportedFontReferences.restoredBody(appCtx, data.optString("textFont"),
+            restoredFonts, keepExternal = false))
+        data.put("titleCustomFont", ImportedFontReferences.restoredName(data.optString("titleCustomFont"),
+            restoredFonts, keepLegacy = false))
         data.put("bgTypeEInk", 0).put("bgStrEInk", "#FFFFFF")
     }
     val c = GSON.fromJsonObject<Config>(data.toString()).getOrThrow()

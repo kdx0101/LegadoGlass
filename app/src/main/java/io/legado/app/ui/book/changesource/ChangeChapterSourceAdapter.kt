@@ -1,7 +1,6 @@
 package io.legado.app.ui.book.changesource
 
 import android.content.Context
-import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
@@ -10,10 +9,6 @@ import io.legado.app.base.adapter.DiffRecyclerAdapter
 import io.legado.app.base.adapter.ItemViewHolder
 import io.legado.app.data.entities.SearchBook
 import io.legado.app.databinding.ItemChangeSourceBinding
-import io.legado.app.help.config.AppConfig
-import io.legado.app.utils.gone
-import io.legado.app.utils.invisible
-import io.legado.app.utils.visible
 import splitties.views.onLongClick
 
 
@@ -30,7 +25,10 @@ class ChangeChapterSourceAdapter(
 
         override fun areContentsTheSame(oldItem: SearchBook, newItem: SearchBook): Boolean {
             return oldItem.originName == newItem.originName
+                    && oldItem.author == newItem.author
                     && oldItem.getDisplayLastChapterTitle() == newItem.getDisplayLastChapterTitle()
+                    && oldItem.chapterWordCountText == newItem.chapterWordCountText
+                    && oldItem.respondTime == newItem.respondTime
         }
 
     }
@@ -45,61 +43,23 @@ class ChangeChapterSourceAdapter(
         item: SearchBook,
         payloads: MutableList<Any>
     ) {
-        binding.apply {
-            if (payloads.isEmpty()) {
-                tvOrigin.text = item.originName
-                tvAuthor.text = item.author
-                tvLast.text = item.getDisplayLastChapterTitle()
-                tvCurrentChapterWordCount.text = item.chapterWordCountText
-                tvRespondTime.text = context.getString(R.string.respondTime, item.respondTime)
-                if (callBack.oldBookUrl == item.bookUrl) {
-                    ivChecked.visible()
-                } else {
-                    ivChecked.invisible()
-                }
-            } else {
-                for (i in payloads.indices) {
-                    val bundle = payloads[i] as Bundle
-                    bundle.keySet().forEach {
-                        when (it) {
-                            "name" -> tvOrigin.text = item.originName
-                            "latest" -> tvLast.text = item.getDisplayLastChapterTitle()
-                            "upCurSource" -> if (callBack.oldBookUrl == item.bookUrl) {
-                                ivChecked.visible()
-                            } else {
-                                ivChecked.invisible()
-                            }
-                        }
-                    }
-                }
-            }
-            bindSourceStatus(callBack.oldBookUrl == item.bookUrl, callBack.getBookScore(item))
-
-            if (AppConfig.changeSourceLoadWordCount && !item.chapterWordCountText.isNullOrBlank()) {
-                tvCurrentChapterWordCount.visible()
-            } else {
-                tvCurrentChapterWordCount.gone()
-            }
-
-            if (AppConfig.changeSourceLoadWordCount && item.respondTime >= 0) {
-                tvRespondTime.visible()
-            } else {
-                tvRespondTime.gone()
-            }
-        }
+        binding.bindSourceResult(item, callBack.oldBookUrl == item.bookUrl, callBack.getBookScore(item))
     }
 
     override fun registerListener(holder: ItemViewHolder, binding: ItemChangeSourceBinding) {
         binding.onSourceVote { score ->
-            getItem(holder.layoutPosition)?.let { callBack.setBookScore(it, score) }
+            getItem(holder.bindingAdapterPosition)?.let { callBack.setBookScore(it, score) }
         }
         holder.itemView.setOnClickListener {
-            getItem(holder.layoutPosition)?.let {
+            getItem(holder.bindingAdapterPosition)?.let {
                 callBack.openToc(it)
             }
         }
+        binding.sourceActions.setOnClickListener {
+            showMenu(holder.itemView, getItem(holder.bindingAdapterPosition))
+        }
         holder.itemView.onLongClick {
-            showMenu(holder.itemView, getItem(holder.layoutPosition))
+            showMenu(holder.itemView, getItem(holder.bindingAdapterPosition))
         }
     }
 
@@ -113,7 +73,7 @@ class ChangeChapterSourceAdapter(
                 R.id.menu_disable_source -> callBack.disableSource(searchBook)
                 R.id.menu_delete_source -> {
                     callBack.deleteSource(searchBook)
-                    updateItems(0, itemCount, listOf<Int>())
+                    if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
                 }
             }
         }

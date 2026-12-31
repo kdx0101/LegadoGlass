@@ -266,7 +266,7 @@ internal fun LakeBackup(host: MainActivity) {
                         .format(java.util.Date(last)) else "暂无备份记录", color = Ink, fontSize = 22.sp,
                         fontWeight = FontWeight.Bold)
                     backup.cloud?.let { Text("本次 WebDAV 备份 · $it", color = Jade, fontSize = 13.sp) }
-                    Text("包含书架、阅读记录、书签、书源、订阅与配色设置。离线章节需重新缓存。",
+                    Text("包含书架、阅读记录、书签、书源、订阅与排版主题，未忽略阅读配置时也备份已导入字体。离线章节及外部字体原文件不包含在内。",
                         color = Ink.copy(.7f), fontSize = 13.sp, lineHeight = 19.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button({ pending = "backup" }, Modifier.weight(1f).heightIn(min = 46.dp),

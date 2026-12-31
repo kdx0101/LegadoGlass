@@ -16,7 +16,7 @@ import org.json.JSONArray
  * and no persisted permission is required. The folder browser never uses removal.
  */
 internal object ImportedFontStore {
-    private const val MAX_BYTES = 64L * 1024 * 1024
+    private const val MAX_BYTES = ImportedFontArchive.MAX_FONT_BYTES
     private val fontName = Regex("(?i).+\\.(ttf|otf)")
 
     private fun directory(context: Context) = File(context.filesDir, "imported-fonts").canonicalFile
@@ -109,16 +109,7 @@ internal object ImportedFontStore {
                     }
                 }
             }
-            // Reject renamed non-font files before asking Android to load a typeface.
-            val magic = temporary.inputStream().use { stream ->
-                ByteArray(4).also { java.io.DataInputStream(stream).readFully(it) }
-            }
-            val sfnt = magic.contentEquals(byteArrayOf(0, 1, 0, 0)) ||
-                magic.contentEquals(byteArrayOf(79, 84, 84, 79)) || // OTTO (OpenType)
-                magic.contentEquals(byteArrayOf(116, 114, 117, 101)) || // true
-                magic.contentEquals(byteArrayOf(116, 121, 112, 49)) // typ1
-            if (!sfnt) throw IOException("字体文件无效")
-            Typeface.createFromFile(temporary)
+            validateFont(temporary)
 
             // Preserve both fonts with identical display names, never overwrite a copy.
             var target = File(dir, "$baseName.$extension")
@@ -134,6 +125,29 @@ internal object ImportedFontStore {
             temporary.delete()
         }
     }
+
+    private fun validateFont(file: File) {
+        // Reject renamed non-font files before asking Android to load a typeface.
+        val magic = file.inputStream().use { stream ->
+            ByteArray(4).also { java.io.DataInputStream(stream).readFully(it) }
+        }
+        val sfnt = magic.contentEquals(byteArrayOf(0, 1, 0, 0)) ||
+            magic.contentEquals(byteArrayOf(79, 84, 84, 79)) || // OTTO (OpenType)
+            magic.contentEquals(byteArrayOf(116, 114, 117, 101)) || // true
+            magic.contentEquals(byteArrayOf(116, 121, 112, 49)) // typ1
+        if (!sfnt) throw IOException("字体文件无效")
+        Typeface.createFromFile(file)
+    }
+
+    @Synchronized
+    fun backup(context: Context, archive: File): Set<String> =
+        ImportedFontArchive.write(directory(context), archive)
+
+    @Synchronized
+    fun restore(context: Context, archive: File): Map<String, String> =
+        ImportedFontArchive.restore(directory(context), archive, ::validateFont).also {
+            typefaces.evictAll()
+        }
 
     @Synchronized
     fun remove(context: Context, path: String): Boolean {

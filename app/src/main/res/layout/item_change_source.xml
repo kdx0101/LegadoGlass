@@ -1,126 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingHorizontal="8dp"
-    android:paddingVertical="4dp"
-    android:background="?android:attr/selectableItemBackground"
-    tools:ignore="RtlHardcoded,RtlSymmetry">
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingStart="6dp"
+    android:paddingEnd="10dp"
+    android:paddingVertical="7dp"
+    android:background="?android:attr/selectableItemBackground">
+
+    <LinearLayout
+        android:layout_width="48dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical">
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/iv_good"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="14dp"
+            android:src="@drawable/ic_praise"
+            android:background="?android:attr/selectableItemBackground"
+            android:contentDescription="@string/like_source"
+            app:tint="@color/primaryText" />
+
+        <androidx.appcompat.widget.AppCompatImageView
+            android:id="@+id/iv_bad"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="14dp"
+            android:rotationX="180"
+            android:src="@drawable/ic_praise"
+            android:background="?android:attr/selectableItemBackground"
+            android:contentDescription="@string/not_like_source"
+            app:tint="@color/primaryText" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tv_origin"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:textColor="@color/primaryText"
+                tools:text="书源名称" />
+
+            <TextView
+                android:id="@+id/current_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="3dp"
+                android:text="当前"
+                android:textSize="11sp"
+                android:textColor="@color/primaryText"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/iv_checked"
+                android:layout_width="19dp"
+                android:layout_height="19dp"
+                android:layout_marginStart="3dp"
+                android:src="@drawable/ic_check"
+                android:visibility="gone"
+                android:importantForAccessibility="no"
+                app:tint="@color/primaryText"
+                tools:visibility="visible" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tv_author"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:textSize="12sp"
+            android:textColor="@color/secondaryText"
+            tools:text="作者" />
+
+        <TextView
+            android:id="@+id/tv_last"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:maxLines="2"
+            android:ellipsize="end"
+            android:textSize="14sp"
+            android:textColor="@color/primaryText"
+            tools:text="最新 · 第 10 章" />
+
+        <TextView
+            android:id="@+id/tv_current_chapter_word_count"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:textSize="12sp"
+            android:textColor="@color/secondaryText"
+            tools:text="字数：3000" />
+
+        <TextView
+            android:id="@+id/tv_respond_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="4dp"
+            android:textSize="12sp"
+            android:textColor="@color/primaryText"
+            tools:text="匹配 · 230 ms" />
+    </LinearLayout>
 
     <androidx.appcompat.widget.AppCompatImageView
-        android:id="@+id/iv_good"
-        android:layout_width="38dp"
-        android:layout_height="0dp"
-        android:layout_marginTop="5dp"
-        android:padding="9dp"
-        android:src="@drawable/ic_praise"
-        android:contentDescription="@string/like_source"
-        app:layout_constraintBottom_toTopOf="@+id/iv_bad"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:tint="@color/md_red_A200" />
+        android:id="@+id/source_actions"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:padding="14dp"
+        android:src="@drawable/ic_more"
+        android:background="?android:attr/selectableItemBackground"
+        android:contentDescription="书源操作"
+        app:tint="@color/primaryText" />
 
-    <androidx.appcompat.widget.AppCompatImageView
-        android:id="@+id/iv_bad"
-        android:layout_width="38dp"
-        android:layout_height="0dp"
-        android:layout_marginBottom="5dp"
-        android:padding="9dp"
-        android:rotationX="180"
-        android:src="@drawable/ic_praise"
-        android:contentDescription="@string/not_like_source"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/iv_good"
-        app:tint="@color/md_blue_A200" />
-
-    <TextView
-        android:id="@+id/tv_origin"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginLeft="38dp"
-        android:layout_marginTop="10dp"
-        android:maxLines="2"
-        android:ellipsize="end"
-        android:textColor="@color/primaryText"
-        tools:text="bookSourceName"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toLeftOf="@+id/iv_checked"
-        app:layout_constraintTop_toTopOf="parent" />
-
-    <TextView
-        android:id="@+id/tv_author"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="5dp"
-        android:layout_marginLeft="38dp"
-        app:layout_constraintLeft_toLeftOf="parent"
-        android:textSize="13sp"
-        android:singleLine="true"
-        tools:text="author"
-        android:textColor="@color/secondaryText"
-        app:layout_constraintRight_toLeftOf="@+id/iv_checked"
-        app:layout_constraintTop_toBottomOf="@+id/tv_origin" />
-
-    <TextView
-        android:id="@+id/tv_last"
-        android:layout_marginTop="5dp"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginLeft="38dp"
-        android:layout_marginBottom="10dp"
-        android:singleLine="true"
-        tools:text="latest chapter name"
-        android:textColor="@color/secondaryText"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toLeftOf="@+id/iv_checked"
-        app:layout_constraintTop_toBottomOf="@+id/tv_author" />
-
-    <TextView
-        android:id="@+id/tv_current_chapter_word_count"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginLeft="38dp"
-        android:layout_marginBottom="10dp"
-        android:singleLine="false"
-        tools:text="word count"
-        android:textColor="@color/secondaryText"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toLeftOf="@+id/iv_checked"
-        app:layout_constraintTop_toBottomOf="@+id/tv_last" />
-
-    <TextView
-        android:id="@+id/tv_respond_time"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginLeft="38dp"
-        android:layout_marginBottom="10dp"
-        android:singleLine="false"
-        tools:text="respond time"
-        android:textColor="@color/secondaryText"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintLeft_toLeftOf="parent"
-        app:layout_constraintRight_toLeftOf="@+id/iv_checked"
-        app:layout_constraintTop_toBottomOf="@+id/tv_current_chapter_word_count" />
-
-    <androidx.appcompat.widget.AppCompatImageView
-        android:id="@+id/iv_checked"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:layout_marginTop="10dp"
-        android:layout_marginBottom="10dp"
-        android:padding="8dp"
-        android:src="@drawable/ic_check"
-        android:visibility="invisible"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintRight_toRightOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:tint="@color/primaryText"
-        tools:visibility="visible" />
-
-
-</androidx.constraintlayout.widget.ConstraintLayout>
+</LinearLayout>
