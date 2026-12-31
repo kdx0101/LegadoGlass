@@ -181,7 +181,7 @@ internal fun ReadingSettings(back: () -> Unit) {
     PageFrame("阅读默认值", back) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 20.dp)) {
             Text("字体、配色等排版请在阅读器内调整。此处管理阅读默认行为。",
-                Modifier.padding(horizontal = 4.dp, bottom = 12.dp), color = Ink.copy(.72f),
+                Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp), color = Ink.copy(.72f),
                 fontSize = 13.sp, lineHeight = 19.sp)
             SettingsGroup("阅读习惯") {
                 ToggleRow(PreferKey.showAddToShelfAlert, true, R.drawable.ic_book_has,
