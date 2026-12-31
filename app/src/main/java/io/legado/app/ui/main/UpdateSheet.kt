@@ -1,5 +1,6 @@
 package io.legado.app.ui.main
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -46,6 +47,22 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (permitted()) install() else model.installError()
     }
+    var notificationsEnabled by remember { mutableStateOf(model.notificationsEnabled()) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsEnabled = model.notificationsEnabled()
+        model.download()
+    }
+    fun beginDownload() {
+        if (model.shouldAskNotificationPermission()) {
+            runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                .onFailure { model.download() }
+        } else model.download()
+    }
+    LifecycleResumeEffect(Unit) {
+        notificationsEnabled = model.notificationsEnabled()
+        model.refreshDownloadNotification()
+        onPauseOrDispose { }
+    }
     LifecycleResumeEffect(model.openInstaller) {
         if (model.openInstaller) {
             model.openInstaller = false
@@ -88,9 +105,19 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                                 Formatter.formatShortFileSize(host, detail.bytesPerSecond) + "/s" else "正在估算"
                             Text("$received / $total · $speed", color = Ink.copy(.75f), fontSize = 13.sp)
                             detail.secondsRemaining?.let { seconds ->
-                                val time = if (seconds >= 60) "${seconds / 60}分${seconds % 60}秒" else "${seconds}秒"
-                                Text("预计剩余 $time", color = Ink.copy(.75f), fontSize = 13.sp)
+                                Text("预计剩余 " + formatDownloadEta(seconds), color = Ink.copy(.75f), fontSize = 13.sp)
                             }
+                        }
+                        if (!notificationsEnabled) {
+                            TextButton({
+                                runCatching {
+                                    host.startActivity(if (Build.VERSION.SDK_INT >= 26)
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(Settings.EXTRA_APP_PACKAGE, host.packageName)
+                                    else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${host.packageName}")))
+                                }.onFailure { host.toastOnUi("无法打开通知设置") }
+                            }) { Text("开启通知栏下载进度", color = Jade) }
                         }
                     } else if (model.message.isNotBlank()) Text(model.message, color = Ink.copy(.78f), fontSize = 14.sp)
                     if (ready && !permitted()) Text("请允许墨舟安装应用，返回后继续安装。",
@@ -100,7 +127,7 @@ internal fun UpdateSheet(host: MainActivity, model: UpdateModel) {
                     Button(onClick = {
                         when {
                             progress >= 0 -> model.hide()
-                            !ready -> model.download()
+                            !ready -> beginDownload()
                             permitted() -> install()
                             else -> runCatching {
                                 permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,

@@ -52,6 +52,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     io.legado.app.ui.book.changecover.ChangeCoverDialog.CallBack, ChangeBookSourceDialog.CallBack, io.legado.app.ui.book.read.ReaderAppearanceHost {
     companion object {
         const val OPEN_SOURCE_MANAGER = "io.legado.app.action.OPEN_SOURCE_MANAGER"
+        const val OPEN_UPDATE = "io.legado.app.action.OPEN_UPDATE"
     }
 
     internal var sourceManagerVisible by mutableStateOf(false)
@@ -60,6 +61,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == OPEN_SOURCE_MANAGER) sourceManagerVisible = true
+        if (intent.action == OPEN_UPDATE) updates.check(true)
     }
 
     internal val updates by viewModels<UpdateModel>()
@@ -100,6 +102,7 @@ class MainActivity : VMBaseActivity<ActivityMainBinding, MainViewModel>(),
         sourceManagerVisible = savedInstanceState?.getBoolean("sourceManagerVisible")
             ?: (intent.action == OPEN_SOURCE_MANAGER)
         binding.root.addView(androidx.compose.ui.platform.ComposeView(this).apply { setContent { LakeHome(this@MainActivity) } })
+        if (savedInstanceState == null && intent.action == OPEN_UPDATE) updates.check(true)
         onBackPressedDispatcher.addCallback(this) {
             if (System.currentTimeMillis() - exitTime > EXIT_INTERVAL) {
                 toastOnUi(R.string.double_click_exit)
