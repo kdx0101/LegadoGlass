@@ -100,7 +100,7 @@ internal fun sourceSheetStatus(running: Boolean, count: Int, completed: Int, tot
 private fun ItemChangeSourceBinding.showVote(score: Int) {
     ivGood.isVisible = score >= 0
     ivBad.isVisible = score <= 0
-    val neutral = if (AppConfig.isEInkMode) Color.BLACK else (InkPalette.text and 0xffffff) or 0x99000000
+    val neutral = if (AppConfig.isEInkMode) Color.BLACK else (InkPalette.text and 0xffffff) or 0x99000000.toInt()
     ivGood.imageTintList = ColorStateList.valueOf(if (score > 0) InkPalette.accent else neutral)
     ivBad.imageTintList = ColorStateList.valueOf(if (score < 0 && !AppConfig.isEInkMode) 0xffbd6556.toInt() else neutral)
 }
