@@ -86,7 +86,8 @@ object ReadAloud {
     fun playByEventBus(
         play: Boolean = true,
         pageIndex: Int = ReadBook.durPageIndex,
-        startPos: Int = 0
+        startPos: Int = 0,
+        followExisting: Boolean = false
     ) {
         val bundle = Bundle().apply {
             putBoolean("play", play)
