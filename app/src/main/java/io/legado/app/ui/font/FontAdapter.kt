@@ -9,15 +9,9 @@ import io.legado.app.base.adapter.RecyclerAdapter
 import io.legado.app.constant.AppLog
 import io.legado.app.databinding.ItemFontBinding
 import io.legado.app.utils.*
-import java.io.File
-import java.net.URLDecoder
 
-class FontAdapter(context: Context, curFilePath: String, val callBack: CallBack) :
+class FontAdapter(context: Context, private val curFilePath: String, val callBack: CallBack) :
     RecyclerAdapter<FileDoc, ItemFontBinding>(context) {
-
-    private val curName = kotlin.runCatching {
-        URLDecoder.decode(curFilePath, "utf-8")
-    }.getOrNull()?.substringAfterLast(File.separator)
 
     override fun getViewBinding(parent: ViewGroup): ItemFontBinding {
         return ItemFontBinding.inflate(inflater, parent, false)
@@ -53,7 +47,8 @@ class FontAdapter(context: Context, curFilePath: String, val callBack: CallBack)
             tvFont.setLineSpacing(0f, 1.25f)
             tvFont.setTextColor(io.legado.app.ui.main.InkPalette.text)
             root.setOnClickListener { callBack.onFontSelect(item) }
-            if (item.name == curName) {
+            root.setOnLongClickListener { callBack.onFontRemove(item) }
+            if (item.toString() == curFilePath) {
                 ivChecked.visible()
             } else {
                 ivChecked.invisible()
@@ -71,5 +66,6 @@ class FontAdapter(context: Context, curFilePath: String, val callBack: CallBack)
 
     interface CallBack {
         fun onFontSelect(docItem: FileDoc)
+        fun onFontRemove(docItem: FileDoc): Boolean = false
     }
 }
