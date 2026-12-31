@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.page.provider
 
+import io.legado.app.ui.font.ImportedFontStore
 import io.legado.app.ui.book.read.ReaderHighlight
 import io.legado.app.ui.book.read.markHighlights
 import android.graphics.Paint.FontMetrics
@@ -949,9 +950,18 @@ object ChapterProvider {
         val tPaint = TextPaint()
         tPaint.color = ReadBookConfig.textColor
         tPaint.letterSpacing = ReadBookConfig.letterSpacing
-        tPaint.typeface = when (ReadBookConfig.config.titleFace) {
+        val customTitleFace = ImportedFontStore.typeface(appCtx, ReadBookConfig.config.titleCustomFont)
+        tPaint.typeface = if (customTitleFace != null) {
+            when (ReadBookConfig.textBold) {
+                1 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                    Typeface.create(customTitleFace, 900, false) else Typeface.create(customTitleFace, Typeface.BOLD)
+                2 -> Typeface.create(customTitleFace, Typeface.NORMAL)
+                else -> Typeface.create(customTitleFace, Typeface.BOLD)
+            }
+        } else when (ReadBookConfig.config.titleFace) {
             1 -> Typeface.create(Typeface.SERIF, Typeface.BOLD)
             2 -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            3 -> Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             else -> titleFont
         }
         tPaint.textSize = with(ReadBookConfig) { textSize + titleSize }.toFloat().spToPx()

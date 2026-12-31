@@ -251,6 +251,11 @@ class ReadMenu @JvmOverloads constructor(
                             }
                             15 -> runMenuOut { (activity as? ReadBookActivity)?.showPaddingConfig() }
                             10 -> runMenuOut(anim = false) { (activity as? ReadBookActivity)?.chooseReaderFont() }
+                            20 -> runMenuOut(anim = false) {
+                                (activity as? ReadBookActivity)?.let {
+                                    io.legado.app.ui.font.FontSelectDialog.forTitle().show(it.supportFragmentManager, "titleFont")
+                                }
+                            }
                             17, 18, 19 -> runMenuOut {
                                 (activity as? ReadBookActivity)?.let {
                                     io.legado.app.ui.book.read.config.BgTextConfigDialog.backgrounds(when (n) {

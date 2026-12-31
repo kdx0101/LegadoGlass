@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.config
 
+import android.os.Bundle
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -18,6 +19,8 @@ import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.help.config.TipAppearance
 import io.legado.app.ui.book.read.*
 import io.legado.app.ui.main.*
+import io.legado.app.ui.font.FontSelectDialog
+import androidx.compose.ui.text.style.TextOverflow
 import io.legado.app.help.config.ReadTipConfig as Tips
 
 class TipConfigDialog : ReaderPagePanel() {
@@ -27,6 +30,13 @@ class TipConfigDialog : ReaderPagePanel() {
         Tips::tipHeaderLeft, Tips::tipHeaderMiddle, Tips::tipHeaderRight,
         Tips::tipFooterLeft, Tips::tipFooterMiddle, Tips::tipFooterRight
     )
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        childFragmentManager.setFragmentResultListener(FontSelectDialog.TIP_FONT_CHANGED, this) { _, _ ->
+            update(2, 10, 5, 6)
+        }
+    }
 
     @Composable
     override fun Controls(tab: Int, revision: Int) {
@@ -65,8 +75,21 @@ class TipConfigDialog : ReaderPagePanel() {
         }
         key(period, target) {
             Text("字体", fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            ReaderTabs(listOf("跟随正文", "无衬线", "衬线", "等宽"), style.face.coerceIn(0, 3),
-                Modifier.fillMaxWidth()) { val face = it; write(true) { latest -> latest.copy(face = face) } }
+            Row(Modifier.fillMaxWidth().inkClick {
+                FontSelectDialog.forTips(period, target).show(childFragmentManager, "tipFont")
+            }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("选择字体", Modifier.weight(1f))
+                Text(style.customFont.ifBlank {
+                    when (style.face) {
+                        1 -> "系统无衬线"
+                        2 -> "系统衬线"
+                        3 -> "系统等宽"
+                        else -> "跟随正文"
+                    }
+                }, Modifier.widthIn(max = 160.dp), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = Jade)
+                Text("  ›", color = Jade)
+            }
             val weights = listOf(1, 0, 2)
             Text("字重", fontWeight = FontWeight.Medium, fontSize = 14.sp)
             ReaderTabs(listOf("细体", "常规", "粗体"), weights.indexOf(style.weight).coerceAtLeast(0),

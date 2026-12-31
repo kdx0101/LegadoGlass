@@ -132,6 +132,26 @@ class ReadingThemeTest {
         assertEquals(9, copy.tipAppearance(false).size)
     }
 
+    @Test fun independentCustomFontsSurviveLocalThemeCopyAndSerialization() {
+        val config = Config(textFont = "/private/body.ttf", titleCustomFont = "Title.otf")
+        config.switchTipStyles(true)
+        config.writeTipAppearance(true, config.tipAppearance(true).copy(customFont = "Header.ttf"))
+        config.writeTipAppearance(false, config.tipAppearance(false).copy(customFont = "Footer.ttf"))
+        val restored = Gson().fromJson(Gson().toJson(config), Config::class.java)
+        assertEquals("/private/body.ttf", restored.textFont)
+        assertEquals("Title.otf", restored.titleCustomFont)
+        assertEquals("Header.ttf", restored.tipAppearance(true).customFont)
+        assertEquals("Footer.ttf", restored.tipAppearance(false).customFont)
+        val copy = restored.copy()
+        copy.writeTipAppearance(true, copy.tipAppearance(true).copy(customFont = ""))
+        assertEquals("Header.ttf", restored.tipAppearance(true).customFont)
+        assertEquals("", copy.tipAppearance(true).customFont)
+        assertEquals("Footer.ttf", copy.tipAppearance(false).customFont)
+        val legacy = Gson().fromJson("""{"titleFace":1}""", Config::class.java)
+        assertEquals("", legacy.titleCustomFont)
+        assertEquals("", legacy.tipAppearance(true).customFont)
+    }
+
     @Test fun tipColorsAreIndependentAcrossPeriodsAndBars() {
         val day = ReadingColorPeriod.DAY
         val night = ReadingColorPeriod.NIGHT

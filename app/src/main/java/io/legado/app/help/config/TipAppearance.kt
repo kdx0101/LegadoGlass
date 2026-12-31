@@ -15,7 +15,8 @@ data class TipAppearance(
     val colorEInk: Int? = null,
     val dividerDay: Int = -1, // -1 default, 0 follows body
     val dividerNight: Int? = null,
-    val dividerEInk: Int? = null
+    val dividerEInk: Int? = null,
+    val customFont: String = "" // app-owned imported font name; empty uses face
 ) {
     fun textColor(period: ReadingColorPeriod): Int = when (period) {
         ReadingColorPeriod.DAY -> colorDay

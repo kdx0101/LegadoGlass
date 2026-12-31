@@ -509,6 +509,7 @@ object ReadBookConfig {
             exportConfig.headerTipAppearance = shareConfig.headerTipAppearance
             exportConfig.footerTipAppearance = shareConfig.footerTipAppearance
             exportConfig.titleFace = shareConfig.titleFace
+            exportConfig.titleCustomFont = shareConfig.titleCustomFont
             exportConfig.underline = shareConfig.underline
             exportConfig.underlineStyle = shareConfig.underlineStyle
             exportConfig.paragraphIndent = shareConfig.paragraphIndent
@@ -561,6 +562,11 @@ object ReadBookConfig {
         ZipUtils.unZipToPath(zipFile, configDir)
         val configFile = configDir.getFile(configFileName)
         val config: Config = GSON.fromJsonObject<Config>(configFile.readText()).getOrThrow()
+        // Imported legacy archives must not select device-local font copies.
+        config.titleCustomFont = ""
+        config.commonTipAppearance = config.commonTipAppearance?.copy(customFont = "")
+        config.headerTipAppearance = config.headerTipAppearance?.copy(customFont = "")
+        config.footerTipAppearance = config.footerTipAppearance?.copy(customFont = "")
         if (config.textFont.isNotEmpty()) {
             val fontName = config.textFont
             val fontPath =
@@ -663,6 +669,7 @@ object ReadBookConfig {
         var paragraphSpacing: Int = 2,//段距
         var commentTint: Int = 0,
         var titleFace: Int = 0,
+        var titleCustomFont: String = "", // app-owned imported font name
         var titleMode: Int = 0,//标题位置 0:居左 1:居中 2:隐藏
         var titleSize: Int = 0,
         var titleTopSpacing: Int = 0,

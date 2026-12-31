@@ -396,14 +396,20 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                         }
                     }
                     StyleGroup {
-                        var face by remember { mutableIntStateOf(ReadBookConfig.config.titleFace) }
-                        Row(Modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().inkClick { open(20) }.heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("Aa  ", color = jade, fontSize = 19.sp)
                             Text("标题字体", Modifier.weight(1f))
-                            ReaderTabs(listOf("正文", "衬线", "黑体"), face, Modifier.fillMaxWidth(.68f)) {
-                                face = it
-                                ReadBookConfig.config.titleFace = it
-                                refreshStyle()
-                            }
+                            Text(ReadBookConfig.config.titleCustomFont.ifBlank {
+                                when (ReadBookConfig.config.titleFace) {
+                                    1 -> "系统衬线"
+                                    2 -> "系统无衬线"
+                                    3 -> "系统等宽"
+                                    else -> "跟随正文"
+                                }
+                            }, Modifier.widthIn(max = 142.dp), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis, color = jade)
+                            Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(20.dp))
                         }
                         StyleControl("字号增量", ReadBookConfig.titleSize, 0..10, { "+$it" }) {
                             ReadBookConfig.titleSize = it
@@ -419,6 +425,7 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                         val defaults = ReadBookConfig.Config()
                         with(ReadBookConfig) {
                             config.titleFace = defaults.titleFace
+                            config.titleCustomFont = defaults.titleCustomFont
                             titleSize = defaults.titleSize
                             textFont = defaults.textFont
                             textBold = defaults.textBold

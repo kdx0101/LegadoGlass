@@ -3,6 +3,7 @@ package io.legado.app.ui.book.read.page
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
+import io.legado.app.ui.font.ImportedFontStore
 import android.os.Build
 import android.graphics.drawable.LayerDrawable
 import android.view.LayoutInflater
@@ -102,7 +103,8 @@ class PageView(context: Context) : FrameLayout(context) {
             }
             fun applyAppearance(appearance: TipAppearance, bar: android.view.View, labels: List<BatteryView>) {
                 val tipColor = color(appearance)
-                val face = when (appearance.face) {
+                val customFace = ImportedFontStore.typeface(context, appearance.customFont)
+                val face = customFace ?: when (appearance.face) {
                     1 -> Typeface.SANS_SERIF
                     2 -> Typeface.SERIF
                     3 -> Typeface.MONOSPACE
@@ -111,14 +113,14 @@ class PageView(context: Context) : FrameLayout(context) {
                 val font = when (appearance.weight) {
                     1 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                         Typeface.create(face ?: Typeface.DEFAULT, 300, false)
-                    else if (appearance.face == 1) Typeface.create("sans-serif-light", Typeface.NORMAL)
+                    else if (appearance.face == 1 && customFace == null) Typeface.create("sans-serif-light", Typeface.NORMAL)
                     else Typeface.create(face, Typeface.NORMAL)
                     2 -> Typeface.create(face, Typeface.BOLD)
                     else -> face
                 }
                 labels.forEach { label ->
                     label.textSize = appearance.size.coerceIn(9, 18).toFloat()
-                    label.setTipTypeface(font, appearance.face == 0 && appearance.weight == 0)
+                    label.setTipTypeface(font, customFace == null && appearance.face == 0 && appearance.weight == 0)
                     label.setColor(tipColor)
                 }
                 bar.alpha = appearance.opacity.coerceIn(0, 100) / 100f

@@ -3,6 +3,7 @@ package io.legado.app.ui.font
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
+import android.util.LruCache
 import androidx.documentfile.provider.DocumentFile
 import io.legado.app.utils.FileDoc
 import java.io.File
@@ -30,6 +31,26 @@ internal object ImportedFontStore {
             file.isAbsolute && file.parentFile == dir && file.canonicalFile == file &&
                 fontName.matches(file.name)
         }.getOrDefault(false)
+    }
+
+    /** Only a plain name in the app-owned library may be resolved by a layout. */
+    fun pathForName(context: Context, name: String): String {
+        if (name.isBlank() || name.length > 255 || name != File(name).name || !fontName.matches(name)) return ""
+        val target = File(directory(context), name)
+        return target.absolutePath.takeIf { owns(context, it) }.orEmpty()
+    }
+
+    private val typefaces by lazy { LruCache<String, Typeface>(8) }
+
+    fun typeface(context: Context, name: String): Typeface? {
+        val path = pathForName(context, name)
+        if (path.isEmpty()) return null
+        val font = File(path)
+        if (!font.isFile) return null
+        val key = "$path:${font.lastModified()}:${font.length()}"
+        return typefaces.get(key) ?: runCatching {
+            Typeface.createFromFile(font).also { typefaces.put(key, it) }
+        }.getOrNull()
     }
 
     @Synchronized
@@ -100,7 +121,9 @@ internal object ImportedFontStore {
 
     @Synchronized
     fun remove(context: Context, path: String): Boolean {
-        return removeFrom(directory(context), path)
+        val removed = removeFrom(directory(context), path)
+        if (removed) typefaces.evictAll()
+        return removed
     }
 
     internal fun removeFrom(directory: File, path: String): Boolean {

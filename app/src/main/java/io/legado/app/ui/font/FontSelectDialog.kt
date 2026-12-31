@@ -22,6 +22,10 @@ import io.legado.app.R
 import io.legado.app.base.BaseDialogFragment
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.PreferKey
+import io.legado.app.constant.EventBus
+import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.ReadingColorPeriod
+import io.legado.app.utils.postEvent
 import io.legado.app.databinding.DialogFontSelectBinding
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.dialogs.SelectItem
@@ -56,10 +60,41 @@ import java.io.File
  */
 class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     FontAdapter.CallBack {
+    private enum class Role { BODY, TITLE, TIPS }
+    private val role: Role
+        get() = arguments?.getString("fontRole")?.let { runCatching { Role.valueOf(it) }.getOrNull() } ?: Role.BODY
+    private val period: ReadingColorPeriod
+        get() = arguments?.getString("fontPeriod")?.let { runCatching { ReadingColorPeriod.valueOf(it) }.getOrNull() }
+            ?: ReadingColorPeriod.current()
+    private val tipHeader: Boolean?
+        get() = when (arguments?.getInt("tipHeader", -1)) { 1 -> true; 0 -> false; else -> null }
+
+    private fun customName(): String = when (role) {
+        Role.TITLE -> ReadBookConfig.config.titleCustomFont
+        Role.TIPS -> ReadBookConfig.paletteLayout(period).tipAppearance(tipHeader).customFont
+        Role.BODY -> ""
+    }
+
+    private fun selectedPath(): String = if (role == Role.BODY) callBack?.curFontPath.orEmpty()
+        else ImportedFontStore.pathForName(requireContext(), customName())
+
+    private fun selectedSystemIndex(): Int = when (role) {
+        Role.BODY -> when (val path = selectedPath()) {
+            "serif" -> 1
+            "" -> AppConfig.systemTypefaces.coerceIn(0, 2)
+            else -> -1
+        }
+        Role.TITLE -> if (customName().isNotEmpty()) -1 else when (ReadBookConfig.config.titleFace) {
+            1 -> 2; 2 -> 1; 3 -> 3; else -> 0
+        }
+        Role.TIPS -> if (customName().isNotEmpty()) -1 else
+            ReadBookConfig.paletteLayout(period).tipAppearance(tipHeader).face.coerceIn(0, 3)
+    }
+
     private val fontRegex = Regex("(?i).*\\.[ot]tf")
     private val binding by viewBinding(DialogFontSelectBinding::bind)
     private val adapter by lazy {
-        val curFontPath = callBack?.curFontPath ?: ""
+        val curFontPath = selectedPath()
         FontAdapter(requireContext(), curFontPath, this)
     }
     private enum class FontTab { SYSTEM, IMPORTED, FOLDER }
@@ -100,12 +135,17 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     override fun onStart() {
         super.onStart()
         inkSheet()
-        resizeFonts(if (tab == FontTab.SYSTEM) 3 else adapter.itemCount)
+        resizeFonts(if (tab == FontTab.SYSTEM) (if (role == Role.BODY) 3 else 4) else adapter.itemCount)
     }
 
     override fun onFragmentCreated(view: View, savedInstanceState: Bundle?) {
         binding.toolBar.setBackgroundColor(primaryColor)
-        binding.toolBar.setTitle(R.string.select_font)
+        binding.toolBar.title = when (role) {
+            Role.TITLE -> "选择标题字体"
+            Role.TIPS -> when (tipHeader) { true -> "选择页眉字体"; false -> "选择页脚字体"; null -> "选择页眉页脚字体" }
+            Role.BODY -> getString(R.string.select_font)
+        }
+        binding.folderFonts.isVisible = role == Role.BODY
         binding.toolBar.setNavigationIcon(R.drawable.ic_baseline_close)
         binding.toolBar.setNavigationOnClickListener { dismiss() }
         binding.recyclerView.layoutManager = LinearLayoutManager(context)
@@ -130,10 +170,11 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
             } else openFolder()
         }
         attachSwipeToRemove()
-        val path = callBack?.curFontPath.orEmpty()
+        val path = selectedPath()
         val initial = savedInstanceState?.getString("fontTab")?.let {
             runCatching { FontTab.valueOf(it) }.getOrNull()
         } ?: when {
+            role != Role.BODY && customName().isNotEmpty() -> FontTab.IMPORTED
             path.isEmpty() || path == "serif" -> FontTab.SYSTEM
             ImportedFontStore.owns(requireContext(), path) -> FontTab.IMPORTED
             else -> FontTab.FOLDER
@@ -141,7 +182,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         when (initial) {
             FontTab.SYSTEM -> showSystemFonts()
             FontTab.IMPORTED -> showImportedFonts()
-            FontTab.FOLDER -> showFolderFonts()
+            FontTab.FOLDER -> if (role == Role.BODY) showFolderFonts() else showImportedFonts()
         }
     }
 
@@ -319,14 +360,22 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
         binding.deletePanel.isVisible = false
     }
 
+    private fun fontInUse(item: FileDoc): Boolean {
+        val active = ReadBookConfig.config
+        return item.toString() == ReadBookConfig.textFont || item.toString() == selectedPath() ||
+            item.name == active.titleCustomFont ||
+            item.name == active.tipAppearance(true).customFont ||
+            item.name == active.tipAppearance(false).customFont
+    }
+
     private fun requestRemoval(item: FileDoc) {
         if (tab != FontTab.IMPORTED || removingPath != null || !ImportedFontStore.owns(requireContext(), item.toString())) return
-        if (item.toString() == callBack?.curFontPath) {
+        if (fontInUse(item)) {
             toastOnUi("该字体正在使用，请先切换其他字体")
             return
         }
         pendingRemoval = item
-        binding.deleteLabel.text = "移除 ${item.name}？仅删除墨舟副本，使用该字体的其他主题将回退至系统字体。"
+        binding.deleteLabel.text = "移除 ${item.name}？仅删除墨舟副本，使用该字体的其他主题将回退至原有字体设置。"
         binding.deletePanel.isVisible = true
         resizeFonts((localCount + 1).coerceAtLeast(2))
     }
@@ -334,7 +383,7 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     private fun confirmRemoval() {
         val item = pendingRemoval ?: return
         clearRemoval()
-        if (tab != FontTab.IMPORTED || item.toString() == callBack?.curFontPath) return
+        if (tab != FontTab.IMPORTED || fontInUse(item)) return
         val ctx = requireContext().applicationContext
         removingPath = item.toString()
         execute(scope = viewLifecycleOwner.lifecycleScope) {
@@ -359,14 +408,11 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
     private fun showSystemFonts() {
         selectTab(FontTab.SYSTEM)
         binding.toolBar.subtitle = "系统字体"
-        val currentPath = callBack?.curFontPath
-        val selected = when {
-            currentPath == "serif" -> 1
-            currentPath.isNullOrEmpty() -> AppConfig.systemTypefaces.coerceIn(0, 2)
-            else -> -1
-        }
+        val selected = selectedSystemIndex()
         binding.systemFontList.removeAllViews()
-        resources.getStringArray(R.array.system_typefaces).forEachIndexed { index, name ->
+        val names = if (role == Role.BODY) resources.getStringArray(R.array.system_typefaces).toList()
+            else listOf("跟随正文", "系统无衬线", "系统衬线", "系统等宽")
+        names.forEachIndexed { index, name ->
             val row = TextView(requireContext()).apply {
                 text = (if (index == selected) "✓ " else "") + name + "\n山色入墨，湖光照书。 123"
                 inkAction(index == selected)
@@ -375,28 +421,59 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
                 textSize = 15f
                 minHeight = 64.dpToPx()
                 setLineSpacing(3.dpToPx().toFloat(), 1f)
-                typeface = when (index) {
+                typeface = if (role == Role.BODY) when (index) {
                     1 -> Typeface.SERIF
                     2 -> Typeface.MONOSPACE
                     else -> Typeface.SANS_SERIF
+                } else when (index) {
+                    0 -> io.legado.app.ui.book.read.page.provider.ChapterProvider.typeface
+                    2 -> Typeface.SERIF
+                    3 -> Typeface.MONOSPACE
+                    else -> Typeface.SANS_SERIF
                 }
-                setOnClickListener {
-                    val host = callBack
-                    if (host == null) {
-                        toastOnUi("暂时无法应用字体，请重新打开阅读设置")
-                    } else {
-                        AppConfig.systemTypefaces = index
-                        host.selectFont("")
-                        dismissAllowingStateLoss()
-                    }
-                }
+                setOnClickListener { applySystem(index) }
             }
             binding.systemFontList.addView(row, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 8.dpToPx() })
         }
-        resizeFonts(3)
+        resizeFonts(names.size)
     }
+
+    private fun applySystem(index: Int) {
+        if (role == Role.BODY) {
+            val host = callBack
+            if (host == null) {
+                toastOnUi("暂时无法应用字体，请重新打开阅读设置")
+                return
+            }
+            AppConfig.systemTypefaces = index
+            host.selectFont("")
+        } else {
+            when (role) {
+                Role.TITLE -> {
+                    ReadBookConfig.config.titleCustomFont = ""
+                    ReadBookConfig.config.titleFace = when (index) { 1 -> 2; 2 -> 1; 3 -> 3; else -> 0 }
+                }
+                Role.TIPS -> {
+                    val config = ReadBookConfig.paletteLayout(period)
+                    config.writeTipAppearance(tipHeader, config.tipAppearance(tipHeader).copy(face = index, customFont = ""))
+                }
+                Role.BODY -> Unit
+            }
+            saveAuxiliary()
+        }
+        dismissAllowingStateLoss()
+    }
+
+    private fun saveAuxiliary() {
+        if (role == Role.TIPS) {
+            ReadBookConfig.savePalette(period)
+            parentFragmentManager.setFragmentResult(TIP_FONT_CHANGED, Bundle())
+        } else ReadBookConfig.save()
+        postEvent(EventBus.UP_CONFIG, arrayListOf(8, 2, 10, 5, 9, 11))
+    }
+
 
     private fun openFolder() {
         lifecycleScope.launch {
@@ -476,17 +553,46 @@ class FontSelectDialog : BaseDialogFragment(R.layout.dialog_font_select),
             toastOnUi("字体已移除或正在移除")
             return
         }
-        val host = callBack
-        if (host == null) {
-            toastOnUi("暂时无法应用字体，请重新打开阅读设置")
-            return
+        if (role != Role.BODY) {
+            if (!ImportedFontStore.owns(requireContext(), docItem.toString())) return
+            when (role) {
+                Role.TITLE -> ReadBookConfig.config.titleCustomFont = docItem.name
+                Role.TIPS -> {
+                    val config = ReadBookConfig.paletteLayout(period)
+                    config.writeTipAppearance(tipHeader, config.tipAppearance(tipHeader).copy(customFont = docItem.name))
+                }
+                Role.BODY -> Unit
+            }
+            saveAuxiliary()
+        } else {
+            val host = callBack
+            if (host == null) {
+                toastOnUi("暂时无法应用字体，请重新打开阅读设置")
+                return
+            }
+            host.selectFont(docItem.toString())
         }
-        host.selectFont(docItem.toString())
         dismissAllowingStateLoss()
     }
 
     private val callBack: CallBack?
         get() = (parentFragment as? CallBack) ?: (activity as? CallBack)
+
+    companion object {
+        const val TIP_FONT_CHANGED = "tipFontChanged"
+
+        fun forTitle() = FontSelectDialog().apply {
+            arguments = Bundle().apply { putString("fontRole", Role.TITLE.name) }
+        }
+
+        fun forTips(period: ReadingColorPeriod, header: Boolean?) = FontSelectDialog().apply {
+            arguments = Bundle().apply {
+                putString("fontRole", Role.TIPS.name)
+                putString("fontPeriod", period.name)
+                putInt("tipHeader", when (header) { true -> 1; false -> 0; null -> -1 })
+            }
+        }
+    }
 
     interface CallBack {
         fun selectFont(path: String)
