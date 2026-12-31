@@ -2,14 +2,24 @@
 <androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <io.legado.app.lib.prefs.SwitchPreference
-        android:defaultValue="false"
-        android:key="customWelcome"
-        android:summary="@string/custom_welcome_summary"
-        android:title="@string/custom_welcome"
+    <io.legado.app.lib.prefs.PreferenceCategory
+        android:key="inkWelcomePolicy"
+        android:title="@string/ink_config_welcome_policy"
         app:allowDividerAbove="false"
         app:allowDividerBelow="false"
-        app:iconSpaceReserved="false" />
+        app:iconSpaceReserved="false"
+        app:layout="@layout/view_preference_category">
+
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="false"
+            android:key="customWelcome"
+            android:summary="@string/custom_welcome_summary"
+            android:title="@string/custom_welcome"
+            app:allowDividerAbove="false"
+            app:allowDividerBelow="false"
+            app:iconSpaceReserved="false" />
+
+    </io.legado.app.lib.prefs.PreferenceCategory>
 
     <io.legado.app.lib.prefs.PreferenceCategory
         android:key="dayThemeCategory"

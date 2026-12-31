@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_search_match_position">Match %1$d / %2$d</string>
+    <string name="reader_search_previous">Previous match</string>
+    <string name="reader_search_next">Next match</string>
+    <string name="reader_search_results">Results</string>
+    <string name="reader_search_exit">Exit search</string>
+</resources>

@@ -18,8 +18,6 @@ import io.legado.app.utils.toastOnUi
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.window.Dialog
 import io.legado.app.help.source.SourceHelp
-import io.legado.app.ui.book.search.SearchActivity
-import io.legado.app.ui.book.search.SearchScope
 import io.legado.app.ui.book.source.edit.BookSourceEditActivity
 import io.legado.app.ui.login.SourceLoginActivity
 import androidx.lifecycle.AndroidViewModel
@@ -303,7 +301,7 @@ internal class DiscoveryModel(app: Application) : AndroidViewModel(app) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String) -> Unit) {
+internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String, String?) -> Unit) {
     val saved = remember(shelf) { shelf.map { it.name to it.author }.toSet() }
     var chosen by remember { mutableStateOf<SearchBook?>(null) }
     fun details(b: SearchBook, trial: Boolean = false) {
@@ -324,7 +322,7 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
             SettingRow("立即试读",R.drawable.ic_lake_open_book) { chosen = null; details(b,true) }
             if ((b.name to b.author) !in saved) SettingRow("加入书架",R.drawable.ic_add) { chosen = null; model.add(b) }
             SettingRow("书籍详情",R.drawable.ic_toc) { chosen = null; details(b) }
-            SettingRow("搜索同名书籍",R.drawable.ic_search) { chosen = null; search(b.name) }
+            SettingRow("搜索同名书籍",R.drawable.ic_search) { chosen = null; search(b.name, null) }
             SettingRow("分享书籍") {
                 chosen = null
                 val url = android.net.Uri.parse(b.bookUrl)
@@ -467,9 +465,7 @@ internal fun LakeDiscover(host: MainActivity, shelf: List<Book>, search: (String
                 SourceAction.Edit -> host.startActivity<BookSourceEditActivity> {
                     putExtra("sourceUrl",target.id)
                 }
-                SourceAction.Search -> host.startActivity<SearchActivity> {
-                    putExtra("searchScope",SearchScope("${target.name.replace(":", "")}::${target.id}").toString())
-                }
+                SourceAction.Search -> search("", target.id)
                 SourceAction.Login -> if (target.hasLogin) {
                     host.startActivity<SourceLoginActivity> {
                         putExtra("type","bookSource")

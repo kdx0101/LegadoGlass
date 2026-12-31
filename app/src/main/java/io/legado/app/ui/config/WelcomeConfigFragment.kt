@@ -1,6 +1,5 @@
 package io.legado.app.ui.config
 
-import io.legado.app.ui.main.inkPreferences
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import android.net.Uri
@@ -12,7 +11,6 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.help.config.AppConfig
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.prefs.SwitchPreference
-import io.legado.app.lib.prefs.fragment.PreferenceFragment
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.model.BookCover
 import io.legado.app.ui.file.HandleFileContract
@@ -29,7 +27,7 @@ import io.legado.app.utils.toastOnUi
 import splitties.init.appCtx
 import java.io.FileOutputStream
 
-class WelcomeConfigFragment : PreferenceFragment(),
+class WelcomeConfigFragment : InkGroupedConfigFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener {
 
     private val requestWelcomeImage = 221
@@ -68,7 +66,6 @@ class WelcomeConfigFragment : PreferenceFragment(),
         activity?.setTitle(R.string.welcome_style)
         listView.setEdgeEffectColor(primaryColor)
         setDivider(null)
-        listView.inkPreferences()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

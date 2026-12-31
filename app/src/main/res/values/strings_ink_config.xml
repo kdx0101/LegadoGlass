@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ink_config_cover_policy">Cover loading</string>
+    <string name="ink_config_welcome_policy">Startup screen</string>
+    <string name="ink_config_webdav_sync">Reading progress sync</string>
+    <string name="ink_config_backup_policy">Backup options</string>
+    <string name="ink_config_restore_cloud_summary">Restore from WebDAV first; long press for local restore</string>
+    <string name="ink_config_restore_local">Restore from local backup</string>
+    <string name="ink_config_restore_local_summary">Choose a ZIP backup file</string>
+</resources>

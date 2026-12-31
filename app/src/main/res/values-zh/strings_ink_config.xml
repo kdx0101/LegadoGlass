@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ink_config_cover_policy">封面加载</string>
+    <string name="ink_config_welcome_policy">启动页设置</string>
+    <string name="ink_config_webdav_sync">阅读进度同步</string>
+    <string name="ink_config_backup_policy">备份策略</string>
+    <string name="ink_config_restore_cloud_summary">优先从 WebDAV 恢复，长按也可从本地恢复</string>
+    <string name="ink_config_restore_local">从本地恢复</string>
+    <string name="ink_config_restore_local_summary">选择 ZIP 备份文件</string>
+</resources>

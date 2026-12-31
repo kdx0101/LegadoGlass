@@ -154,7 +154,8 @@ internal fun searchRank(term: String, name: String, author: String) = when {
 }
 
 @Composable
-internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Book>, seed: String, close: () -> Unit) {
+internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Book>, seed: String,
+    initialRange: String = SearchSourceRange.ALL, close: () -> Unit) {
     var query by rememberSaveable { mutableStateOf(seed) }
     var submitted by rememberSaveable { mutableStateOf("") }
     var section by rememberSaveable(query.trim()) { mutableIntStateOf(0) }
@@ -166,7 +167,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     val shelfActions: DiscoveryModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val progress by vm.searchProgress.collectAsStateWithLifecycle()
     var pickerExpanded by remember { mutableStateOf(false) }
-    var selectedRange by rememberSaveable { mutableStateOf(SearchSourceRange.ALL) }
+    var selectedRange by rememberSaveable(initialRange) { mutableStateOf(initialRange) }
     val sources by remember { appDb.bookSourceDao.flowNovelSources() }.collectAsStateWithLifecycle(emptyList())
     val selectedSources = SearchSourceRange.resolve(selectedRange, sources)
     val selectedSourceUrls = selectedSources.map { it.bookSourceUrl }.toSet()
@@ -355,7 +356,9 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
                     }
                 )
             } else {
-                val hint = if (selectedSources.isEmpty()) "可搜索本地书架，启用书源后也能在线查找"
+                val hint = if (selectedSources.isEmpty() && selectedRange != SearchSourceRange.ALL)
+                    "当前指定范围没有可用书源，请切换搜索范围或管理书源"
+                    else if (selectedSources.isEmpty()) "可搜索本地书架，启用书源后也能在线查找"
                     else "${match.hint}，搜索范围为书架和 ${selectedSources.size} 个在线书源"
                 InkStatus(hint, action = if (selectedSources.isEmpty()) "管理书源" else null,
                     onAction = { focus.clearFocus(); keyboard?.hide(); host.sourceManagerVisible = true })

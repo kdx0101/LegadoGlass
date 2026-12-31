@@ -1,6 +1,11 @@
 package io.legado.app.ui.book.cache
 
-import io.legado.app.ui.main.frost
+import io.legado.app.ui.main.InkPalette
+import io.legado.app.ui.main.dp
+import io.legado.app.ui.main.inkAction
+import android.content.res.ColorStateList
+import android.text.format.Formatter
+import androidx.core.graphics.ColorUtils
 import io.legado.app.help.book.isLocal
 
 import io.legado.app.ui.main.inkListInsets
@@ -33,6 +38,7 @@ import io.legado.app.data.entities.BookGroup
 import io.legado.app.databinding.ActivityCacheBookBinding
 import io.legado.app.databinding.DialogEditTextBinding
 import io.legado.app.databinding.DialogSelectSectionExportBinding
+import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.getExportFileName
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.tryParesExportFileName
@@ -71,6 +77,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
+import java.io.File
 import kotlin.math.max
 
 /**
@@ -89,6 +96,8 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
     private val adapter by lazy { CacheAdapter(this, this) }
     private var booksFlowJob: Job? = null
     private var menu: Menu? = null
+    private var lastMenuRunning: Boolean? = null
+    private var lastOverviewRunning = false
     private val groupList: ArrayList<BookGroup> = arrayListOf()
     private var groupId: Long = -1
 
@@ -128,6 +137,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             }
         }
         binding.emptyCache.inkSurface(24)
+        initCacheOverview()
         initRecyclerView()
         initGroupData()
         initBookData()
@@ -135,19 +145,15 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
 
     override fun onCompatCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.book_cache, menu)
-        menu.iconItemOnLongClick(R.id.menu_download) {
-            PopupMenu(this, it).apply {
-                inflate(R.menu.book_cache_download)
-                this.menu.applyOpenTint(this@CacheActivity)
-                setOnMenuItemClickListener(this@CacheActivity)
-            }.also { popup -> it.inkOptions(popup.menu, "缓存下载") { popup.show() } }
-        }
+        menu.iconItemOnLongClick(R.id.menu_download) { showBatchDownloadOptions(it) }
         return super.onCompatCreateOptionsMenu(menu)
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         this.menu = menu
+        lastMenuRunning = null
         upMenu()
+        updateBatchMenu()
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -240,6 +246,117 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
         return onCompatOptionsItemSelected(item)
     }
 
+
+    private fun showBatchDownloadOptions(anchor: View) {
+        PopupMenu(this, anchor).apply {
+            inflate(R.menu.book_cache_download)
+            menu.applyOpenTint(this@CacheActivity)
+            setOnMenuItemClickListener(this@CacheActivity)
+        }.also { popup ->
+            anchor.inkOptions(popup.menu, "批量缓存") { popup.show() }
+        }
+    }
+
+    private fun initCacheOverview() {
+        binding.apply {
+            cacheOverview.inkSurface(22)
+            cacheSummary.setTextColor(InkPalette.text)
+            cacheSummaryStatus.setTextColor(InkPalette.text)
+            cacheStorage.setTextColor(if (AppConfig.isEInkMode) InkPalette.text else
+                ColorUtils.setAlphaComponent(InkPalette.text, 170))
+            cacheSummaryProgress.progressTintList = ColorStateList.valueOf(InkPalette.accent)
+            cacheSummaryProgress.progressBackgroundTintList = ColorStateList.valueOf(
+                ColorUtils.setAlphaComponent(InkPalette.accent, 42)
+            )
+            // E-ink keeps the original toolbar actions. The ink UI moves the common
+            // actions to one visible overview instead of duplicating toolbar entries.
+            cacheBatchActions.visibility = if (AppConfig.isEInkMode) View.GONE else View.VISIBLE
+            cacheBatchDownload.inkAction(primary = true)
+            cacheExportAll.inkAction()
+            listOf(cacheBatchDownload, cacheExportAll).forEach {
+                it.setPadding(dp(6), dp(6), dp(6), dp(6))
+            }
+            cacheBatchDownload.setOnClickListener {
+                if (CacheBook.isRun) CacheBook.stop(this@CacheActivity)
+                else showBatchDownloadOptions(it)
+            }
+            cacheExportAll.setOnClickListener { exportAll() }
+        }
+        refreshStorageSpace()
+    }
+
+    private fun refreshStorageSpace() {
+        lifecycleScope.launch {
+            val available = withContext(IO) {
+                // Query the actual volume which stores book caches; do not walk all
+                // cached chapter files or count unrelated directories on the UI thread.
+                File(BookHelp.cachePath).parentFile?.usableSpace?.takeIf { it > 0L }
+            }
+            binding.cacheStorage.apply {
+                visibility = if (available != null) View.VISIBLE else View.GONE
+                if (available != null) text = "存储可用 ${Formatter.formatFileSize(this@CacheActivity, available)}"
+            }
+        }
+    }
+
+    override fun onCacheListChanged() {
+        updateCacheOverview()
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun updateCacheOverview() {
+        val books = adapter.getItems()
+        val networkBooks = books.filterNot { it.isLocal }
+        val running = CacheBook.isRun
+        val counts = networkBooks.map { cacheChapters[it.bookUrl]?.size }
+        val countsReady = counts.all { it != null }
+        val cached = counts.sumOf { (it ?: 0).toLong() }
+        val totalsReady = networkBooks.isNotEmpty() && countsReady &&
+            networkBooks.all { it.totalChapterNum > 0 }
+        val total = if (totalsReady) networkBooks.sumOf { it.totalChapterNum.toLong() } else 0L
+        binding.apply {
+            cacheOverview.visibility = if (books.isEmpty()) View.GONE else View.VISIBLE
+            emptyCache.visibility = if (books.isEmpty()) View.VISIBLE else View.GONE
+            cacheSummary.text = "共 ${books.size} 本 · 网络 ${networkBooks.size} · 本地 ${books.size - networkBooks.size}"
+            val progressText = when {
+                networkBooks.isEmpty() -> "本地书籍无需缓存"
+                !countsReady -> "正在统计已缓存章节…"
+                totalsReady -> "已缓存 $cached / $total 章 · ${(cached.toDouble() * 100 / total).toInt().coerceIn(0, 100)}%"
+                else -> "已缓存 $cached 章 · 部分目录未统计"
+            }
+            cacheSummaryStatus.text = if (running)
+                "$progressText\n全部缓存任务 · ${CacheBook.downloadSummary.replace("|", " · ")}"
+            else progressText
+            cacheSummaryProgress.visibility = if (totalsReady) View.VISIBLE else View.GONE
+            cacheSummaryProgress.max = 1000
+            cacheSummaryProgress.progress = if (totalsReady)
+                (cached.toDouble() * 1000 / total).toInt().coerceIn(0, 1000) else 0
+            cacheBatchDownload.text = if (running) "停止批量缓存" else "批量缓存"
+            cacheBatchDownload.isEnabled = running || networkBooks.isNotEmpty()
+            cacheBatchDownload.alpha = if (cacheBatchDownload.isEnabled) 1f else .52f
+        }
+        if (lastOverviewRunning && !running) refreshStorageSpace()
+        lastOverviewRunning = running
+        updateBatchMenu()
+    }
+
+    private fun updateBatchMenu() {
+        val toolbarActions = AppConfig.isEInkMode || adapter.getItems().isEmpty()
+        val running = CacheBook.isRun
+        menu?.findItem(R.id.menu_download)?.let { item ->
+            if (item.isVisible != toolbarActions) item.isVisible = toolbarActions
+            if (lastMenuRunning != running) {
+                item.setIconCompat(if (running) R.drawable.ic_stop_black_24dp else R.drawable.ic_play_24dp)
+                item.setTitle(if (running) R.string.stop else R.string.download_start)
+                menu?.applyTint(this)
+            }
+        }
+        menu?.findItem(R.id.menu_export_all)?.let {
+            if (it.isVisible != toolbarActions) it.isVisible = toolbarActions
+        }
+        lastMenuRunning = running
+    }
+
     private fun initRecyclerView() {
         binding.recyclerView.layoutManager = layoutManager
         binding.recyclerView.inkRows()
@@ -273,14 +390,7 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
             ).catch {
                 AppLog.put("缓存管理界面获取书籍列表失败\n${it.localizedMessage}", it)
             }.flowOn(IO).conflate().collect { books ->
-                binding.emptyCache.visibility = if (books.isEmpty()) android.view.View.VISIBLE else android.view.View.GONE
                 adapter.setItems(books)
-                binding.cacheSummary.apply {
-                    visibility = if (books.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-                    text = "共 ${books.size} 本    ·    网络书籍 ${books.count { !it.isLocal }} 本    ·    本地 ${books.count { it.isLocal }} 本"
-                    setTextColor(io.legado.app.ui.main.InkPalette.accent)
-                    frost(20, io.legado.app.help.config.AppConfig.isNightTheme)
-                }
                 viewModel.loadCacheFiles(books)
             }
         }
@@ -314,31 +424,26 @@ class CacheActivity : VMBaseActivity<ActivityCacheBookBinding, CacheViewModel>()
     override fun observeLiveBus() {
         viewModel.upAdapterLiveData.observe(this) {
             notifyItemChanged(it)
+            updateCacheOverview()
         }
         observeEvent<String>(EventBus.EXPORT_BOOK) {
             notifyItemChanged(it)
         }
         observeEvent<String>(EventBus.UP_DOWNLOAD) {
-            notifyItemChanged(it)
+            if (it.isEmpty()) {
+                // The service broadcasts an empty URL for aggregate progress or
+                // stop; refresh state payloads without reloading book covers.
+                if (adapter.itemCount > 0) adapter.notifyItemRangeChanged(0, adapter.itemCount, true)
+            } else notifyItemChanged(it)
+            updateCacheOverview()
         }
         observeEvent<String>(EventBus.UP_DOWNLOAD_STATE) {
-            if (!CacheBook.isRun) {
-                menu?.findItem(R.id.menu_download)?.let { item ->
-                    item.setIconCompat(R.drawable.ic_play_24dp)
-                    item.setTitle(R.string.download_start)
-                }
-                menu?.applyTint(this)
-            } else {
-                menu?.findItem(R.id.menu_download)?.let { item ->
-                    item.setIconCompat(R.drawable.ic_stop_black_24dp)
-                    item.setTitle(R.string.stop)
-                }
-                menu?.applyTint(this)
-            }
+            updateCacheOverview()
         }
         observeEvent<Pair<Book, BookChapter>>(EventBus.SAVE_CONTENT) { (book, chapter) ->
             viewModel.cacheChapters[book.bookUrl]?.add(chapter.url)
             notifyItemChanged(book.bookUrl)
+            updateCacheOverview()
         }
     }
 

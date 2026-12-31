@@ -1,6 +1,5 @@
 package io.legado.app.ui.config
 
-import io.legado.app.ui.main.inkPreferences
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
@@ -30,7 +29,6 @@ import io.legado.app.lib.dialogs.alert
 import io.legado.app.lib.dialogs.selector
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
-import io.legado.app.lib.prefs.fragment.PreferenceFragment
 import io.legado.app.lib.theme.primaryColor
 import io.legado.app.ui.about.AppLogDialog
 import io.legado.app.ui.file.HandleFileContract
@@ -54,7 +52,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
 
-class BackupConfigFragment : PreferenceFragment(),
+class BackupConfigFragment : InkGroupedConfigFragment(),
     SharedPreferences.OnSharedPreferenceChangeListener,
     MenuProvider {
 
@@ -145,7 +143,6 @@ class BackupConfigFragment : PreferenceFragment(),
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
         listView.setEdgeEffectColor(primaryColor)
         setDivider(null)
-        listView.inkPreferences()
         activity?.addMenuProvider(this, viewLifecycleOwner)
         val command = activity?.intent?.getStringExtra("glassAction")
         activity?.intent?.removeExtra("glassAction")
@@ -214,6 +211,9 @@ class BackupConfigFragment : PreferenceFragment(),
                     preference.summary = "*".repeat(value.length)
                 }
 
+            PreferKey.backupPath -> preference.summary = value?.takeIf { it.isNotBlank() }
+                ?: getString(R.string.select_backup_path)
+
             PreferKey.webDavDir -> preference.summary = when (value) {
                 null -> "legado"
                 else -> value
@@ -237,6 +237,7 @@ class BackupConfigFragment : PreferenceFragment(),
             PreferKey.restoreIgnore -> backupIgnore()
             "web_dav_backup" -> backup()
             "web_dav_restore" -> restore()
+            "ink_restore_local" -> restoreFromLocal()
             "import_old" -> restoreOld.launch()
         }
         return super.onPreferenceTreeClick(preference)

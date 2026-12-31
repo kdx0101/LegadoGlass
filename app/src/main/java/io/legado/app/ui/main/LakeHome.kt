@@ -55,6 +55,7 @@ import io.legado.app.ui.book.import.local.ImportBookActivity
 import io.legado.app.ui.book.info.BookInfoActivity
 import androidx.navigation.compose.*
 import io.legado.app.ui.book.search.SearchViewModel
+import io.legado.app.ui.book.search.SearchSourceRange
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.ui.widget.image.CoverImageView
 import io.legado.app.utils.startActivity
@@ -105,8 +106,14 @@ internal fun LakeHome(host: MainActivity) {
     }
     val pages = primaryShelfRoutes(showDiscovery)
     var searching by androidx.compose.runtime.saveable.rememberSaveable(page) { mutableStateOf(false) }
-    var seed by remember { mutableStateOf("") }
+    var seed by androidx.compose.runtime.saveable.rememberSaveable(page) { mutableStateOf("") }
+    var initialSearchRange by androidx.compose.runtime.saveable.rememberSaveable(page) { mutableStateOf(SearchSourceRange.ALL) }
     val searchModel: SearchViewModel = viewModel()
+    fun openSearch(keyword: String = "", sourceUrl: String? = null) {
+        seed = keyword
+        initialSearchRange = sourceUrl?.let(SearchSourceRange::source) ?: SearchSourceRange.ALL
+        searching = true
+    }
     fun go(name: String) {
         if (page == name) return
         nav.navigate(name) {
@@ -152,7 +159,7 @@ internal fun LakeHome(host: MainActivity) {
                     composable("shelf") {
                         Shelf(host, all, grid, searching, updates)
                     }
-                    composable("discover") { if (showDiscovery) LakeDiscover(host,books) { seed = it; searching = true } }
+                    composable("discover") { if (showDiscovery) LakeDiscover(host,books, ::openSearch) }
                     composable("settings") { LakeSettings(host) { nav.navigate(it) } }
                     composable("rules") { RuleSettings(host) { nav.popBackStack() } }
                     composable("advancedSettings") {
@@ -176,7 +183,11 @@ internal fun LakeHome(host: MainActivity) {
             // Secondary pages have their own back affordance. Keep the main dock and global
             // search only on the three primary destinations.
             if (searching && page in pages) {
-                ShelfSearch(host,searchModel,books,seed) { searching = false; seed = "" }
+                ShelfSearch(host, searchModel, books, seed, initialSearchRange) {
+                    searching = false
+                    seed = ""
+                    initialSearchRange = SearchSourceRange.ALL
+                }
             } else if (page in pages && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
                 if (showPlayer) player?.let { now ->
                     MiniPlayer(host, now, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
@@ -229,7 +240,7 @@ internal fun LakeHome(host: MainActivity) {
                     }
                     GlassPane(Modifier.size(height),height / 2,layer,dark,navigation = true) {
                         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                        IconButton({ searching = true }, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
+                        IconButton({ openSearch() }, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
                             Icon(painterResource(R.drawable.ic_search), "搜索书籍", Modifier.size(26.dp), tint = Ink)
                         }
                     }

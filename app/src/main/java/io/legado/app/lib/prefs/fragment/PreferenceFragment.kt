@@ -19,9 +19,13 @@ abstract class PreferenceFragment : PreferenceFragmentCompat() {
 
     private val dialogFragmentTag = "androidx.preference.PreferenceFragment.DIALOG"
 
+    protected open fun stylePreferenceList() {
+        listView.inkPreferences()
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        listView.inkPreferences()
+        stylePreferenceList()
         listView.clipToPadding = false
         listView.applyNavigationBarPadding()
     }
