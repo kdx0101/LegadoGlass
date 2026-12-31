@@ -492,13 +492,13 @@ object ChapterProvider {
         srcList: LinkedList<String>? = null
     ): Pair<Int, Float> {
         var absStartX = x
+        val badgeWidths = paragraphBadgeWidths(text, srcList, textPaint.textSize, visibleWidth)
         val layout = if (ReadBookConfig.useZhLayout) {
-            ZhLayout(
-                text, textPaint, visibleWidth, emptyList(), emptyList(),
-                ReadBookConfig.paragraphIndent.length
-            )
+            val (words, widths) = measureTextSplit(text, textPaint)
+            applyBadgeWidths(words, widths, badgeWidths)
+            ZhLayout(text, textPaint, visibleWidth, words, widths, ReadBookConfig.paragraphIndent.length)
         } else {
-            StaticLayout(text, textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
+            StaticLayout(badgeLayoutText(text, badgeWidths), textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
         }
         var durY = when {
             //标题y轴居中
@@ -556,6 +556,7 @@ object ChapterProvider {
             val lineEnd = layout.getLineEnd(lineIndex)
             val lineText = text.substring(lineStart, lineEnd)
             val (words, widths) = measureTextSplit(lineText, textPaint)
+            applyBadgeWidths(words, widths, badgeWidths, lineStart)
             val desiredWidth = widths.fastSum()
             when {
                 lineIndex == 0 && layout.lineCount > 1 && !isTitle -> {
@@ -793,11 +794,17 @@ object ChapterProvider {
         val column = when {
             srcList != null && char == srcReplaceChar -> {
                 val src = srcList.removeFirst()
-                ImageProvider.cacheImage(book, src, ReadBook.bookSource)
+                val comment = io.legado.app.help.book.CommentImage.parse(src)
+                val file = ImageProvider.cacheImage(book, src, ReadBook.bookSource)
+                val label = if (comment?.title == "段评") comment.countLabel
+                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        io.legado.app.help.book.ParagraphCountLabel.fromFile(file)
+                    } else null
                 ImageColumn(
                     start = absStartX + xStart,
                     end = absStartX + xEnd,
-                    src = src
+                    src = src,
+                    paragraphCountLabel = label
                 )
             }
 

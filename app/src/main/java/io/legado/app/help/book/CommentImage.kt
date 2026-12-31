@@ -15,7 +15,8 @@ internal data class CommentImage(
     val image: String,
     val url: String?,
     val title: String,
-    val cardText: String? = null
+    val cardText: String? = null,
+    val countLabel: String? = null
 ) {
     val isGodComment get() = title == GOD_TITLE
 
@@ -122,7 +123,9 @@ internal data class CommentImage(
                 title to url
             }
             val title = if (explicitGod) GOD_TITLE else handler?.first ?: return null
-            if (title != GOD_TITLE) return CommentImage(image, handler?.second, title)
+            if (title != GOD_TITLE) return CommentImage(image, handler?.second, title, countLabel =
+                if (title == "段评") listOf("commentCount", "reviewCount", "cmtCount", "count")
+                    .firstNotNullOfOrNull { key -> ParagraphCountLabel.fromValue(options[key]) } else null)
 
             // Only source-provided text and validated HTTP(S) links are used for native cards.
             val card = (options["commentText"] as? String)?.trim()?.take(4096)?.takeIf { it.isNotEmpty() }

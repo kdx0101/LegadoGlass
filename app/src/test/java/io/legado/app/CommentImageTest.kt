@@ -77,4 +77,13 @@ class CommentImageTest {
         assertNull(CommentImage.parse(deceptive)?.url)
         assertNull(CommentImage.parse("""https://example.invalid/ordinary.png,{"commentType":"other"}"""))
     }
+
+    @Test fun paragraphCountIsReadOnlyFromExplicitSourceMetadata() {
+        val counted = """https://example.invalid/bubble.svg,{"click":"showCmt('https://example.invalid/discussion')","commentCount":"99+"}"""
+        assertEquals("99+", CommentImage.parse(counted)?.countLabel)
+        assertEquals("36", CommentImage.parse(counted.replace("\"99+\"", "36"))?.countLabel)
+        assertNull(CommentImage.parse(paragraph)?.countLabel)
+        assertNull(CommentImage.parse(counted.replace("99+", "unknown"))?.countLabel)
+        assertNull(CommentImage.parse(chapter)?.countLabel)
+    }
 }

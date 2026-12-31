@@ -430,12 +430,14 @@ class TextChapterLayout(
     ) {
         val widthsArray = allocateFloatArray(text.length)
         textPaint.getTextWidthsCompat(text, widthsArray)
+        val badgeWidths = paragraphBadgeWidths(text, srcList, textPaint.textSize, visibleWidth)
+        for ((index, width) in badgeWidths) widthsArray[index] = width
         val layout = if (useZhLayout) {
             val (words, widths) = measureTextSplit(text, widthsArray)
             val indentSize = if (isFirstLine) paragraphIndent.length else 0
             ZhLayout(text, textPaint, visibleWidth, words, widths, indentSize)
         } else {
-            StaticLayout(text, textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
+            StaticLayout(badgeLayoutText(text, badgeWidths), textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
         }
         durY = when {
             //标题y轴居中
@@ -722,11 +724,17 @@ class TextChapterLayout(
         val column = when {
             srcList != null && char == ChapterProvider.srcReplaceChar -> {
                 val src = srcList.removeFirst()
-                ImageProvider.cacheImage(book, src, ReadBook.bookSource)
+                val comment = io.legado.app.help.book.CommentImage.parse(src)
+                val file = ImageProvider.cacheImage(book, src, ReadBook.bookSource)
+                val label = if (comment?.title == "段评") comment.countLabel
+                    ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        io.legado.app.help.book.ParagraphCountLabel.fromFile(file)
+                    } else null
                 ImageColumn(
                     start = absStartX + xStart,
                     end = absStartX + xEnd,
-                    src = src
+                    src = src,
+                    paragraphCountLabel = label
                 )
             }
 

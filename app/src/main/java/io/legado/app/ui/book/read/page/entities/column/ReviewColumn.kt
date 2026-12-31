@@ -1,12 +1,29 @@
 package io.legado.app.ui.book.read.page.entities.column
 
 import android.graphics.Canvas
-import android.graphics.Paint
+import android.graphics.Color
+import androidx.core.graphics.ColorUtils
 import androidx.annotation.Keep
 import io.legado.app.ui.book.read.page.ContentTextView
 import io.legado.app.ui.book.read.page.entities.TextLine
 import io.legado.app.ui.book.read.page.entities.TextLine.Companion.emptyTextLine
 import io.legado.app.ui.book.read.page.provider.ChapterProvider
+
+internal fun commentBackgroundDark(): Boolean {
+    val color = io.legado.app.help.config.ReadBookConfig.bgMeanColor
+    return if (color ushr 24 == 0) io.legado.app.help.config.AppConfig.isNightTheme
+    else ColorUtils.calculateLuminance(color) < .32
+}
+
+internal fun paragraphBubbleInk(dark: Boolean): Int {
+    val background = io.legado.app.help.config.ReadBookConfig.bgMeanColor
+    val paper = if (background ushr 24 == 255) background else if (dark) Color.BLACK else Color.WHITE
+    if (io.legado.app.help.config.AppConfig.isEInkMode) return if (dark) Color.WHITE else Color.BLACK
+    val color = commentInk(dark)
+    if (ColorUtils.calculateContrast(color, paper) >= 3.0) return color
+    return if (ColorUtils.calculateContrast(Color.BLACK, paper) >= ColorUtils.calculateContrast(Color.WHITE, paper))
+        Color.BLACK else Color.WHITE
+}
 
 internal fun commentInk(night: Boolean): Int {
     val tint = io.legado.app.help.config.ReadBookConfig.durConfig.commentTint
@@ -44,19 +61,14 @@ data class ReviewColumn(
         return@lazy count.toString()
     }
 
-    private val bubble by lazy { Paint(Paint.ANTI_ALIAS_FLAG) }
+    private val bubble by lazy { ParagraphBubblePainter() }
 
     fun drawToCanvas(canvas: Canvas, baseLine: Float, height: Float) {
         if (count <= 0) return
-        val night = androidx.core.graphics.ColorUtils.calculateLuminance(
-            io.legado.app.help.config.ReadBookConfig.bgMeanColor) < .32
-        val radius = height * .35f
-        val center = baseLine - radius
-        bubble.color = if (night) 0xff203e40.toInt() else 0xffe0efeb.toInt()
-        canvas.drawRoundRect(start, center - radius, end, center + radius, radius, radius, bubble)
-        bubble.color = commentInk(night)
-        bubble.textAlign = Paint.Align.CENTER
-        bubble.textSize = minOf(height * .52f, (end - start) / (countText.length * .65f))
-        canvas.drawText(countText, (start + end) / 2, center - (bubble.ascent() + bubble.descent()) / 2, bubble)
+        val night = commentBackgroundDark()
+        val center = baseLine - height * .35f
+        bubble.draw(canvas, start, end, center, height, countText,
+            io.legado.app.ui.book.read.ParagraphBubbleSetting.style,
+            paragraphBubbleInk(night), night, io.legado.app.help.config.AppConfig.isEInkMode)
     }
 }

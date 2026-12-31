@@ -49,6 +49,7 @@ internal fun HighlightPanel() {
     val normal = io.legado.app.help.config.ReadBookConfig.textColor
     val palette = ReaderHighlight.palette(normal)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ParagraphBubblePanel()
         ReaderTabs(listOf("“对话”", "【提示】", "自定义"), rule, Modifier.fillMaxWidth()) { rule = it }
         var input by remember { mutableStateOf(ReaderHighlight.input) }
         if (rule == 2) {
