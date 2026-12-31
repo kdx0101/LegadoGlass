@@ -217,10 +217,10 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
         else -> Ink
     }
     Box(Modifier.fillMaxSize().background(Paper)) {
-        PageFrame("文章", { if (webMode) changeWebMode(false) else close() }) {
+        PageFrame("订阅内容", close) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
-                IconButton({ favorite(article.copy(content = content)) }, enabled = starred || (!loading && !failed)) {
+                IconButton({ favorite(article.copy(content = content)) }, enabled = starred || (!loading && (!failed || (webMode && webUrl != null)))) {
                     Icon(painterResource(if (starred) R.drawable.ic_ink_bookmark_filled else R.drawable.ic_bookmark),
                         if (starred) "取消收藏" else "收藏文章", tint = if (loading && !starred) Ink.copy(.4f) else Jade)
                 }

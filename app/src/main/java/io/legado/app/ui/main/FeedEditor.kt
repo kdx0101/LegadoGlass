@@ -89,7 +89,7 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
                 return
             }
         }
-        val inspect = !ruleAddress && updated.sourceUrl != source.sourceUrl && updated.enabled
+        val inspect = !ruleAddress && !updated.singleUrl && updated.sourceUrl != source.sourceUrl && updated.enabled
         saving = true
         error = null
         scope.launch {
@@ -225,8 +225,15 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
                 Column(Modifier.weight(1f, fill = false).fillMaxWidth()
                     .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SettingsLink("添加 RSS / Atom 地址", R.drawable.ic_add) { mode = "订阅地址" }
-                    SettingsLink("高级规则源", R.drawable.ic_edit, "自定义规则") { openRules() }
+                    SettingsLink("新建规则源", R.drawable.ic_edit, "自定义分类、列表与网页规则") { openRules() }
+                    SettingsLink("添加网页", R.drawable.ic_add, "直接访问网站或单页") {
+                        rules = rules.copy(singleUrl = true)
+                        mode = "订阅地址"
+                    }
+                    SettingsLink("添加 RSS / Atom", R.drawable.ic_bottom_rss_feed_e, "兼容标准订阅格式") {
+                        rules = rules.copy(singleUrl = false)
+                        mode = "订阅地址"
+                    }
                     SettingsLink("网络导入", R.drawable.ic_outline_cloud_24, "订阅源配置链接") { mode = "网络导入" }
                     SettingsLink("本地导入", R.drawable.ic_folder_outline, "JSON / OPML") { file.launch(arrayOf("*/*")) }
                     SettingsLink("剪贴板导入", R.drawable.ic_copy) {
@@ -295,10 +302,14 @@ internal fun FeedEditor(host: MainActivity, source: RssSource, close: () -> Unit
                     .padding(horizontal = 20.dp, vertical = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    InkInput(url, if (network) "配置链接" else "订阅地址", lines = if (!network && ruleAddress) 3 else 1) { url = it }
+                    InkInput(url, if (network) "配置链接" else if (rules.singleUrl) "网页地址" else "订阅地址", lines = if (!network && ruleAddress) 3 else 1) { url = it }
                     if (!network) {
-                        InkInput(name, "名称（留空自动识别）") { name = it }
+                        InkInput(name, if (rules.singleUrl) "名称（留空使用域名）" else "名称（留空自动识别）") { name = it }
                         InkInput(group, "分组（选填）") { group = it }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("直接打开网页", Modifier.weight(1f), color = Ink)
+                            InkToggle(rules.singleUrl) { rules = rules.copy(singleUrl = it) }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("启用订阅", Modifier.weight(1f), color = Ink)
                             InkToggle(enabled) { enabled = it }

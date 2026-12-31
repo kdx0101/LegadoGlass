@@ -28,6 +28,9 @@ interface RssSourceDao {
     @Query("update rssSources set customOrder = :position where sourceUrl = :url")
     fun setOrder(url: String, position: Int)
 
+    @Query("update rssSources set articleStyle = :style where sourceUrl = :url")
+    fun setArticleStyle(url: String, style: Int)
+
     @Query("select * from rssSources where sourceUrl = :key")
     fun getByKey(key: String): RssSource?
 

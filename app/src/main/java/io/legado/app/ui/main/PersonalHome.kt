@@ -29,14 +29,13 @@ import io.legado.app.help.config.AppConfig
 internal fun PersonalShortcuts(offline: Int?, open: (String) -> Unit, cache: () -> Unit) {
     val marks by remember { appDb.bookmarkDao.totalCount() }.collectAsStateWithLifecycle(null)
     val history by remember { appDb.readRecordDao.titleCount() }.collectAsStateWithLifecycle(null)
-    val unread by remember { appDb.rssArticleDao.unreadCount() }.collectAsStateWithLifecycle(null)
+    val subscriptions by remember { appDb.rssSourceDao.countFlow() }.collectAsStateWithLifecycle(null)
     GlassPane(Modifier.fillMaxWidth().padding(bottom = 18.dp), 23.dp, dark = isSystemInDarkTheme()) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             Shortcut("书签书摘", R.drawable.ic_bookmark, marks?.let { "$it 条" }) { open("collection") }
             Shortcut("阅读记录", R.drawable.ic_history, history?.let { "$it 本" }) { open("readingHistory") }
             Shortcut("离线缓存", R.drawable.ic_download_line, offline?.let { "$it 本" }, action = cache)
-            Shortcut("RSS 订阅", R.drawable.ic_bottom_rss_feed_e, unread?.let { if (it == 0) "无未读" else "$it 未读" },
-                dot = (unread ?: 0) > 0) { open("rss") }
+            Shortcut("订阅", R.drawable.ic_bottom_rss_feed_e, subscriptions?.let { "$it 个源" }) { open("rss") }
         }
     }
 }

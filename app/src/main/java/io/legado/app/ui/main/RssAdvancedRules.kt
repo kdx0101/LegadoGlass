@@ -127,6 +127,10 @@ internal fun RssRuleFields(
             InkInput(draft.sortUrl.orEmpty(), "分类规则（名称::地址）", lines = 5) {
                 change(draft.copy(sortUrl = it.ruleValue()))
             }
+            Text("内容布局", color = Ink, fontSize = 14.sp)
+            PersonalTabs(listOf("列表", "大图", "双列", "瀑布流"),
+                draft.articleStyle.takeIf { it in 0..3 } ?: 0,
+                { change(draft.copy(articleStyle = it)) }, Modifier.fillMaxWidth())
             InkInput(draft.ruleArticles.orEmpty(), "文章列表", lines = 4) {
                 change(draft.copy(ruleArticles = it.ruleValue()))
             }

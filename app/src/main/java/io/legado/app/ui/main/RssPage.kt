@@ -3,6 +3,22 @@ package io.legado.app.ui.main
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +34,9 @@ import io.legado.app.R
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.RssArticle
 import io.legado.app.data.entities.RssSource
+import io.legado.app.data.entities.RssStar
+import io.legado.app.constant.AppPattern
+import io.legado.app.utils.splitNotBlank
 import kotlinx.coroutines.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -31,15 +50,16 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.data.dao.RssCount
 import io.legado.app.help.source.sortUrls
+import io.legado.app.help.source.removeSortCache
 import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 // Room entities compare by primary key, even when names or read flags change.
 private class RssSnapshot<T>(val rows: List<T>)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun RssPage(host: MainActivity, back: () -> Unit) {
+internal fun SubscriptionPage(host: MainActivity, back: () -> Unit) {
     val dao = appDb.rssSourceDao
     val snapshot by remember { dao.flowAll().map { RssSnapshot(it) } }
         .collectAsStateWithLifecycle(null)
@@ -48,40 +68,37 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
     val totals = remember(counts) { counts.associateBy { it.origin } }
     val stars by remember { appDb.rssStarDao.liveAll() }.collectAsStateWithLifecycle(emptyList())
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
+    // 0: content source home; 1: favorites; 2: optional article summary.
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var summaryTab by rememberSaveable { mutableIntStateOf(0) }
+    var sourceAction by remember { mutableStateOf<RssSource?>(null) }
     var editing by remember { mutableStateOf<RssSource?>(null) }
     var removing by remember { mutableStateOf<RssSource?>(null) }
     var origin by rememberSaveable { mutableStateOf<String?>(null) }
     var link by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val current = sources.find { it.sourceUrl == selected && it.enabled }
+    LaunchedEffect(snapshot != null, selected, current?.sourceUrl) {
+        if (snapshot != null && selected != null && current == null) selected = null
+    }
     val openArticle: (RssArticle) -> Unit = { origin = it.origin; link = it.link }
     val states = rememberSaveableStateHolder()
     var working by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var tools by remember { mutableStateOf(false) }
-    var prior by remember { mutableStateOf<Set<String>?>(null) }
     val prefs = remember(host) { host.getSharedPreferences("rss_reader", 0) }
-    val enabled = sources.filter { it.enabled && !it.singleUrl }
-    LaunchedEffect(snapshot != null, enabled.map { it.sourceUrl }) {
+    var grid by remember { mutableStateOf(prefs.getBoolean("sourceGrid", true)) }
+    LaunchedEffect(snapshot != null) {
         if (snapshot == null) return@LaunchedEffect
-        val old = prior
-        prior = enabled.map { it.sourceUrl }.toSet()
         withContext(Dispatchers.IO) {
             appDb.rssReadRecordDao.migrateUnambiguousLinks()
             val days = prefs.getInt("expire", 0)
             rssCacheCutoff(days, System.currentTimeMillis())?.let { appDb.rssArticleDao.trimRead(it) }
         }
-        if (old != null) {
-            val added = enabled.filterNot { it.sourceUrl in old }
-            if (added.isNotEmpty()) {
-                message = "正在获取新订阅…"
-                val failed = refreshSubscriptions(added)
-                message = if (failed == 0) "新订阅已更新" else "$failed 个新订阅加载失败，可下拉重试"
-            }
-        }
     }
-    if (tools) RssTools(sources, prefs, close = { tools = false }, done = { message = it })
+    if (tools) RssTools(sources, prefs, close = { tools = false }, done = { message = it },
+        edit = { tools = false; editing = it },
+        summary = { tools = false; tab = 2 })
     fun refresh() {
         if (working) return
         if (sources.none { it.enabled && !it.singleUrl }) { message = "暂无可刷新的订阅"; return }
@@ -93,70 +110,110 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
             } finally { working = false }
         }
     }
-    BackHandler(current != null) { selected = null }
+    BackHandler(current != null || tab != 0) { if (current != null) selected = null else tab = 0 }
     if (current != null) {
         states.SaveableStateProvider("feed:" + current.sourceUrl) {
-            FeedPage(current, { selected = null }, openArticle)
+            FeedPage(current, { selected = null }, openArticle, manage = { sourceAction = current })
         }
-    } else PageFrame("RSS 订阅", back) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${sources.size} 个订阅 · ${counts.sumOf { it.unread }} 篇未读",
-                Modifier.weight(1f), color = Jade, fontSize = 14.sp)
-            if (working) InkRipple() else Bubble(R.drawable.ic_refresh_black_24dp, "刷新全部订阅") { refresh() }
-            Bubble(R.drawable.ic_more, "订阅管理") { tools = true }
-            Bubble(R.drawable.ic_add, "添加订阅") { editing = RssSource() }
-        }
-        Spacer(Modifier.height(12.dp))
-        PersonalTabs(listOf("订阅源", "全部", "未读", "收藏"), tab, { tab = it }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        val pull = rememberPullToRefreshState()
-        states.SaveableStateProvider(tab) {
-            var query by rememberSaveable { mutableStateOf("") }
-            val state = rememberLazyListState()
-            SourceSearchField(query, if (tab == 0) "搜索名称、分组或网址" else "搜索文章标题") {
-                query = it
-                state.requestScrollToItem(0)
+    } else PageFrame(when (tab) { 1 -> "订阅收藏"; 2 -> "文章汇总"; else -> "订阅" },
+        if (tab == 0) back else ({ tab = 0 })) {
+        if (tab == 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${sources.count { it.enabled }} 个内容源", Modifier.weight(1f), color = Jade, fontSize = 14.sp)
+                Bubble(if (grid) R.drawable.ic_shelf_list else R.drawable.ic_shelf_grid,
+                    if (grid) "列表模式" else "网格模式") {
+                    grid = !grid
+                    prefs.edit().putBoolean("sourceGrid", grid).apply()
+                }
+                Bubble(R.drawable.ic_star_border, "订阅收藏") { tab = 1 }
+                Bubble(R.drawable.ic_more, "订阅源管理") { tools = true }
+                Bubble(R.drawable.ic_add, "添加订阅源") { editing = RssSource() }
             }
-            if (message.isNotEmpty() && !working) Text(message, Modifier.padding(top = 8.dp), color = Jade, fontSize = 13.sp)
-            Box(Modifier.fillMaxSize().pullToRefresh(isRefreshing = working, state = pull,
-                enabled = tab != 3, onRefresh = ::refresh)) {
-                if (tab == 0) {
-                    SubscriptionList(sources, totals, state, query.trim(), edit = { editing = it },
-                        remove = { removing = it }, reorder = { order ->
-                            scope.launch(Dispatchers.IO) {
-                                appDb.runInTransaction { order.forEachIndexed { i, row -> dao.setOrder(row.sourceUrl, i) } }
-                            }
-                        }) { source ->
-                        when {
-                            !source.enabled -> editing = source
-                            source.singleUrl -> openArticle(RssArticle(origin = source.sourceUrl,
-                                link = source.sourceUrl, title = source.sourceName))
-                            else -> selected = source.sourceUrl
+            Spacer(Modifier.height(10.dp))
+            states.SaveableStateProvider("sources") {
+                var query by rememberSaveable { mutableStateOf("") }
+                val state = rememberLazyListState()
+                val gridState = rememberLazyGridState()
+                SourceSearchField(query, "搜索内容源、分组或网址") {
+                    query = it
+                    state.requestScrollToItem(0)
+                    gridState.requestScrollToItem(0)
+                }
+                if (message.isNotEmpty()) Text(message, Modifier.padding(top = 8.dp), color = Jade, fontSize = 13.sp)
+                SubscriptionList(sources, totals, state, gridState, grid, query.trim(),
+                    edit = { editing = it }, manage = { sourceAction = it },
+                    remove = { removing = it }, reorder = { order ->
+                        scope.launch(Dispatchers.IO) {
+                            appDb.runInTransaction { order.forEachIndexed { i, row -> dao.setOrder(row.sourceUrl, i) } }
                         }
+                    }) { source ->
+                    when {
+                        !source.enabled -> sourceAction = source
+                        source.singleUrl -> openArticle(RssArticle(origin = source.sourceUrl,
+                            link = source.sourceUrl, title = source.sourceName))
+                        else -> selected = source.sourceUrl
                     }
-                } else {
-                    val rows = if (tab == 3) remember(stars) { stars.map { it.toRssArticle() } } else {
-                        val timeline by remember { appDb.rssArticleDao.timeline().map { RssSnapshot(it) } }
-                            .collectAsStateWithLifecycle(RssSnapshot(emptyList()))
-                        timeline.rows
+                }
+            }
+        } else if (tab == 1) {
+            states.SaveableStateProvider("favorites") {
+                SubscriptionFavorites(stars, openArticle)
+            }
+        } else {
+            // Existing aggregated/unread reading remains optional, not the subscription homepage.
+            PersonalTabs(listOf("全部文章", "未读文章"), summaryTab, { summaryTab = it }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            states.SaveableStateProvider("summary:$summaryTab") {
+                var query by rememberSaveable { mutableStateOf("") }
+                val state = rememberLazyListState()
+                val gridState = rememberLazyGridState()
+                val waterfallState = rememberLazyStaggeredGridState()
+                val timeline by remember { appDb.rssArticleDao.timeline().map { RssSnapshot(it) } }
+                    .collectAsStateWithLifecycle(RssSnapshot(emptyList()))
+                val visible = timeline.rows.filter { (summaryTab == 0 || !it.read) && it.title.contains(query.trim(), true) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        SourceSearchField(query, "搜索文章标题") { query = it; state.requestScrollToItem(0) }
                     }
-                    val visible = rows.filter { (tab != 2 || !it.read) && it.title.contains(query.trim(), true) }
-                    ArticleList(visible, state, openArticle) {
-                        if (visible.isEmpty() && !working) item {
-                            when {
-                                query.isNotBlank() -> RssNotice("没有匹配的文章")
-                                tab == 3 -> RssNotice("在文章中点收藏，即可在这里重读")
-                                tab == 2 && counts.isEmpty() -> RssNotice("尚未获取文章", "刷新全部", ::refresh)
-                                tab == 2 -> RssNotice("暂时没有未读文章")
-                                else -> RssNotice("刷新订阅，看看最近的文章", "刷新全部", ::refresh)
-                            }
+                    if (working) InkRipple() else Bubble(R.drawable.ic_refresh_black_24dp, "刷新全部") { refresh() }
+                }
+                if (message.isNotEmpty() && !working) Text(message, Modifier.padding(top = 8.dp), color = Jade, fontSize = 13.sp)
+                val pull = rememberPullToRefreshState()
+                Box(Modifier.fillMaxSize().pullToRefresh(isRefreshing = working, state = pull,
+                    onRefresh = ::refresh)) {
+                    ArticleList(visible, state, gridState, waterfallState, 0, openArticle, footer = {
+                        if (visible.isEmpty() && !working) RssNotice(
+                            if (query.isNotBlank()) "没有匹配的文章" else "暂时没有文章", "刷新全部", ::refresh)
+                    }, showFooter = visible.isEmpty() && !working)
+                    if (pull.distanceFraction > 0f && !working) InkRipple(Modifier.align(Alignment.TopCenter).size(28.dp),
+                        pull.distanceFraction.coerceAtMost(1f))
+                }
+            }
+        }
+    }
+    sourceAction?.let { source ->
+        SubscriptionSourceActions(source, close = { sourceAction = null },
+            onVariablesChanged = {
+                if (selected == source.sourceUrl) selected = null
+                states.removeState("feed:" + source.sourceUrl)
+                sourceAction = null
+            }, edit = { sourceAction = null; editing = source },
+            remove = { sourceAction = null; removing = source },
+            pin = {
+                sourceAction = null
+                scope.launch(Dispatchers.IO) {
+                    appDb.runInTransaction {
+                        val ordered = dao.all
+                        (ordered.filter { it.sourceUrl == source.sourceUrl } +
+                            ordered.filterNot { it.sourceUrl == source.sourceUrl }).forEachIndexed { index, item ->
+                            dao.setOrder(item.sourceUrl, index)
                         }
                     }
                 }
-                if (pull.distanceFraction > 0f && !working) InkRipple(Modifier.align(Alignment.TopCenter).size(28.dp),
-                    pull.distanceFraction.coerceAtMost(1f))
-            }
-        }
+            }, toggle = {
+                sourceAction = null
+                scope.launch(Dispatchers.IO) { dao.enable(source.sourceUrl, !source.enabled) }
+            })
     }
     editing?.let { source ->
         FeedEditor(host, source, close = { editing = null }, remove = { editing = null; removing = source })
@@ -184,10 +241,12 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
         val source = sources.find { it.sourceUrl == from && it.enabled }
         val starred = stars.any { it.origin == from && it.link == href }
         article?.let { row ->
-            // New articles always open in water-ink reading. Both system Back and
-            // the reader toolbar return from web mode before closing the article.
-            var webMode by remember(from, href) { mutableStateOf(false) }
-            Dialog(onDismissRequest = { if (webMode) webMode = false else link = null },
+            // Rule/website subscriptions favor the webpage reader, while standard feeds
+            // keep the native reader. Both modes remain available; scripts require opt-in.
+            var webMode by rememberSaveable(from, href) {
+                mutableStateOf(subscriptionStartsInWeb(source, row))
+            }
+            Dialog(onDismissRequest = { link = null },
                 properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
                 ArticlePage(host, row, source, starred, { link = null }, webMode, { webMode = it }) { copy ->
                     scope.launch(Dispatchers.IO) {
@@ -203,27 +262,55 @@ internal fun RssPage(host: MainActivity, back: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 private fun SubscriptionList(sources: List<RssSource>, totals: Map<String, RssCount>,
-                             state: LazyListState, query: String, edit: (RssSource) -> Unit,
+                             state: LazyListState, gridState: LazyGridState, grid: Boolean, query: String,
+                             edit: (RssSource) -> Unit, manage: (RssSource) -> Unit,
                              remove: (RssSource) -> Unit, reorder: (List<RssSource>) -> Unit,
                              open: (RssSource) -> Unit) {
     var group by rememberSaveable { mutableStateOf("") }
-    val groups = sources.map { it.sourceGroup.orEmpty().ifBlank { "未分组" } }.distinct()
+    val groups = sources.flatMap { subscriptionGroups(it) }.distinct().sorted()
     var order by remember(sources.map { it.sourceUrl }) { mutableStateOf(sources.map { it.sourceUrl }) }
     val indexByUrl = sources.associateBy { it.sourceUrl }
     val visible = order.mapNotNull(indexByUrl::get).filter {
-        (group !in groups || group == it.sourceGroup.orEmpty().ifBlank { "未分组" }) &&
+        (group !in groups || group in subscriptionGroups(it)) &&
             (it.getDisplayNameGroup().contains(query, true) || it.sourceUrl.contains(query, true))
     }
     val latest by rememberUpdatedState(visible)
     Column {
-        if (groups.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
+        if (groups.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
             (listOf("") + groups).forEach { label ->
-                TextButton({ group = label; state.requestScrollToItem(0) }) {
+                TextButton({ group = label; state.requestScrollToItem(0); gridState.requestScrollToItem(0) }) {
                     Text(label.ifBlank { "全部分组" }, color = if (group == label) Jade else Ink.copy(.65f))
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), state,
+        if (grid) {
+            LazyVerticalGrid(GridCells.Adaptive(80.dp), Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+                state = gridState, contentPadding = PaddingValues(vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    if (sources.isEmpty()) RssNotice("导入或添加内容源，开始浏览", "添加订阅源") { edit(RssSource()) }
+                    else RssNotice("没有匹配的订阅源")
+                }
+                items(visible, key = { it.sourceUrl }) { source ->
+                    GlassPane(Modifier.fillMaxWidth(), 18.dp, dark = isSystemInDarkTheme()) {
+                        Column(Modifier.fillMaxWidth().combinedClickable(onClick = { open(source) },
+                            onLongClickLabel = "管理订阅源", onLongClick = { manage(source) })
+                            .padding(horizontal = 5.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(48.dp)) {
+                                FeedImage(source.sourceIcon, Modifier.fillMaxSize())
+                                if (!source.enabled) Box(Modifier.align(Alignment.BottomEnd)
+                                    .size(10.dp).background(Ink.copy(.6f), RoundedCornerShape(5.dp)))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(source.sourceName.ifBlank { source.sourceUrl }, color = Ink.copy(if (source.enabled) 1f else .55f),
+                                maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                }
+            }
+        } else LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), state,
             contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(InkGlass.rowGap.dp)) {
             if (visible.isEmpty()) item {
                 if (sources.isEmpty()) RssNotice("添加一个订阅，开始阅读", "添加订阅") { edit(RssSource()) }
@@ -243,7 +330,7 @@ private fun SubscriptionList(sources: List<RssSource>, totals: Map<String, RssCo
                 }, modifier = Modifier.animateItem()) {
                     GlassPane(Modifier.fillMaxWidth(), InkGlass.rowRadius.dp) {
                         Row(Modifier.fillMaxWidth().combinedClickable(onClick = { open(source) },
-                            onLongClickLabel = "编辑订阅", onLongClick = { edit(source) })
+                            onLongClickLabel = "管理订阅源", onLongClick = { manage(source) })
                             .padding(start = 13.dp, top = 8.dp, bottom = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             FeedImage(source.sourceIcon, Modifier.size(34.dp))
@@ -283,7 +370,7 @@ private fun SubscriptionList(sources: List<RssSource>, totals: Map<String, RssCo
                                         }
                                     }
                                 }.padding(12.dp), tint = Ink.copy(.5f))
-                            else IconButton({ edit(source) }) { Icon(painterResource(R.drawable.ic_more), "管理订阅", tint = Ink) }
+                            else IconButton({ manage(source) }) { Icon(painterResource(R.drawable.ic_more), "管理订阅", tint = Ink) }
                         }
                     }
                 }
@@ -339,97 +426,358 @@ internal fun RssNotice(message: String, action: String? = null, click: () -> Uni
     }
 }
 
+internal fun subscriptionGroups(source: RssSource): List<String> =
+    source.sourceGroup.orEmpty().splitNotBlank(AppPattern.splitGroupRegex).map { it.trim() }
+        .filter { it.isNotEmpty() }.distinct().ifEmpty { listOf("未分组") }
+
 @Composable
-private fun FeedPage(source: RssSource, back: () -> Unit, open: (RssArticle) -> Unit) {
-    val sortStates = rememberSaveableStateHolder()
-    var categories by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-    var index by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(source) {
-        categories = source.sortUrls().ifEmpty { listOf("" to source.sourceUrl) }
+private fun SubscriptionSourceActions(source: RssSource, close: () -> Unit, edit: () -> Unit,
+                                      remove: () -> Unit, pin: () -> Unit, toggle: () -> Unit,
+                                      onVariablesChanged: () -> Unit) {
+    var variablePage by remember { mutableStateOf(false) }
+    var variable by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(variablePage) {
+        if (!variablePage) return@LaunchedEffect
+        try {
+            variable = withContext(Dispatchers.IO) { source.getVariable() }
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            error = true
+        }
     }
-    PageFrame("订阅文章", back) {
-        Text(source.sourceName, color = Ink, fontWeight = FontWeight.Bold, fontSize = 20.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis)
+    InkSheet({ if (!saving) { if (variablePage) variablePage = false else close() } }) {
+        if (variablePage) {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("订阅源变量", color = Ink, fontSize = 21.sp)
+                Text(source.variableComment.orEmpty().ifBlank { "由当前订阅规则读取，仅应用于此源。" },
+                    color = Ink.copy(.65f), fontSize = 13.sp)
+                variable?.let { value -> InkInput(value, "变量内容", lines = 5) { variable = it } } ?: InkRipple()
+                if (error) Text("保存失败，请重试", color = MaterialTheme.colorScheme.error)
+            }
+            InkSheetFooter {
+                InkSheetPrimaryAction("保存变量", {
+                    val value = variable ?: return@InkSheetPrimaryAction
+                    saving = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                source.setVariable(value.takeIf { it.isNotBlank() })
+                                source.removeSortCache()
+                            }
+                            onVariablesChanged()
+                        } catch (_: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            error = true
+                        } finally { saving = false }
+                    }
+                }, Modifier.fillMaxWidth(), enabled = !saving && variable != null)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(source.sourceName.ifBlank { source.sourceUrl }, color = Ink, fontSize = 21.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(subscriptionGroups(source).joinToString(" · "), color = Jade, fontSize = 13.sp)
+                SettingsLink("编辑订阅源", R.drawable.ic_edit, "分类、规则、登录、调试") { edit() }
+                SettingsLink("订阅源变量", R.drawable.ic_edit, "规则使用的自定义变量") { variablePage = true }
+                SettingsLink("移到最前", R.drawable.ic_baseline_sort_24) { pin() }
+                SettingsLink(if (source.enabled) "停用此源" else "启用此源", R.drawable.ic_bottom_rss_feed_e) { toggle() }
+                TextButton(remove, Modifier.fillMaxWidth()) { Text("删除订阅源", color = MaterialTheme.colorScheme.error) }
+            }
+            InkSheetFooter { InkSheetPrimaryAction("完成", close, Modifier.fillMaxWidth()) }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SubscriptionFavorites(stars: List<RssStar>, open: (RssArticle) -> Unit) {
+    var group by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selected by remember { mutableStateOf<RssStar?>(null) }
+    var newGroup by remember { mutableStateOf("") }
+    var remove by remember { mutableStateOf<RssStar?>(null) }
+    val groups = stars.map { it.group }.distinct().sorted()
+    val state = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val waterfallState = rememberLazyStaggeredGridState()
+    val scope = rememberCoroutineScope()
+    SourceSearchField(query, "搜索收藏") { query = it; state.requestScrollToItem(0) }
+    if (groups.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
+        (listOf("") + groups).forEach { label ->
+            TextButton({ group = label; state.requestScrollToItem(0) }) {
+                Text(label.ifBlank { "全部收藏" }, color = if (group == label) Jade else Ink.copy(.65f))
+            }
+        }
+    }
+    val visible = stars.filter { (group !in groups || it.group == group) && it.title.contains(query.trim(), true) }
+    ArticleList(visible.map { it.toRssArticle() }, state, gridState, waterfallState, 0, open,
+        manage = { article ->
+            selected = visible.find { it.origin == article.origin && it.link == article.link }
+            newGroup = selected?.group.orEmpty()
+        }, footer = { RssNotice(if (stars.isEmpty()) "收藏的内容会显示在这里" else "没有匹配的收藏") },
+        showFooter = visible.isEmpty())
+    selected?.let { row ->
+        InkSheet({ selected = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(row.title.ifBlank { row.link }, color = Ink, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                InkInput(newGroup, "收藏分组") { newGroup = it }
+                if (groups.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    groups.forEach { value -> TextButton({ newGroup = value }) { Text(value, color = Jade) } }
+                }
+            }
+            InkSheetFooter {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InkSheetSecondaryAction("取消收藏", { selected = null; remove = row }, Modifier.weight(1f))
+                    InkSheetPrimaryAction("保存分组", {
+                        val target = newGroup.trim().ifBlank { "默认分组" }
+                        selected = null
+                        scope.launch(Dispatchers.IO) {
+                            appDb.runInTransaction {
+                                val dao = appDb.rssStarDao
+                                dao.get(row.origin, row.link)?.let { dao.update(it.copy(group = target)) }
+                            }
+                        }
+                    }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+    remove?.let { row ->
+        InkConfirm("取消收藏", "将此内容从收藏中移除？", "移除", { remove = null }) {
+            remove = null
+            scope.launch(Dispatchers.IO) { appDb.rssStarDao.delete(row.origin, row.link) }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FeedPage(source: RssSource, back: () -> Unit, open: (RssArticle) -> Unit, manage: () -> Unit) {
+    var categories by remember(source.sourceUrl, source.lastUpdateTime) {
+        mutableStateOf<List<Pair<String, String>>>(emptyList())
+    }
+    val sortStates = rememberSaveableStateHolder()
+    var layout by rememberSaveable(source.sourceUrl, source.articleStyle) {
+        mutableIntStateOf(source.articleStyle.takeIf { it in 0..3 } ?: 0)
+    }
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    LaunchedEffect(source.sourceUrl, source.lastUpdateTime) {
+        categories = source.sortUrls().ifEmpty { listOf("" to source.sourceUrl) }.distinct()
+    }
+    PageFrame(source.sourceName.ifBlank { "订阅内容" }, back) {
         if (categories.isEmpty()) {
             InkRipple()
             return@PageFrame
         }
-        if (categories.size > 1) Row(Modifier.horizontalScroll(rememberScrollState())) {
-            categories.forEachIndexed { i, category ->
-                TextButton({ index = i }) { Text(category.first.ifBlank { "全部" }, color = if (index == i) Jade else Ink) }
+        val pager = rememberPagerState(pageCount = { categories.size })
+        val tabs = rememberScrollState()
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("内容浏览", Modifier.weight(1f), color = Jade, fontSize = 13.sp)
+            Box {
+                Bubble(if (layout == 0) R.drawable.ic_shelf_list else R.drawable.ic_view_quilt, "内容布局") { menu = true }
+                if (menu) InkSheet({ menu = false }) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                        Text("内容布局", color = Ink, fontSize = 20.sp)
+                        PersonalTabs(listOf("列表", "大图", "双列", "瀑布流"), layout, { value ->
+                            layout = value
+                            menu = false
+                            scope.launch(Dispatchers.IO) { appDb.rssSourceDao.setArticleStyle(source.sourceUrl, value) }
+                        }, Modifier.fillMaxWidth())
+                    }
+                    InkSheetFooter { InkSheetPrimaryAction("完成", { menu = false }, Modifier.fillMaxWidth()) }
+                }
+            }
+            Bubble(R.drawable.ic_more, "管理此订阅源", manage)
+        }
+        if (categories.size > 1) {
+            Row(Modifier.horizontalScroll(tabs)) {
+                categories.forEachIndexed { index, category ->
+                    val focus = remember { BringIntoViewRequester() }
+                    LaunchedEffect(pager.currentPage) {
+                        if (pager.currentPage == index) focus.bringIntoView()
+                    }
+                    TextButton({ scope.launch { pager.animateScrollToPage(index) } }, Modifier.bringIntoViewRequester(focus)) {
+                        Text(category.first.ifBlank { "全部" },
+                            color = if (pager.currentPage == index) Jade else Ink.copy(.65f),
+                            fontWeight = if (pager.currentPage == index) FontWeight.SemiBold else FontWeight.Normal)
+                    }
+                }
             }
         }
-        val (sort, url) = categories.getOrElse(index) { categories.first() }
-        sortStates.SaveableStateProvider(sort + "\n" + url) {
-            val snapshot by remember { appDb.rssArticleDao.flowByOriginSort(source.sourceUrl, sort)
-                .map { RssSnapshot(it) } }.collectAsStateWithLifecycle(RssSnapshot(emptyList()))
-            val articles = snapshot.rows
-            val state = rememberLazyListState()
-            var request by remember { mutableStateOf<FeedRequest?>(null) }
-            var visited by rememberSaveable { mutableStateOf(false) }
-            var next by rememberSaveable { mutableStateOf<String?>(null) }
-            var loading by remember { mutableStateOf(true) }
-            var error by remember { mutableStateOf(false) }
-            var lastPage by rememberSaveable { mutableIntStateOf(1) }
-            LaunchedEffect(request) {
-                if (request == null && visited) { loading = false; return@LaunchedEffect }
-                val task = request ?: FeedRequest(url, 1)
-                loading = true
-                error = false
-                try {
-                    next = withContext(Dispatchers.IO) { refreshFeed(source, sort, task) }
-                    visited = true
-                    lastPage = task.page
-                    if (request != null && task.page == 1) state.scrollToItem(0)
-                } catch (e: Exception) {
-                    currentCoroutineContext().ensureActive()
-                    error = true
-                } finally { loading = false }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${articles.size} 篇 · ${articles.count { !it.read }} 篇未读", Modifier.weight(1f), color = Jade)
-                if (loading) InkRipple()
-                else Bubble(R.drawable.ic_refresh_black_24dp, "刷新文章") {
-                    request = FeedRequest(url, 1, (request?.revision ?: 0) + 1)
-                }
-            }
-            ArticleList(articles, state, open) {
-                if (error) item {
-                    RssNotice(if (articles.isEmpty()) "加载失败，请检查网络、订阅地址或解析规则" else "加载失败，已保留已有文章",
-                        "重试") { request = (request ?: FeedRequest(url, 1)).copy(revision = (request?.revision ?: 0) + 1) }
-                } else if (!loading) next?.let { more ->
-                    item { TextButton({ request = FeedRequest(more, lastPage + 1) }, Modifier.fillMaxWidth()) {
-                        Text("加载更多", color = Jade)
-                    } }
-                }
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(),
+            key = { index -> categories[index].let { it.first + "\n" + it.second } }) { index ->
+            val (sort, url) = categories[index]
+            sortStates.SaveableStateProvider(sort + "\n" + url) {
+                CategoryFeed(source, sort, url, layout, pager.settledPage == index, open)
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-private fun ArticleList(articles: List<RssArticle>, state: LazyListState, open: (RssArticle) -> Unit,
-                        footer: LazyListScope.() -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), state,
+private fun CategoryFeed(source: RssSource, sort: String, url: String, layout: Int, active: Boolean,
+                         open: (RssArticle) -> Unit) {
+    val snapshot by remember(source.sourceUrl, sort) { appDb.rssArticleDao.flowByOriginSort(source.sourceUrl, sort)
+        .map { RssSnapshot(it) } }.collectAsStateWithLifecycle(RssSnapshot(emptyList()))
+    val articles = snapshot.rows
+    val state = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val waterfallState = rememberLazyStaggeredGridState()
+    var requestUrl by rememberSaveable { mutableStateOf(url) }
+    var requestPage by rememberSaveable { mutableIntStateOf(1) }
+    var revision by rememberSaveable { mutableIntStateOf(0) }
+    var pending by rememberSaveable { mutableStateOf(true) }
+    var next by rememberSaveable { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf(false) }
+    var lastPage by rememberSaveable { mutableIntStateOf(1) }
+    fun submit(address: String, page: Int) {
+        if (loading || pending) return
+        requestUrl = address
+        requestPage = page
+        error = false
+        pending = true
+        revision++
+    }
+    LaunchedEffect(active, pending, revision, source.lastUpdateTime) {
+        if (!active || !pending) return@LaunchedEffect
+        loading = true
+        error = false
+        try {
+            val task = FeedRequest(requestUrl, requestPage, revision)
+            next = withContext(Dispatchers.IO) { refreshFeed(source, sort, task) }
+            lastPage = task.page
+            if (task.page == 1 && revision > 0) {
+                // Inactive layout states have no measure pass yet; never suspend
+                // waiting for an uncomposed grid or list.
+                state.requestScrollToItem(0)
+                gridState.requestScrollToItem(0)
+                waterfallState.requestScrollToItem(0)
+            }
+            pending = false
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            error = true
+            pending = false
+        } finally { loading = false }
+    }
+    // Only a user scroll near the end may trigger another page; never eagerly
+    // traverse all pages of an unvisited category or retry a failed request in a loop.
+    val lastVisible = when (layout) {
+        2 -> gridState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+        3 -> waterfallState.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+        else -> state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+    }
+    val scrolling = when (layout) {
+        2 -> gridState.isScrollInProgress
+        3 -> waterfallState.isScrollInProgress
+        else -> state.isScrollInProgress
+    }
+    val more = next
+    val nearEnd = articles.isNotEmpty() && lastVisible >= (articles.size - 3).coerceAtLeast(0)
+    LaunchedEffect(active, scrolling, nearEnd, pending, error, more) {
+        if (shouldLoadMoreSubscription(active, scrolling, nearEnd, pending || loading, error, more) && more != null)
+            submit(more, lastPage + 1)
+    }
+    val refreshing = active && pending
+    val pull = rememberPullToRefreshState()
+    Column(Modifier.fillMaxSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("${articles.size} 条内容", Modifier.weight(1f), color = Jade, fontSize = 13.sp)
+            if (refreshing) InkRipple() else Bubble(R.drawable.ic_refresh_black_24dp, "刷新内容") { submit(url, 1) }
+        }
+        Box(Modifier.fillMaxSize().pullToRefresh(isRefreshing = refreshing, state = pull, enabled = active,
+            onRefresh = { submit(url, 1) })) {
+            ArticleList(articles, state, gridState, waterfallState, layout, open,
+                footer = {
+                    when {
+                        error -> RssNotice(if (articles.isEmpty()) "加载失败，请检查网络、订阅地址或解析规则" else "加载失败，已保留已有内容",
+                            "重试") { submit(requestUrl, requestPage) }
+                        refreshing -> Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.Center) { InkRipple() }
+                        more != null -> TextButton({ submit(more, lastPage + 1) }, Modifier.fillMaxWidth()) {
+                            Text("加载更多", color = Jade)
+                        }
+                        articles.isEmpty() -> RssNotice("暂时没有内容", "刷新") { submit(url, 1) }
+                    }
+                }, showFooter = error || refreshing || more != null || articles.isEmpty())
+            if (pull.distanceFraction > 0f && !refreshing) InkRipple(Modifier.align(Alignment.TopCenter).size(28.dp),
+                pull.distanceFraction.coerceAtMost(1f))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ArticleList(articles: List<RssArticle>, state: LazyListState, gridState: LazyGridState,
+                        waterfallState: LazyStaggeredGridState, layout: Int, open: (RssArticle) -> Unit, manage: ((RssArticle) -> Unit)? = null,
+                        footer: @Composable () -> Unit, showFooter: Boolean) {
+    if (layout == 3) {
+        LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2), Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+            state = waterfallState, contentPadding = PaddingValues(vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 10.dp) {
+            items(articles, key = { "${it.origin.length}:${it.origin}${it.link}" }) { article ->
+                SubscriptionArticleCard(article, layout, open, manage)
+            }
+            if (showFooter) item(span = StaggeredGridItemSpan.FullLine) { footer() }
+        }
+    } else if (layout == 2) {
+        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+            state = gridState, contentPadding = PaddingValues(vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(articles, key = { "${it.origin.length}:${it.origin}${it.link}" }) { article ->
+                SubscriptionArticleCard(article, layout, open, manage)
+            }
+            if (showFooter) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
+        }
+    } else LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), state,
         contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(InkGlass.rowGap.dp)) {
         items(articles, key = { "${it.origin.length}:${it.origin}${it.link}" }) { article ->
-            GlassPane(Modifier.fillMaxWidth(), InkGlass.rowRadius.dp, dark = isSystemInDarkTheme()) {
-                Row(Modifier.fillMaxWidth().inkClick { open(article) }.padding(horizontal = InkGlass.rowInset.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!article.image.isNullOrBlank()) {
-                        FeedImage(article.image, Modifier.size(56.dp))
-                        Spacer(Modifier.width(12.dp))
-                    }
-                    Column(Modifier.weight(1f)) {
-                    Text(article.title.ifBlank { article.link }, color = Ink.copy(if (article.read) .62f else 1f),
-                        fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(if (article.read) "已读" else null, article.pubDate,
-                        article.origin.toHttpUrlOrNull()?.host).joinToString(" · "),
-                        Modifier.padding(top = 4.dp), color = if (article.read) Ink.copy(.6f) else Jade, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            SubscriptionArticleCard(article, layout, open, manage)
         }
-        footer()
+        if (showFooter) item { footer() }
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SubscriptionArticleCard(article: RssArticle, layout: Int, open: (RssArticle) -> Unit,
+                                    manage: ((RssArticle) -> Unit)?) {
+    val click = Modifier.fillMaxWidth().combinedClickable(onClick = { open(article) },
+        onLongClick = manage?.let { { it(article) } })
+    GlassPane(Modifier.fillMaxWidth(), InkGlass.rowRadius.dp, dark = isSystemInDarkTheme()) {
+        if (layout == 0) {
+            Row(click.padding(horizontal = InkGlass.rowInset.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (!article.image.isNullOrBlank()) {
+                    FeedImage(article.image, Modifier.size(56.dp))
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f)) { SubscriptionArticleLabels(article, 2) }
+            }
+        } else Column(click.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!article.image.isNullOrBlank())
+                FeedImage(article.image, Modifier.fillMaxWidth().aspectRatio(when (layout) { 1 -> 1.85f; 3 -> .85f; else -> 1.25f }))
+            SubscriptionArticleLabels(article, if (layout == 1 || layout == 3) 3 else 2)
+        }
+    }
+}
+
+@Composable
+private fun SubscriptionArticleLabels(article: RssArticle, lines: Int) {
+    Text(article.title.ifBlank { article.link }, color = Ink.copy(if (article.read) .62f else 1f),
+        fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 21.sp,
+        maxLines = lines, overflow = TextOverflow.Ellipsis)
+    Text(listOfNotNull(if (article.read) "已读" else null, article.pubDate,
+        article.origin.toHttpUrlOrNull()?.host).joinToString(" · "),
+        Modifier.padding(top = 4.dp), color = if (article.read) Ink.copy(.6f) else Jade,
+        fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
