@@ -33,9 +33,11 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
     private var speakJob: Coroutine<*>? = null
     private val speakGeneration = java.util.concurrent.atomic.AtomicLong()
     private val speechQueueLock = Any()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastRangeStart = 0
     private fun makeUtteranceId(generation: Long, index: Int) = "${AppConst.APP_TAG}$generation:$index"
     private fun currentUtterance(id: String?) =
-        if (!pause && ownsSpeechPlayback()) queuedUtteranceIndex(
+        if (!pause && queueReady() && ownsSpeechPlayback()) queuedUtteranceIndex(
             id, "${AppConst.APP_TAG}${speakGeneration.get()}:", nowSpeak, contentList.size
         ) else null
 
@@ -43,11 +45,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
     // punctuation. Align to the actual queued utterance, not just the whole paragraph.
     private fun alignUtterance(id: String?): Boolean {
         val index = currentUtterance(id) ?: return false
-        while (nowSpeak < index) {
-            readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
-            paragraphStartPos = 0
-            nowSpeak++
-        }
+        if (nowSpeak != index) setCue(index)
         return true
     }
     private val TAG = "TTSReadAloudService"
@@ -94,7 +92,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
             textToSpeech?.let {
                 it.setOnUtteranceProgressListener(ttsUtteranceListener)
                 ttsInitFinish = true
-                if (!pause) play()
+                if (shouldPlay()) play()
             }
         } else {
             pauseReadAloud()
@@ -104,7 +102,7 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
 
     @Synchronized
     override fun play() {
-        if (!ttsInitFinish) return
+        if (!ttsInitFinish || !queueReady()) return
         if (!requestFocus()) return
         if (contentList.isEmpty()) {
             AppLog.putDebug("朗读列表为空")
@@ -114,6 +112,9 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         super.play()
         MediaHelp.playSilentSound(this@TTSReadAloudService)
         val generation = speakGeneration.incrementAndGet()
+        val first = nowSpeak
+        val offset = paragraphStartPos
+        lastRangeStart = offset
         speakJob?.cancel()
         speakJob = execute {
             LogUtils.d(TAG, "朗读列表大小 ${contentList.size}")
@@ -121,11 +122,11 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
             val tts = textToSpeech ?: throw NoStackTraceException("tts is null")
             val contentList = contentList
             var isAddedText = false
-            for (i in nowSpeak until contentList.size) {
+            for (i in first until contentList.size) {
                 ensureActive()
                 var text = contentList[i]
-                if (paragraphStartPos > 0 && i == nowSpeak) {
-                    text = text.substring(paragraphStartPos)
+                if (offset > 0 && i == first) {
+                    text = text.drop(offset)
                 }
                 if (text.matches(AppPattern.notReadAloudRegex)) {
                     continue
@@ -201,6 +202,16 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
      * 暂停朗读
      */
     override fun pauseReadAloud(abandonFocus: Boolean) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            mainHandler.post { pauseReadAloud(abandonFocus) }
+            return
+        }
+        if (!pause && queueReady() && nowSpeak in contentList.indices) {
+            // TTS onRangeStart is optional; on engines without it resume from
+            // this sentence rather than replaying the page/paragraph.
+            setCue(nowSpeak, lastRangeStart)
+            upTtsProgress(readAloudNumber)
+        }
         super.pauseReadAloud(abandonFocus)
         try { playStop() } finally { releaseSpeechPlayback() }
     }
@@ -209,7 +220,11 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
      * 恢复朗读
      */
     override fun resumeReadAloud() {
-        if (!requestFocus()) return
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            mainHandler.post { resumeReadAloud() }
+            return
+        }
+        if (deferResumeWhileLoading() || !requestFocus()) return
         super.resumeReadAloud()
         play()
     }
@@ -222,69 +237,54 @@ class TTSReadAloudService : BaseReadAloudService(), TextToSpeech.OnInitListener 
         private val TAG = "TTSUtteranceListener"
 
         override fun onStart(s: String) {
-            if (!alignUtterance(s)) return
-            LogUtils.d(TAG, "onStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$s")
-            textChapter?.let {
-                if (pageIndex + 1 < it.pageSize
-                    && readAloudNumber + 1 > it.getReadLength(pageIndex + 1)
-                ) {
-                    pageIndex++
-                    ReadBook.moveToNextPage()
-                }
-                upTtsProgress(readAloudNumber + 1)
+            mainHandler.post {
+                if (!alignUtterance(s)) return@post
+                lastRangeStart = paragraphStartPos
+                upTtsProgress(readAloudNumber)
             }
         }
 
         override fun onDone(s: String) {
-            if (!alignUtterance(s)) return
-            LogUtils.d(TAG, "onDone utteranceId:$s")
-            nextParagraph(completed = true)
+            mainHandler.post {
+                if (!alignUtterance(s)) return@post
+                nextParagraph(completed = true)
+            }
         }
 
         override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-            super.onRangeStart(utteranceId, start, end, frame)
-            if (currentUtterance(utteranceId) != nowSpeak) return
-            val msg =
-                "onRangeStart nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId start:$start end:$end frame:$frame"
-            LogUtils.d(TAG, msg)
-            textChapter?.let {
-                if (pageIndex + 1 < it.pageSize
-                    && readAloudNumber + start > it.getReadLength(pageIndex + 1)
-                ) {
-                    pageIndex++
-                    ReadBook.moveToNextPage()
-                    upTtsProgress(readAloudNumber + start)
-                }
+            mainHandler.post {
+                if (currentUtterance(utteranceId) != nowSpeak) return@post
+                lastRangeStart = (paragraphStartPos + start).coerceIn(0,
+                    contentList[nowSpeak].lastIndex.coerceAtLeast(0))
+                val absolute = readAloudNumber + start
+                val chapter = textChapter ?: return@post
+                if (chapter.getPageIndexByCharIndex(absolute) != pageIndex) upTtsProgress(absolute)
             }
         }
 
         override fun onError(utteranceId: String?, errorCode: Int) {
-            if (!alignUtterance(utteranceId)) return
-            LogUtils.d(
-                TAG,
-                "onError nowSpeak:$nowSpeak pageIndex:$pageIndex utteranceId:$utteranceId errorCode:$errorCode"
-            )
-            nextParagraph(completed = false)
+            mainHandler.post {
+                if (!alignUtterance(utteranceId)) return@post
+                LogUtils.d(TAG, "onError nowSpeak:$nowSpeak utteranceId:$utteranceId errorCode:$errorCode")
+                nextParagraph(completed = false)
+            }
         }
 
         private fun nextParagraph(completed: Boolean) {
-            //跳过全标点段落
-            do {
-                readAloudNumber += contentList[nowSpeak].length + 1 - paragraphStartPos
-                paragraphStartPos = 0
-                nowSpeak++
-                if (nowSpeak >= contentList.size) {
-                    if (completed) completeChapter() else nextChapter()
-                    return
-                }
-            } while (contentList[nowSpeak].matches(AppPattern.notReadAloudRegex))
+            val next = (nowSpeak + 1 until contentList.size).firstOrNull {
+                !contentList[it].matches(AppPattern.notReadAloudRegex)
+            }
+            if (next == null) {
+                if (completed) completeChapter() else nextChapter()
+            } else {
+                setCue(next)
+                lastRangeStart = 0
+            }
         }
 
         @Deprecated("Deprecated in Java")
         override fun onError(s: String) {
-            if (!alignUtterance(s)) return
-            LogUtils.d(TAG, "onError nowSpeak:$nowSpeak pageIndex:$pageIndex s:$s")
-            nextParagraph(completed = false)
+            onError(s, TextToSpeech.ERROR)
         }
 
     }

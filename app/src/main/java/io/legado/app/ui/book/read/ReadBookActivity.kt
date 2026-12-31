@@ -338,7 +338,7 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
             justInitData = true
         } else {
             //web端阅读时，app处于阅读界面，本地记录会覆盖web保存的进度，在此处恢复
-            ReadBook.webBookProgress?.let {
+            ReadBook.webBookProgress?.takeUnless { BaseReadAloudService.isRun }?.let {
                 ReadBook.setProgress(it)
                 ReadBook.webBookProgress = null
             }
@@ -351,7 +351,7 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
         networkChangedListener.register()
         networkChangedListener.onNetworkChanged = {
             // 当网络是可用状态且无需初始化时同步进度（初始化中已有同步进度逻辑）
-            if (AppConfig.syncBookProgressPlus && NetworkUtils.isAvailable() && !justInitData && ReadBook.inBookshelf) {
+            if (AppConfig.syncBookProgressPlus && NetworkUtils.isAvailable() && !justInitData && ReadBook.inBookshelf && !BaseReadAloudService.isRun) {
                 ReadBook.syncProgress({ progress -> sureNewProgress(progress) })
             }
         }
@@ -1418,7 +1418,7 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
 
             BaseReadAloudService.pause -> {
                 val scrollPageAnim = ReadBook.pageAnim() == 3
-                if (scrollPageAnim && pageChanged) {
+                if (scrollPageAnim && pageChanged && !BaseReadAloudService.matchesReadingPosition()) {
                     pageChanged = false
                     val pos = binding.readView.getReadAloudPos()
                     if (pos != null) {
@@ -1715,20 +1715,6 @@ class ReadBookActivity : BaseReadBookActivity(), ReaderAppearanceHost,
                     if (page != null) {
                         page.removePageAloudSpan()
                         readView.upContent(resetPageOffset = false)
-                    }
-                }
-            }
-        }
-        observeEventSticky<Int>(EventBus.TTS_PROGRESS) { chapterStart ->
-            lifecycleScope.launch(IO) {
-                if (BaseReadAloudService.isPlay()) {
-                    ReadBook.curTextChapter?.let { textChapter ->
-                        ReadBook.durChapterPos = chapterStart
-                        val pageIndex = ReadBook.durPageIndex
-                        val aloudSpanStart = chapterStart - textChapter.getReadLength(pageIndex)
-                        textChapter.getPage(pageIndex)
-                            ?.upPageAloudSpan(aloudSpanStart)
-                        upContent()
                     }
                 }
             }

@@ -49,7 +49,7 @@ internal fun ReadingSample(layout: ReadBookConfig.Config, justify: Boolean = Rea
             value = withContext(Dispatchers.IO) { ChapterProvider.previewTypeface(layout.textFont, systemFace) }
         }
     }
-    val paints = remember(typeface, layout.textSize, layout.titleSize, layout.textBold, layout.letterSpacing,
+    val paints = remember(typeface, layout.textSize, layout.titleSize, layout.textBold, layout.textWeight, layout.letterSpacing,
         layout.titleFace, layout.titleCustomFont) { ChapterProvider.previewPaints(typeface, layout) }
     val density = LocalDensity.current
     val titleHeight = with(density) { paints.first.textHeight.toSp().value }
@@ -85,11 +85,19 @@ internal fun ReadingSample(layout: ReadBookConfig.Config, justify: Boolean = Rea
             top = layout.paddingTop.coerceIn(0, 200).dp, bottom = layout.paddingBottom.coerceIn(0, 100).dp)) {
             if (layout.titleMode != 2) {
                 Spacer(Modifier.height(layout.titleTopSpacing.coerceAtLeast(0).dp))
+                var titleCenter by remember(layout.titleMode) { mutableFloatStateOf(.5f) }
                 Text("第十二章  雾里行舟", Modifier.fillMaxWidth(), style = title,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { result ->
+                        if (result.lineCount > 0 && result.size.width > 0) {
+                            val line = result.lineCount - 1
+                            titleCenter = ((result.getLineLeft(line) + result.getLineRight(line)) /
+                                (2f * result.size.width)).coerceIn(0f, 1f)
+                        }
+                    })
                 if (layout.inkTitle) {
-                    Text("━━ • ━━", Modifier.fillMaxWidth(), style = TextStyle(
-                        brush = slot(2), fontSize = 11.sp, textAlign = TextAlign.Center))
+                    TitleDecorationPreview(TitleDecorationStyle.fromId(layout.inkTitleStyle),
+                        scheme.colors(2, palette), colorConfig.currentLettering != null,
+                        Modifier.fillMaxWidth(), centerFraction = titleCenter)
                 }
                 Spacer(Modifier.height(layout.titleBottomSpacing.coerceAtLeast(0).dp + paragraphGap))
             }

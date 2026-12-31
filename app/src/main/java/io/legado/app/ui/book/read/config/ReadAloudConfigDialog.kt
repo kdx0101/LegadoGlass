@@ -72,6 +72,17 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         SpeakEngineDialog.CallBack,
         SharedPreferences.OnSharedPreferenceChangeListener {
 
+        // Permission is requested only in response to this user-facing switch.
+        private var requestingOverlay = false
+        private val overlayPermission = registerForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+        ) {
+            requestingOverlay = false
+            val allowed = android.os.Build.VERSION.SDK_INT >= 23 &&
+                android.provider.Settings.canDrawOverlays(requireContext())
+            findPreference<SwitchPreference>(PreferKey.listeningOverlay)?.isChecked = allowed
+        }
+
         private val speakEngineSummary: String
             get() {
                 val ttsEngine = ReadAloud.ttsEngine
@@ -89,6 +100,29 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
             addPreferencesFromResource(R.xml.pref_config_aloud)
             preferenceScreen.getPreference(0).title = "播放与音频"
             upSpeakEngineSummary()
+            findPreference<SwitchPreference>(PreferKey.listeningOverlay)?.apply {
+                isEnabled = android.os.Build.VERSION.SDK_INT >= 23
+                if (android.os.Build.VERSION.SDK_INT < 23) summary = "需要 Android 6 及以上系统"
+                setOnPreferenceChangeListener { _, value ->
+                    if (value != true || android.os.Build.VERSION.SDK_INT >= 23 &&
+                        android.provider.Settings.canDrawOverlays(requireContext())) true
+                    else {
+                        if (!requestingOverlay && android.os.Build.VERSION.SDK_INT >= 23) {
+                            runCatching {
+                                requestingOverlay = true
+                                overlayPermission.launch(android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:${requireContext().packageName}")
+                                ))
+                            }.onFailure {
+                                requestingOverlay = false
+                                android.widget.Toast.makeText(requireContext(), "无法打开悬浮窗授权", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        false
+                    }
+                }
+            }
             findPreference<SwitchPreference>(PreferKey.pauseReadAloudWhilePhoneCalls)?.let {
                 it.isEnabled = AppConfig.ignoreAudioFocus
             }
@@ -104,6 +138,10 @@ class ReadAloudConfigDialog : BasePrefDialogFragment() {
         override fun onResume() {
             super.onResume()
             preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(this)
+            if (!requestingOverlay && android.os.Build.VERSION.SDK_INT >= 23 &&
+                !android.provider.Settings.canDrawOverlays(requireContext())) {
+                findPreference<SwitchPreference>(PreferKey.listeningOverlay)?.isChecked = false
+            }
         }
 
         override fun onPause() {

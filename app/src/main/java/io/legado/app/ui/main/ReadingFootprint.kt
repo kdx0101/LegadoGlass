@@ -53,7 +53,7 @@ internal fun ReadingFootprint(host: MainActivity, books: List<Book>, libraryKey:
     PageFrame("阅读足迹", back) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PersonalTabs(listOf("阅读统计", "阅读记录"), tab, { tab = it }, Modifier.weight(1f))
+            PersonalTabs(listOf("阅读统计", "阅读记录", "章节足迹"), tab, { tab = it }, Modifier.weight(1f))
             Bubble(R.drawable.ic_more, "记录管理") { manage = true }
         }
         Spacer(Modifier.height(12.dp))
@@ -64,16 +64,18 @@ internal fun ReadingFootprint(host: MainActivity, books: List<Book>, libraryKey:
                     Spacer(Modifier.height(12.dp))
                 }
                 ReadingDetails(stats, today)
-            } else {
+            } else if (tab == 1) {
                 ReadingHistory(host, books, libraryKey, stats, today, enabled) { manage = true }
+            } else {
+                ChapterHistory(host, today, enabled) { manage = true }
             }
         }
     }
     if (manage) InkSheet({ manage = false }) {
-        SheetTitle("记录管理", "关闭记录后仍保留已有统计和阅读进度。")
+        SheetTitle("记录管理", "关闭记录后仍保留已有统计、章节足迹和阅读进度。")
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("记录阅读时长", Modifier.weight(1f), color = Ink)
+            Text("记录阅读时长与章节足迹", Modifier.weight(1f), color = Ink)
             InkToggle(enabled) {
                 AppConfig.enableReadRecord = it
                 enabled = it
@@ -82,7 +84,7 @@ internal fun ReadingFootprint(host: MainActivity, books: List<Book>, libraryKey:
         SettingRow("清空全部阅读记录", R.drawable.ic_clear_all) { manage = false; clear = true }
     }
     if (clear) InkConfirm("清空全部阅读记录？",
-        "将同时删除累计时长和每日统计。书架和阅读进度不受影响。",
+        "将同时删除累计时长、每日统计与章节足迹。书架和阅读进度不受影响。",
         "删除", { clear = false }) {
         clear = false
         host.lifecycleScope.launch(Dispatchers.IO) { appDb.readRecordDao.clear() }

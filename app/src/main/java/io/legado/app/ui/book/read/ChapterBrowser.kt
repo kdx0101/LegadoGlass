@@ -29,11 +29,16 @@ import io.legado.app.data.entities.BookChapter
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.isLocal
 import io.legado.app.help.config.AppConfig
+import io.legado.app.help.config.LocalConfig
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.main.InkPanel
 import io.legado.app.ui.main.LakeArt
 import kotlinx.coroutines.*
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmark) -> Unit,
     export: (Int) -> Unit, tocRule: () -> Unit, split: () -> Unit, log: () -> Unit,
@@ -70,9 +75,43 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
             source.associate { it.index to it.getDisplayTitle(rules, rules != null) }
         }
     }
-    val rows = remember(chapters, reverse, query, titles) {
-        val filtered = chapters.orEmpty().filter { (titles[it.index] ?: it.title).contains(query, true) }
-        if (reverse) filtered.asReversed() else filtered
+    val groups = remember(chapters) { groupCatalogue(chapters.orEmpty()) { it.isVolume } }
+    val volumeSizes = remember(groups) { groups.mapNotNull { group ->
+        group.header?.let { it.url to group.chapters.size }
+    }.toMap() }
+    val activeVolume = remember(groups, state.index) {
+        groups.firstOrNull { it.header?.index == state.index || it.chapters.any { ch -> ch.index == state.index } }?.header?.url
+    }
+    val latestVolume = groups.lastOrNull()?.header?.url
+    val volumeKey = "catalogueExpanded:${book.bookUrl}"
+    var savedExpanded by remember(book.bookUrl) {
+        mutableStateOf(LocalConfig.getStringSet(volumeKey, null)?.toSet().orEmpty())
+    }
+    var initialized by remember(book.bookUrl) { mutableStateOf(false) }
+    val mandatory = setOfNotNull(activeVolume, if (showLatest) latestVolume else null)
+    val expanded = if (initialized) savedExpanded else savedExpanded + mandatory
+    fun setExpanded(value: Set<String>) {
+        savedExpanded = value
+        LocalConfig.edit().putStringSet(volumeKey, value).apply()
+    }
+    LaunchedEffect(chapters, state.index) {
+        if (chapters != null) {
+            setExpanded((savedExpanded intersect volumeSizes.keys) + mandatory)
+            initialized = true
+        }
+    }
+    fun toggleVolume(volume: String) {
+        setExpanded(if (volume in expanded) expanded - volume else expanded + volume)
+    }
+    val visits by remember(book.bookUrl) {
+        appDb.readRecordDao.chapterVisitsForBook(book.bookUrl)
+    }.collectAsState(initial = emptyList())
+    val visitTimes = remember(visits) { visits.associate { it.chapterUrl to it.lastRead } }
+    val timeFormat = remember { DateTimeFormatter.ofPattern("MM.dd HH:mm").withZone(ZoneId.systemDefault()) }
+    val rows = remember(groups, expanded, reverse, query, titles) {
+        catalogueRows(groups, expanded, reverse, query.isNotBlank(), { it.url }) {
+            (titles[it.index] ?: it.title).contains(query, true)
+        }
     }
     val active = remember(rows, state.index) { rows.indexOfFirst { it.index == state.index } }
     val list = rememberLazyListState()
@@ -82,10 +121,30 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
         volumes.lastOrNull { it < list.firstVisibleItemIndex }?.let { rows[it] }
     } }
     val target = (active - 3).coerceAtLeast(0)
-    LaunchedEffect(chapters, reverse, query) {
-        if (rows.isNotEmpty()) {
-            list.scrollToItem(if (showLatest) rows.lastIndex else if (query.isEmpty()) target else 0)
+    var jumpToCurrent by remember { mutableStateOf(false) }
+    var jumpToBottom by remember { mutableStateOf(false) }
+    LaunchedEffect(chapters, reverse, query, tab) {
+        if (tab == 0 && rows.isNotEmpty()) {
+            val latestIndex = chapters?.lastOrNull()?.index
+            val latestRow = rows.indexOfFirst { it.index == latestIndex }
+            list.scrollToItem(if (showLatest && latestRow >= 0) latestRow else if (query.isEmpty()) target else 0)
             showLatest = false
+        }
+    }
+    LaunchedEffect(jumpToCurrent, active, query) {
+        if (jumpToCurrent && query.isEmpty() && active >= 0) {
+            list.scrollToItem(target)
+            jumpToCurrent = false
+        }
+    }
+    LaunchedEffect(jumpToBottom, rows, query) {
+        if (jumpToBottom && query.isEmpty()) {
+            val index = chapters?.lastOrNull()?.index
+            val lastRow = rows.indexOfFirst { it.index == index }
+            if (lastRow >= 0) {
+                list.scrollToItem(rows.lastIndex)
+                jumpToBottom = false
+            }
         }
     }
     pending?.let { mark ->
@@ -101,6 +160,10 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                 Text(title, Modifier.fillMaxWidth().clickable { menu = false; action() }.padding(16.dp), color = ink)
             }
             if (tab == 0) {
+                if (volumeSizes.isNotEmpty()) {
+                    Option("展开全部分卷") { setExpanded(volumeSizes.keys) }
+                    Option("折叠全部分卷") { setExpanded(emptySet()) }
+                }
                 Option(if (showWords) "隐藏章节字数" else "显示章节字数") {
                     showWords = !showWords
                     AppConfig.tocCountWords = showWords
@@ -144,7 +207,7 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(book.name, Modifier.weight(1f, false), fontSize = 24.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (tab == 0) "   共 ${chapters?.size ?: state.count} 章" else "   共 ${marks.size} 条", fontSize = 14.sp)
+                    Text(if (tab == 0) "   共 ${chapters?.count { !it.isVolume } ?: state.count} 章" else "   共 ${marks.size} 条", fontSize = 14.sp)
                 }
                 if (search) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().background(card, CircleShape),
                     singleLine = true, placeholder = { Text(if (tab == 0) "搜索章节" else "搜索书签") }, shape = CircleShape)
@@ -175,6 +238,7 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                     else Column {
                     if (!reverse && query.isBlank()) pinned?.let { volume ->
                         Text(titles[volume.index] ?: volume.title, Modifier.fillMaxWidth().background(jade.copy(.08f))
+                            .clickable { toggleVolume(volume.url) }
                             .padding(horizontal = 16.dp, vertical = 9.dp), color = jade, fontWeight = FontWeight.Bold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -182,8 +246,13 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                         items(rows, key = { it.index }) { chapter ->
                             val chosen = chapter.index == state.index
                             val cached = book.isLocal || chapter.isVolume || chapter.getFileName() in cache
-                            Row(Modifier.fillMaxWidth().background(if (chosen) jade.copy(.14f) else Color.Transparent)
-                                .clickable { select(chapter.index, null) }.heightIn(min = 51.dp)
+                            Row(Modifier.fillMaxWidth().background(if (chosen) jade.copy(.14f) else if (chapter.isVolume) jade.copy(.055f) else Color.Transparent)
+                                .then(if (chapter.isVolume && query.isBlank()) Modifier.combinedClickable(
+                                    onClick = { toggleVolume(chapter.url) },
+                                    onLongClickLabel = "阅读卷标题",
+                                    onLongClick = { select(chapter.index, null) }
+                                ) else Modifier.clickable { select(chapter.index, null) })
+                                .heightIn(min = 51.dp)
                                 .padding(end = 15.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.width(4.dp).height(27.dp).background(if (chosen) jade else Color.Transparent, CircleShape))
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -196,23 +265,38 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                                         }
                                     }, Modifier.padding(end = 10.dp),
                                         color = if (chosen) jade else ink, fontSize = 16.sp,
-                                        fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal,
+                                        fontWeight = if (chosen || chapter.isVolume) FontWeight.Bold else FontWeight.Normal,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    if (!chapter.isVolume) {
+                                    if (chapter.isVolume) {
+                                        val size = volumeSizes[chapter.url] ?: 0
+                                        Text("$size 章" + if (activeVolume == chapter.url) "  ·  当前卷" else "",
+                                            fontSize = 12.sp, color = jade.copy(.75f), modifier = Modifier.padding(top = 3.dp))
+                                    } else {
                                         val words = if (showWords) chapter.wordCount.orEmpty().trim() else ""
                                         // 书源可能将分卷与发布时间合并在 tag 中，保留原始格式。
                                         val tag = chapter.tag.orEmpty().trim()
-                                        if (words.isNotEmpty() || tag.isNotEmpty()) {
+                                        val lastRead = visitTimes[chapter.url]?.takeIf { it > 0 }?.let {
+                                            timeFormat.format(Instant.ofEpochMilli(it))
+                                        }
+                                        if (words.isNotEmpty() || tag.isNotEmpty() || lastRead != null) {
                                             Text(buildAnnotatedString {
                                                 withStyle(SpanStyle(color = jade)) { append(words) }
                                                 if (words.isNotEmpty() && tag.isNotEmpty()) append("  ·  ")
                                                 append(tag)
+                                                if (lastRead != null) {
+                                                    if (words.isNotEmpty() || tag.isNotEmpty()) append("  ·  ")
+                                                    withStyle(SpanStyle(color = jade)) { append("读过 $lastRead") }
+                                                }
                                             }, Modifier.padding(top = 4.dp), fontSize = 12.sp, lineHeight = 17.sp,
                                                 color = ink.copy(.69f))
                                         }
                                     }
                                 }
-                                if (chosen) {
+                                if (chapter.isVolume && query.isBlank()) {
+                                    Icon(painterResource(R.drawable.ic_arrow_down),
+                                        if (chapter.url in expanded) "折叠分卷" else "展开分卷",
+                                        Modifier.size(21.dp).rotate(if (chapter.url in expanded) 180f else 0f), tint = jade)
+                                } else if (chosen) {
                                     Box(Modifier.background(jade, CircleShape).heightIn(min = 26.dp)
                                         .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
                                         Text("在读", fontSize = 12.sp, lineHeight = 16.sp, color = paper)
@@ -248,10 +332,19 @@ internal fun ChapterBrowser(state: Position, dismiss: () -> Unit, edit: (Bookmar
                             }
                             TextButton({
                                 search = false
-                                if (query.isNotEmpty()) query = ""
-                                else scope.launch { list.scrollToItem(target) }
+                                query = ""
+                                activeVolume?.let { setExpanded(expanded + it) }
+                                jumpToCurrent = true
                             }, Modifier.background(jade.copy(.12f), CircleShape)) { Text("定位当前章") }
-                            IconButton({ scope.launch { list.scrollToItem(rows.lastIndex.coerceAtLeast(0)) } }) {
+                            IconButton({
+                                if (reverse) scope.launch { list.scrollToItem(rows.lastIndex.coerceAtLeast(0)) }
+                                else {
+                                    search = false
+                                    query = ""
+                                    latestVolume?.let { setExpanded(expanded + it) }
+                                    jumpToBottom = true
+                                }
+                            }) {
                                 Icon(painterResource(R.drawable.ic_arrow_down), "定位底部", Modifier.size(21.dp), tint = jade)
                             }
                         }

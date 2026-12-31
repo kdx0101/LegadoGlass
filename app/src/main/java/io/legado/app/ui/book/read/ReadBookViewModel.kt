@@ -72,7 +72,8 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
     fun initReadBookConfig(intent: Intent) {
         val bookUrl = intent.getStringExtra("bookUrl")
         val book = when {
-            bookUrl.isNullOrEmpty() -> appDb.bookDao.lastReadBook
+            bookUrl.isNullOrEmpty() -> BaseReadAloudService.nowPlaying.value?.bookUrl
+                    ?.let { appDb.bookDao.getBook(it) } ?: appDb.bookDao.lastReadBook
             else -> appDb.bookDao.getBook(bookUrl)
         } ?: return
         ReadBook.upReadBookConfig(book)
@@ -87,12 +88,17 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
             ReadBook.chapterChanged = intent.getBooleanExtra("chapterChanged", false)
             val bookUrl = intent.getStringExtra("bookUrl")
             val book = when {
-                bookUrl.isNullOrEmpty() -> appDb.bookDao.lastReadBook
+                bookUrl.isNullOrEmpty() -> BaseReadAloudService.nowPlaying.value?.bookUrl
+                    ?.let { appDb.bookDao.getBook(it) } ?: appDb.bookDao.lastReadBook
                 else -> appDb.bookDao.getBook(bookUrl)
             } ?: ReadBook.book
             when {
                 book != null -> {
-                    val target = intent.getIntExtra("shelfChapter", -1)
+                    val chapterUrl = intent.getStringExtra("shelfChapterUrl")
+                    val target = if (chapterUrl != null) {
+                        appDb.bookChapterDao.getChapterByUrl(book.bookUrl, chapterUrl)?.index ?: -1
+                    } else intent.getIntExtra("shelfChapter", -1)
+                    intent.removeExtra("shelfChapterUrl")
                     val jump = target >= 0 && appDb.bookChapterDao.getChapter(book.bookUrl, target) != null
                     if (jump) {
                         book.durChapterIndex = target
@@ -122,6 +128,14 @@ class ReadBookViewModel(application: Application) : BaseViewModel(application) {
     private suspend fun initBook(book: Book, jump: Boolean = false) {
         val isSameBook = !jump && ReadBook.book?.bookUrl == book.bookUrl
         if (isSameBook) {
+            // The database may lag a running service by a few seconds. A stale
+            // book snapshot must not move the foreground reader (or restart TTS).
+            if (BaseReadAloudService.isRun &&
+                BaseReadAloudService.nowPlaying.value?.bookUrl == book.bookUrl) {
+                book.durChapterIndex = ReadBook.durChapterIndex
+                book.durChapterPos = ReadBook.durChapterPos
+                book.durChapterTitle = ReadBook.curTextChapter?.title ?: book.durChapterTitle
+            }
             ReadBook.upData(book)
         } else {
             ReadBook.resetData(book)

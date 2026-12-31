@@ -69,6 +69,12 @@
             android:key="streamReadAloudAudio"
             app:iconSpaceReserved="false" />
 
+        <io.legado.app.lib.prefs.SwitchPreference
+            android:defaultValue="false"
+            android:key="listeningOverlay"
+            android:summary="离开墨舟后显示可拖动的听书胶囊，可展开原文与播放控制；需要系统悬浮窗权限"
+            android:title="跨应用听书悬浮胶囊" />
+
         <io.legado.app.lib.prefs.Preference
             android:title="@string/speak_engine"
             android:summary="TTS"

@@ -17,6 +17,7 @@ import io.legado.app.data.entities.DictRule
 import io.legado.app.data.entities.HttpTTS
 import io.legado.app.data.entities.KeyboardAssist
 import io.legado.app.data.entities.DailyReading
+import io.legado.app.data.entities.ChapterReading
 import io.legado.app.data.entities.ReadRecord
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.data.entities.RssSource
@@ -195,7 +196,8 @@ object Restore {
         }
         appDb.readRecordDao.restoreReading(
             fileToListT<ReadRecord>(path, "readRecord.json").orEmpty(),
-            fileToListT<DailyReading>(path, "dailyReading.json").orEmpty()
+            fileToListT<DailyReading>(path, "dailyReading.json").orEmpty(),
+            fileToListT<ChapterReading>(path, "chapterReading.json").orEmpty()
         )
         File(path, "servers.json").takeIf {
             it.exists()

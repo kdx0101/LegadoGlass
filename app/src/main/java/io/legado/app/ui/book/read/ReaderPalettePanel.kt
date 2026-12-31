@@ -90,16 +90,19 @@ internal fun ReadingColorPreview(
     val img = if (type == 0) null else paper?.image
     val base = if (type == 0) fallback else paper?.base ?: fallback
     val protect = config.lettering(period) != null && scheme.protect
-    fun brush(slot: Int, y: Float): Brush {
+    fun protectedColors(slot: Int, y: Float): IntArray {
         val colors = scheme.colors(slot, palette)
-        val stops = colors.mapIndexed { i, raw ->
+        return colors.mapIndexed { i, raw ->
             val x = if (colors.size == 1) .5f else .18f + .64f * i / colors.lastIndex
             val background = if (img != null && !img.isRecycled) {
                 val pixel = img.getPixel((x * (img.width - 1)).toInt(), (y * (img.height - 1)).toInt())
                 ColorUtils.compositeColors(ColorUtils.setAlphaComponent(pixel, alpha * 255 / 100), base)
             } else base
-            Color(if (protect) HighlightContrast.protect(raw, HighlightContrast.luminance(background), 4.5) else raw)
-        }
+            if (protect) HighlightContrast.protect(raw, HighlightContrast.luminance(background), 4.5) else raw
+        }.toIntArray()
+    }
+    fun brush(slot: Int, y: Float): Brush {
+        val stops = protectedColors(slot, y).map { Color(it) }
         return if (stops.size == 1) SolidColor(stops.first()) else Brush.horizontalGradient(stops)
     }
     val shape = RoundedCornerShape(if (compact) 12.dp else 16.dp)
@@ -112,9 +115,9 @@ internal fun ReadingColorPreview(
             Text(if (compact) "山水" else "第一章  舟过青山",
                 style = TextStyle(brush = brush(1, .22f), fontSize = if (compact) 12.sp else 19.sp,
                     fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (showDecoration) Text("━━ • ━━",
-                style = TextStyle(brush = brush(2, .48f), fontSize = if (compact) 8.sp else 11.sp),
-                maxLines = 1, overflow = TextOverflow.Clip)
+            if (showDecoration) TitleDecorationPreview(TitleDecorationStyle.fromId(layout.inkTitleStyle),
+                protectedColors(2, .48f), config.lettering(period) != null,
+                Modifier.fillMaxWidth(), compact = compact)
             Text(if (compact) "一叶舟" else "风过竹林，一叶小舟驶入晨雾。",
                 style = TextStyle(brush = brush(0, .76f), fontSize = if (compact) 11.sp else 15.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

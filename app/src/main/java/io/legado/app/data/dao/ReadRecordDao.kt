@@ -2,6 +2,7 @@ package io.legado.app.data.dao
 
 import androidx.room.*
 import io.legado.app.data.entities.DailyReading
+import io.legado.app.data.entities.ChapterReading
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 import java.time.ZoneId
@@ -38,12 +39,38 @@ interface ReadRecordDao {
     @Query("SELECT * FROM dailyReading ORDER BY day, bookName")
     fun dailyRows(): List<DailyReading>
 
-    // recordSession writes both tables together. Read them at the same point in time.
-    @Transaction
-    fun readingSnapshot(): Pair<List<ReadRecord>, List<DailyReading>> = all to dailyRows()
+    @Query("SELECT * FROM chapterReading WHERE bookUrl=:bookUrl ORDER BY lastRead DESC")
+    fun chapterVisitsForBook(bookUrl: String): Flow<List<ChapterReading>>
+
+    @Query("""SELECT * FROM chapterReading WHERE :query = '' OR instr(lower(bookName), lower(:query)) > 0
+        OR instr(lower(author), lower(:query)) > 0 OR instr(lower(chapterTitle), lower(:query)) > 0
+        ORDER BY lastRead DESC, bookUrl, chapterUrl LIMIT :limit""")
+    fun recentChapterVisits(query: String, limit: Int): Flow<List<ChapterReading>>
+
+    @Query("SELECT * FROM chapterReading")
+    fun chapterRows(): List<ChapterReading>
+
+    @Query("SELECT lastRead FROM chapterReading WHERE bookUrl=:bookUrl AND chapterUrl=:chapterUrl")
+    fun chapterVisitTime(bookUrl: String, chapterUrl: String): Long?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun saveChapterVisit(row: ChapterReading)
 
     @Transaction
-    fun restoreReading(records: List<ReadRecord>, days: List<DailyReading>) {
+    fun mergeChapterVisit(row: ChapterReading) {
+        if (row.lastRead <= 0 || row.position < 0 || row.bookUrl.isNullOrBlank() ||
+            row.chapterUrl.isNullOrBlank() || row.recordTitle.isNullOrBlank() || row.bookName.isNullOrBlank() ||
+            row.chapterTitle.isNullOrBlank() || (row.author as String?) == null) return
+        if (row.lastRead > (chapterVisitTime(row.bookUrl, row.chapterUrl) ?: 0L)) saveChapterVisit(row)
+    }
+
+    // Capture all personal reading history together for a consistent backup.
+    @Transaction
+    fun readingSnapshot(): Triple<List<ReadRecord>, List<DailyReading>, List<ChapterReading>> =
+        Triple(all, dailyRows(), chapterRows())
+
+    @Transaction
+    fun restoreReading(records: List<ReadRecord>, days: List<DailyReading>, chapters: List<ChapterReading> = emptyList()) {
         for (row in records) {
             val local = getReadTime(row.deviceId, row.bookName)
             if (local == null || row.readTime > local) insert(row)
@@ -52,10 +79,11 @@ interface ReadRecordDao {
             if (row.millis <= 0 || row.bookName.isNullOrBlank()) continue
             if (row.millis > (dayTime(row.day, row.bookName) ?: 0L)) saveDay(row)
         }
+        chapters.forEach { mergeChapterVisit(it) }
     }
 
     @Transaction
-    fun recordSession(title: String, start: Long, end: Long, zone: ZoneId) {
+    fun recordSession(title: String, start: Long, end: Long, zone: ZoneId, chapter: ChapterReading? = null) {
         if (title.isBlank() || start <= 0 || start >= end) return
         val total = getReadTime("", title) ?: 0L
         insert(ReadRecord("", title, total + (end - start), end))
@@ -67,6 +95,7 @@ interface ReadRecordDao {
             saveDay(DailyReading(day, title, (dayTime(day, title) ?: 0L) + (until - cursor)))
             cursor = until
         }
+        chapter?.let { mergeChapterVisit(it) }
     }
 
 
@@ -119,8 +148,14 @@ interface ReadRecordDao {
     @Query("DELETE FROM dailyReading")
     fun clearDaily()
 
+    @Query("DELETE FROM chapterReading WHERE bookUrl = :bookUrl AND chapterUrl = :chapterUrl")
+    fun deleteChapterVisit(bookUrl: String, chapterUrl: String)
+
+    @Query("DELETE FROM chapterReading")
+    fun clearChapters()
+
     @Transaction
-    fun clear() { clearTotals(); clearDaily() }
+    fun clear() { clearTotals(); clearDaily(); clearChapters() }
 
     @Query("delete from readRecord where bookName = :bookName")
     fun deleteTotal(bookName: String)
@@ -128,8 +163,11 @@ interface ReadRecordDao {
     @Query("DELETE FROM dailyReading WHERE bookName = :bookName")
     fun deleteDays(bookName: String)
 
+    @Query("DELETE FROM chapterReading WHERE recordTitle = :bookName")
+    fun deleteChapters(bookName: String)
+
     @Transaction
-    fun deleteByName(bookName: String) { deleteTotal(bookName); deleteDays(bookName) }
+    fun deleteByName(bookName: String) { deleteTotal(bookName); deleteDays(bookName); deleteChapters(bookName) }
 }
 
 data class DayTotal(val day: Long, val millis: Long)

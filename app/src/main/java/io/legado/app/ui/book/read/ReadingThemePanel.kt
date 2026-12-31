@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.legado.app.constant.EventBus
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadingColorPeriod
 import io.legado.app.utils.postEvent
 import io.legado.app.ui.main.*
@@ -310,13 +311,19 @@ private fun ThemeTile(preset: ReadingPreset, selected: Boolean, period: ReadingC
     }
     val paper = if (backgroundType == 0) Color(android.graphics.Color.parseColor(background))
         else if (androidx.core.graphics.ColorUtils.calculateLuminance(base) > .45) Color(0xff13212c) else Color(0xfff7f8f4)
-    val family = remember(c.textFont) {
+    val systemFace = AppConfig.systemTypefaces
+    val baseFace = remember(c.textFont, systemFace) {
         when {
-            c.textFont == "serif" -> FontFamily.Serif
-            c.textFont.isBlank() -> FontFamily.Default
-            else -> runCatching { FontFamily(Typeface.createFromFile(c.textFont)) }.getOrDefault(FontFamily.Default)
+            c.textFont == "serif" -> Typeface.SERIF
+            c.textFont.isBlank() -> when (systemFace) {
+                1 -> Typeface.SERIF
+                2 -> Typeface.MONOSPACE
+                else -> Typeface.SANS_SERIF
+            }
+            else -> runCatching { Typeface.createFromFile(c.textFont) }.getOrDefault(Typeface.DEFAULT)
         }
     }
+    val family = remember(baseFace, c.textWeight, c.textBold) { FontFamily(readerBodyTypeface(baseFace, c)) }
     Column(modifier.clip(shape).background(Jade.copy(if (selected) .12f else .045f))
         .border(if (selected) 2.dp else 1.dp, if (selected) Jade else Ink.copy(.12f), shape)
         .selectable(selected, enabled = enabled, onClick = click), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -325,12 +332,7 @@ private fun ThemeTile(preset: ReadingPreset, selected: Boolean, period: ReadingC
                 contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("山水之间", style = TextStyle(brush = brush(scheme.colors(0, palette).map { Color(it) }),
-                    fontFamily = family, fontSize = (c.textSize * .65f).coerceIn(11f, 16f).sp,
-                    fontWeight = when (c.textBold) {
-                        1 -> androidx.compose.ui.text.font.FontWeight.Bold
-                        2 -> androidx.compose.ui.text.font.FontWeight.Light
-                        else -> androidx.compose.ui.text.font.FontWeight.Normal
-                    }), maxLines = 1)
+                    fontFamily = family, fontSize = (c.textSize * .65f).coerceIn(11f, 16f).sp), maxLines = 1)
                 Text("「皆是文章」", style = TextStyle(brush = brush(colors), fontFamily = family, fontSize = 12.sp), maxLines = 1)
             }
         }

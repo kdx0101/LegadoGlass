@@ -9,6 +9,7 @@ import io.legado.app.constant.PageAnim.scrollPageAnim
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.data.entities.ChapterReading
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.entities.BookSource
 import io.legado.app.help.AppWebDav
@@ -300,7 +301,17 @@ object ReadBook : CoroutineScope by MainScope() {
         val title = recordTitle
         if (!AppConfig.enableReadRecord || title.isBlank()) return
         val zone = java.time.ZoneId.systemDefault()
-        executor.execute { appDb.readRecordDao.recordSession(title, start, end, zone) }
+        // Only the chapter actually rendered for this book is a visit. Capture before handing
+        // work to the executor; a subsequent jump or source switch may change ReadBook.
+        val activeBook = book
+        val rendered = curTextChapter
+        val visit = if (activeBook != null && rendered != null && rendered.position == durChapterIndex &&
+            rendered.chapter.bookUrl == activeBook.bookUrl && !rendered.chapter.isVolume &&
+            rendered.isCompleted && rendered.pageSize > 0) {
+            ChapterReading(activeBook.bookUrl, rendered.chapter.url, activeBook.name, activeBook.author,
+                title, rendered.title, end, durChapterPos.coerceAtLeast(0))
+        } else null
+        executor.execute { appDb.readRecordDao.recordSession(title, start, end, zone, visit) }
     }
 
     fun upMsg(msg: String?) {
@@ -432,7 +443,7 @@ object ReadBook : CoroutineScope by MainScope() {
         callBack?.upContent {
             success?.invoke()
         }
-        curPageChanged()
+        curPageChanged(userSeek = true)
         saveRead(true)
     }
 
@@ -479,7 +490,7 @@ object ReadBook : CoroutineScope by MainScope() {
     /**
      * 当前页面变化
      */
-    private fun curPageChanged(pageChanged: Boolean = false) {
+    private fun curPageChanged(pageChanged: Boolean = false, userSeek: Boolean = false) {
         callBack?.pageChanged()
         curTextChapter?.let {
             if (BaseReadAloudService.isRun && it.isCompleted) {
@@ -487,7 +498,7 @@ object ReadBook : CoroutineScope by MainScope() {
                 if (scrollPageAnim && pageChanged) {
                     ReadAloud.pause(appCtx)
                 } else {
-                    readAloud(!BaseReadAloudService.pause)
+                    readAloud(!BaseReadAloudService.pause, followExisting = !pageChanged && !userSeek)
                 }
             }
         }
@@ -498,11 +509,11 @@ object ReadBook : CoroutineScope by MainScope() {
     /**
      * 朗读
      */
-    fun readAloud(play: Boolean = true, startPos: Int = 0) {
+    fun readAloud(play: Boolean = true, startPos: Int = 0, followExisting: Boolean = false) {
         book ?: return
         val textChapter = curTextChapter ?: return
         if (textChapter.isCompleted) {
-            ReadAloud.play(appCtx, play, startPos = startPos)
+            ReadAloud.play(appCtx, play, startPos = startPos, followExisting = followExisting)
         }
     }
 

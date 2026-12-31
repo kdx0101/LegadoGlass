@@ -17,6 +17,12 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
 
     private val activities: MutableList<WeakReference<Activity>> = arrayListOf()
     private val services: MutableList<WeakReference<BaseService>> = arrayListOf()
+    private val started = java.util.Collections.newSetFromMap(java.util.WeakHashMap<Activity, Boolean>())
+    // Activity lifecycle callbacks run on main. Overlays use this to avoid
+    // covering the application's own permission/settings/read UI.
+    var inForeground: Boolean = false
+        private set
+
     private var appFinishedListener: (() -> Unit)? = null
 
     fun activitySize(): Int {
@@ -67,10 +73,14 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityStarted(activity: Activity) {
+        started.add(activity)
+        inForeground = started.isNotEmpty()
         LogUtils.d(TAG, "${activity::class.simpleName} onStart")
     }
 
     override fun onActivityDestroyed(activity: Activity) {
+        started.remove(activity)
+        inForeground = started.isNotEmpty()
         LogUtils.d(TAG, "${activity::class.simpleName} onDestroy")
         for (temp in activities) {
             if (temp.get() != null && temp.get() === activity) {
@@ -88,6 +98,8 @@ object LifecycleHelp : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityStopped(activity: Activity) {
+        started.remove(activity)
+        inForeground = started.isNotEmpty()
         LogUtils.d(TAG, "${activity::class.simpleName} onStop")
     }
 

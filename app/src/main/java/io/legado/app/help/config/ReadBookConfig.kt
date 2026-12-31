@@ -378,6 +378,16 @@ object ReadBookConfig {
         get() = config.textBold
         set(value) {
             config.textBold = value
+            config.textWeight = 0
+        }
+
+    /** The exact reading weight; old layouts still resolve their original three styles. */
+    var textWeight: Int
+        get() = config.effectiveTextWeight
+        set(value) {
+            val weight = value.coerceIn(100, 900)
+            config.textWeight = weight
+            config.textBold = legacyTextBold(weight)
         }
 
     var textSize: Int
@@ -538,6 +548,7 @@ object ReadBookConfig {
         val exportConfig = (preset?.config ?: getConfig(paletteStyleIndex(period))).copy()
         if (shareLayout && preset == null) {
             exportConfig.inkTitle = shareConfig.inkTitle
+            exportConfig.inkTitleStyle = shareConfig.inkTitleStyle
             exportConfig.inkProgress = shareConfig.inkProgress
             exportConfig.inkTipsSize = shareConfig.inkTipsSize
             exportConfig.inkTipsOpacity = shareConfig.inkTipsOpacity
@@ -555,6 +566,7 @@ object ReadBookConfig {
             exportConfig.tipDividerColor = shareConfig.tipDividerColor
             exportConfig.textFont = shareConfig.textFont
             exportConfig.textBold = shareConfig.textBold
+            exportConfig.textWeight = shareConfig.textWeight
             exportConfig.textSize = shareConfig.textSize
             exportConfig.letterSpacing = shareConfig.letterSpacing
             exportConfig.lineSpacingExtra = shareConfig.lineSpacingExtra
@@ -700,7 +712,8 @@ object ReadBookConfig {
         private var pageAnim: Int = 0,//翻页动画
         private var pageAnimEInk: Int = 4,
         var textFont: String = "",//字体
-        var textBold: Int = 0,//是否粗体字 0:正常, 1:粗体, 2:细体
+        var textBold: Int = 0,//旧版三档字重，为兼容旧版主题保留
+        var textWeight: Int = 0,//0 = 按旧版 textBold；100..900 = 精确字重
         var textSize: Int = 20,//文字大小
         var letterSpacing: Float = 0.1f,//字间距
         var lineSpacingExtra: Int = 12,//行间距
@@ -742,8 +755,20 @@ object ReadBookConfig {
         var separateTipStyles: Boolean = false,
         var commonTipAppearance: TipAppearance? = null,
         var headerTipAppearance: TipAppearance? = null,
-        var footerTipAppearance: TipAppearance? = null
+        var footerTipAppearance: TipAppearance? = null,
+        // Stable template ids; 0 retains the original water-ink motif.
+        var inkTitleStyle: Int = 0
     ) {
+
+        val effectiveTextWeight: Int
+            get() = resolveReaderTextWeight(textWeight, textBold)
+
+        internal val legacyTitleBold: Int
+            get() = if (textWeight in 100..900) legacyTextBold(textWeight) else textBold
+
+        internal fun withTextWeight(weight: Int): Config = weight.coerceIn(100, 900).let {
+            copy(textWeight = it, textBold = legacyTextBold(it))
+        }
 
         /** Old layouts have no appearance object; retain all original values until edited. */
         fun tipAppearance(header: Boolean? = null): TipAppearance {

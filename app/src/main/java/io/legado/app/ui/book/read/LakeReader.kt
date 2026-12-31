@@ -410,15 +410,15 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                                 Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(20.dp))
                             }
                             StyleControl("正文字号", ReadBookConfig.textSize, 5..60, onPreview = { sample = sample.copy(textSize = it) }) { ReadBookConfig.textSize = it }
-                            Row(Modifier.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("字重", Modifier.weight(1f))
-                                val values = listOf(2, 0, 1)
-                                ReaderTabs(listOf("细体", "常规", "粗体"), values.indexOf(sample.textBold), Modifier.fillMaxWidth(.65f)) {
-                                    sample = sample.copy(textBold = values[it])
-                                    ReadBookConfig.textBold = sample.textBold
-                                    refreshStyle()
-                                }
-                            }
+                            StyleControl("正文字重", ReadBookConfig.textWeight, 100..900, step = 10,
+                                onPreview = { weight ->
+                                    sample = if (weight == ReadBookConfig.textWeight) sample.copy(
+                                        textWeight = ReadBookConfig.config.textWeight, textBold = ReadBookConfig.config.textBold)
+                                    else sample.withTextWeight(weight)
+                                }) { ReadBookConfig.textWeight = it }
+                            Text("可变字体支持细调，普通字体按系统可用字重显示",
+                                color = LocalContentColor.current.copy(alpha = .62f), fontSize = 12.sp,
+                                modifier = Modifier.padding(bottom = 8.dp))
                         }
                         StyleGroup {
                             Row(Modifier.fillMaxWidth().inkClick { open(20) }.heightIn(min = 48.dp),
@@ -518,16 +518,30 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                                     refreshStyle()
                                 }
                                 if (mode != 2) {
-                                    var ornament by remember { mutableStateOf(ReadBookConfig.config.inkTitle) }
                                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("水墨标题装饰", Modifier.weight(1f))
-                                        InkToggle(ornament) {
-                                            ornament = it
+                                        Text("标题装饰", Modifier.weight(1f))
+                                        InkToggle(sample.inkTitle) {
                                             ReadBookConfig.config.inkTitle = it
                                             sample = sample.copy(inkTitle = it)
-                                            ReadBookConfig.save()
-                                            postEvent(EventBus.UP_CONFIG, arrayListOf(5, 6, 9, 11))
+                                            // The decoration occupies its own space after the final title line.
+                                            refreshStyle()
                                         }
+                                    }
+                                    if (sample.inkTitle) {
+                                        val colorConfig = ReadBookConfig.durConfig
+                                        val palette = LetteringPaint.palette()
+                                        val colors = LetteringScheme.decode(colorConfig.currentLettering, ReadBookConfig.textColor, palette)
+                                            .colors(2, palette)
+                                        val decoration = TitleDecorationStyle.fromId(sample.inkTitleStyle)
+                                        ReaderTabs(TitleDecorationStyle.entries.map { it.label }, decoration.ordinal,
+                                            Modifier.fillMaxWidth()) { choice ->
+                                            val style = TitleDecorationStyle.entries[choice]
+                                            ReadBookConfig.config.inkTitleStyle = style.id
+                                            sample = sample.copy(inkTitleStyle = style.id)
+                                            refreshStyle()
+                                        }
+                                        TitleDecorationPreview(decoration, colors, colorConfig.currentLettering != null,
+                                            Modifier.fillMaxWidth())
                                     }
                                     StyleControl("标题上距", ReadBookConfig.titleTopSpacing, 0..100,
                                         onPreview = { sample = sample.copy(titleTopSpacing = it) }) {
@@ -614,7 +628,8 @@ private fun StyleGroup(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun StyleControl(title: String, initial: Int, range: IntRange,
-                         label: (Int) -> String = { it.toString() }, onPreview: (Int) -> Unit = {}, applySetting: (Int) -> Unit) {
+                         label: (Int) -> String = { it.toString() }, onPreview: (Int) -> Unit = {},
+                         step: Int = 1, applySetting: (Int) -> Unit) {
     var current by remember(initial, range) { mutableIntStateOf(initial.coerceIn(range)) }
     var applied by remember(initial, range) { mutableIntStateOf(initial) }
     val jade = MaterialTheme.colorScheme.primary
@@ -628,10 +643,10 @@ private fun StyleControl(title: String, initial: Int, range: IntRange,
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(title, fontSize = 15.sp)
-        IconButton({ save(current-1) }, enabled = current > range.first) { AdjustGlyph("−") }
+        IconButton({ save(current-step) }, enabled = current > range.first) { AdjustGlyph("−") }
         InkSlider((current-range.first).toFloat(), range.last-range.first, Modifier.weight(1f),
-            change = { current = range.first + it.roundToInt(); onPreview(current) }) { save(current) }
-        IconButton({ save(current+1) }, enabled = current < range.last) { AdjustGlyph("＋") }
+            change = { current = (range.first + (it / step).roundToInt() * step).coerceIn(range); onPreview(current) }) { save(current) }
+        IconButton({ save(current+step) }, enabled = current < range.last) { AdjustGlyph("＋") }
         Text(label(current), color = jade, fontSize = 14.sp, modifier = Modifier.width(42.dp))
     }
 }

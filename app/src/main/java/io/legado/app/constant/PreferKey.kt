@@ -30,6 +30,7 @@ object PreferKey {
     const val precisionSearch = "precisionSearch"
     const val showSearchHistory = "showSearchHistory"
     const val readAloudByPage = "readAloudByPage"
+    const val listeningOverlay = "listeningOverlay"
     const val ttsEngine = "appTtsEngine"
     const val ttsFollowSys = "ttsFollowSys"
     const val ttsSpeechRate = "ttsSpeechRate"

@@ -153,6 +153,8 @@ internal fun decodePreset(root: JSONObject, portable: Boolean, restoredFonts: Ma
         require(c.textSize in 5..60 && c.titleSize in -20..60 && c.textSize + c.titleSize > 0)
         require(c.letterSpacing in -1f..2f && c.lineSpacingExtra in 0..100 && c.paragraphSpacing in 0..100)
         require(c.paragraphIndent.length <= 40 && c.textBold in 0..2 && c.titleMode in 0..2)
+        require(c.textWeight == 0 || c.textWeight in 100..900)
+        require(TitleDecorationStyle.isValid(c.inkTitleStyle))
         require(c.headerMode in 0..2 && c.footerMode in 0..2)
         require(listOfNotNull(c.commonTipAppearance, c.headerTipAppearance, c.footerTipAppearance).all { it.isValid() })
         require(c.inkBlur in 0..25 && c.inkBrightness in 50..150 && c.inkMask in 0..100 && c.bgAlpha in 0..100)

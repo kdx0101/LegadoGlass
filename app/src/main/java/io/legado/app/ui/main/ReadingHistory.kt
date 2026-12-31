@@ -130,7 +130,7 @@ internal fun ReadingHistory(host: MainActivity, books: List<Book>, libraryKey: A
     remove?.let { title ->
         val close = { remove = null }
         InkConfirm("删除《$title》的记录？",
-            "将同时删除对应的累计时长和每日统计。书架和阅读进度不受影响。", "删除", close) {
+            "将同时删除对应的累计时长、每日统计与章节足迹。书架和阅读进度不受影响。", "删除", close) {
             close()
             host.lifecycleScope.launch(Dispatchers.IO) { appDb.readRecordDao.deleteByName(title) }
         }

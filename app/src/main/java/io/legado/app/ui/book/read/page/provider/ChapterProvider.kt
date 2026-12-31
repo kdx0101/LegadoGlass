@@ -2,7 +2,9 @@ package io.legado.app.ui.book.read.page.provider
 
 import io.legado.app.ui.font.ImportedFontStore
 import io.legado.app.ui.book.read.ReaderHighlight
+import io.legado.app.ui.book.read.TitleDecorationStyle
 import io.legado.app.ui.book.read.markHighlights
+import io.legado.app.ui.book.read.readerBodyTypeface
 import android.graphics.Paint.FontMetrics
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -178,7 +180,8 @@ object ChapterProvider {
         textPages.add(TextPage())
         if (ReadBookConfig.titleMode != 2 || bookChapter.isVolume) {
             //标题非隐藏
-            displayTitle.splitNotBlank("\n").forEach { text ->
+            val titleParts = displayTitle.splitNotBlank("\n")
+            titleParts.forEachIndexed { index, text ->
                 setTypeText(
                     book, absStartX, durY,
                     if (AppConfig.enableReview) text + reviewChar else text,
@@ -189,7 +192,8 @@ object ChapterProvider {
                     titlePaintFontMetrics,
                     isTitle = true,
                     emptyContent = contents.isEmpty(),
-                    isVolumeTitle = bookChapter.isVolume
+                    isVolumeTitle = bookChapter.isVolume,
+                    decorateTitle = ReadBookConfig.config.inkTitle && index == titleParts.lastIndex
                 ).let {
                     absStartX = it.first
                     durY = it.second
@@ -489,7 +493,8 @@ object ChapterProvider {
         isTitle: Boolean = false,
         emptyContent: Boolean = false,
         isVolumeTitle: Boolean = false,
-        srcList: LinkedList<String>? = null
+        srcList: LinkedList<String>? = null,
+        decorateTitle: Boolean = false
     ): Pair<Int, Float> {
         var absStartX = x
         val badgeWidths = paragraphBadgeWidths(text, srcList, textPaint.textSize, visibleWidth)
@@ -529,8 +534,10 @@ object ChapterProvider {
         }
         val highlights = if (isTitle) emptyList() else ReaderHighlight.matches(text)
         for (lineIndex in 0 until layout.lineCount) {
-            val textLine = TextLine(isTitle = isTitle)
-            if (durY + textHeight > visibleHeight) {
+            val decoration = TitleDecorationStyle.reserveHeight(decorateTitle && lineIndex == layout.lineCount - 1,
+                textHeight, visibleHeight.toFloat(), appCtx.resources.displayMetrics.density)
+            val textLine = TextLine(isTitle = isTitle, titleDecorationHeight = decoration)
+            if (durY + textHeight + decoration > visibleHeight) {
                 val textPage = textPages.last()
                 if (doublePage && absStartX < viewWidth / 2) {
                     //当前页面左列结束
@@ -613,10 +620,11 @@ object ChapterProvider {
             calcTextLinePosition(textPages, textLine, stringBuilder.length)
             stringBuilder.append(lineText)
             textLine.upTopBottom(durY, textHeight, fontMetrics)
+            textLine.lineBottom += decoration
             val textPage = textPages.last()
             textLine.markHighlights(highlights, lineStart, lineEnd)
             textPage.addLine(textLine)
-            durY += textHeight * lineSpacingExtra
+            durY += TitleDecorationStyle.advance(textHeight, lineSpacingExtra, decoration)
             if (textPage.height < durY) {
                 textPage.height = durY
             }
@@ -946,23 +954,13 @@ object ChapterProvider {
         // 字体统一处理
         val bold = Typeface.create(typeface, Typeface.BOLD)
         val normal = Typeface.create(typeface, Typeface.NORMAL)
-        val (titleFont, textFont) = when (config.textBold) {
-            1 -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-                    Pair(Typeface.create(typeface, 900, false), bold)
-                else
-                    Pair(bold, bold)
-            }
-
-            2 -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-                    Pair(normal, Typeface.create(typeface, 300, false))
-                else
-                    Pair(normal, normal)
-            }
-
-            else -> Pair(bold, normal)
+        val titleFont = when (config.legacyTitleBold) {
+            1 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+                Typeface.create(typeface, 900, false) else bold
+            2 -> normal
+            else -> bold
         }
+        val textFont = readerBodyTypeface(typeface, config)
 
         //标题
         val tPaint = TextPaint()
@@ -970,7 +968,7 @@ object ChapterProvider {
         tPaint.letterSpacing = config.letterSpacing
         val customTitleFace = ImportedFontStore.typeface(appCtx, config.titleCustomFont)
         tPaint.typeface = if (customTitleFace != null) {
-            when (config.textBold) {
+            when (config.legacyTitleBold) {
                 1 -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
                     Typeface.create(customTitleFace, 900, false) else Typeface.create(customTitleFace, Typeface.BOLD)
                 2 -> Typeface.create(customTitleFace, Typeface.NORMAL)

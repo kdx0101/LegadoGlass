@@ -1,6 +1,7 @@
 package io.legado.app.ui.book.read.page.provider
 
 import io.legado.app.ui.book.read.HighlightRanges
+import io.legado.app.ui.book.read.TitleDecorationStyle
 import io.legado.app.ui.book.read.markHighlights
 import android.graphics.Paint
 import android.text.Layout
@@ -36,6 +37,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import splitties.init.appCtx
 import java.util.LinkedList
 import kotlin.math.roundToInt
 
@@ -76,6 +78,7 @@ class TextChapterLayout(
 
     private val paragraphIndent = ReadBookConfig.paragraphIndent
     private val titleMode = ReadBookConfig.titleMode
+    private val decorateTitle = ReadBookConfig.config.inkTitle
     private val useZhLayout = ReadBookConfig.useZhLayout
     private val isMiddleTitle = ReadBookConfig.isMiddleTitle
     private val textFullJustify = ReadBookConfig.textFullJustify
@@ -207,7 +210,8 @@ class TextChapterLayout(
 
         if (titleMode != 2 || bookChapter.isVolume || contents.isEmpty()) {
             //标题非隐藏
-            displayTitle.splitNotBlank("\n").forEach { text ->
+            val titleParts = displayTitle.splitNotBlank("\n")
+            titleParts.forEachIndexed { index, text ->
                 setTypeText(
                     book,
                     if (AppConfig.enableReview) text + ChapterProvider.reviewChar else text,
@@ -217,7 +221,8 @@ class TextChapterLayout(
                     imageStyle,
                     isTitle = true,
                     emptyContent = contents.isEmpty(),
-                    isVolumeTitle = bookChapter.isVolume
+                    isVolumeTitle = bookChapter.isVolume,
+                    decorateTitle = decorateTitle && index == titleParts.lastIndex
                 )
                 pendingTextPage.lines.last().isParagraphEnd = true
                 stringBuilder.append("\n")
@@ -426,7 +431,8 @@ class TextChapterLayout(
         isFirstLine: Boolean = true,
         emptyContent: Boolean = false,
         isVolumeTitle: Boolean = false,
-        srcList: LinkedList<String>? = null
+        srcList: LinkedList<String>? = null,
+        decorateTitle: Boolean = false
     ) {
         val widthsArray = allocateFloatArray(text.length)
         textPaint.getTextWidthsCompat(text, widthsArray)
@@ -476,8 +482,10 @@ class TextChapterLayout(
         }
         val highlights = if (isTitle) emptyList() else HighlightRanges.find(text)
         for (lineIndex in 0 until layout.lineCount) {
-            val textLine = TextLine(isTitle = isTitle)
-            prepareNextPageIfNeed(durY + textHeight)
+            val decoration = TitleDecorationStyle.reserveHeight(decorateTitle && lineIndex == layout.lineCount - 1,
+                textHeight, visibleHeight.toFloat(), appCtx.resources.displayMetrics.density)
+            val textLine = TextLine(isTitle = isTitle, titleDecorationHeight = decoration)
+            prepareNextPageIfNeed(durY + textHeight + decoration)
             val lineStart = layout.getLineStart(lineIndex)
             val lineEnd = layout.getLineEnd(lineIndex)
             val lineText = text.substring(lineStart, lineEnd)
@@ -538,10 +546,11 @@ class TextChapterLayout(
             calcTextLinePosition(textPages, textLine, stringBuilder.length)
             stringBuilder.append(lineText)
             textLine.upTopBottom(durY, textHeight, fontMetrics)
+            textLine.lineBottom += decoration
             val textPage = pendingTextPage
             textLine.markHighlights(highlights, lineStart, lineEnd)
             textPage.addLine(textLine)
-            durY += textHeight * lineSpacingExtra
+            durY += TitleDecorationStyle.advance(textHeight, lineSpacingExtra, decoration)
             if (textPage.height < durY) {
                 textPage.height = durY
             }

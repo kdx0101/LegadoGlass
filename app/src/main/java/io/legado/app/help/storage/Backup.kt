@@ -73,6 +73,7 @@ object Backup {
             "replaceRule.json",
             "readRecord.json",
             "dailyReading.json",
+            "chapterReading.json",
             MozhouPreferences.FILE,
             "searchHistory.json",
             "sourceSub.json",
@@ -161,9 +162,10 @@ object Backup {
         writeListToJson(appDb.rssStarDao.all, "rssStar.json", backupPath)
         writeListToJson(appDb.rssReadRecordDao.getRecords(), "rssReadRecords.json", backupPath)
         writeListToJson(appDb.replaceRuleDao.all, "replaceRule.json", backupPath)
-        val (records, days) = appDb.readRecordDao.readingSnapshot()
+        val (records, days, chapters) = appDb.readRecordDao.readingSnapshot()
         writeListToJson(records, "readRecord.json", backupPath)
         writeListToJson(days, "dailyReading.json", backupPath)
+        writeListToJson(chapters, "chapterReading.json", backupPath)
         MozhouPreferences.write(backupPath)
         writeListToJson(appDb.searchKeywordDao.all, "searchHistory.json", backupPath)
         writeListToJson(appDb.ruleSubDao.all, "sourceSub.json", backupPath)

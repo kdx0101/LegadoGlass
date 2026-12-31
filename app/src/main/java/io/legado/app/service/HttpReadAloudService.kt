@@ -110,6 +110,7 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
     private var speechRate: Int = AppConfig.speechRatePlay + 5
     private var downloadTask: Coroutine<*>? = null
+    @Volatile private var queueGeneration = 0L
     private var playIndexJob: Job? = null
     private var retryEdge = false
     private var downloadErrorNo: Int = 0
@@ -138,6 +139,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     override fun play() {
         pageChanged = false
+        if (!queueReady()) return
         exoPlayer.stop()
         if (!requestFocus()) return
         if (contentList.isEmpty()) {
@@ -154,24 +156,24 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun playStop() {
+        queueGeneration++
         downloadTask?.cancel()
-        exoPlayer.stop()
         playIndexJob?.cancel()
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
     }
 
     private fun updateNextPos(completed: Boolean) {
-        val line = contentList.getOrNull(nowSpeak) ?: return
-        readAloudNumber += line.length + 1 - paragraphStartPos
-        paragraphStartPos = 0
-        if (nowSpeak < contentList.lastIndex) {
-            nowSpeak++
-        } else {
-            if (completed) completeChapter() else nextChapter()
-        }
+        if (!queueReady() || nowSpeak !in contentList.indices) return
+        skipToNextCue(completed)
     }
 
     private fun downloadAndPlayAudios() {
         retryEdge = false
+        val generation = ++queueGeneration
+        val lines = contentList
+        val first = nowSpeak
+        val offset = paragraphStartPos
         exoPlayer.clearMediaItems()
         downloadTask?.cancel()
         downloadTask = execute {
@@ -183,12 +185,12 @@ class HttpReadAloudService : BaseReadAloudService(),
                     queueEdge(voices)
                     return@execute
                 }
-                contentList.forEachIndexed { index, content ->
+                lines.forEachIndexed { index, content ->
                     ensureActive()
-                    if (index < nowSpeak) return@forEachIndexed
+                    if (index < first) return@forEachIndexed
                     var text = content
-                    if (paragraphStartPos > 0 && index == nowSpeak) {
-                        text = text.substring(paragraphStartPos)
+                    if (offset > 0 && index == first) {
+                        text = text.drop(offset)
                     }
                     val fileName = md5SpeakFileName(text)
                     val speakText = text.replace(AppPattern.notReadAloudRegex, "")
@@ -214,7 +216,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     val file = getSpeakFileAsMd5(fileName)
                     val mediaItem = MediaItem.fromUri(Uri.fromFile(file))
                     launch(Main) {
-                        exoPlayer.addMediaItem(mediaItem)
+                        if (generation == queueGeneration && lines === contentList) exoPlayer.addMediaItem(mediaItem)
                     }
                 }
                 preDownloadAudios(httpTts)
@@ -270,7 +272,8 @@ class HttpReadAloudService : BaseReadAloudService(),
         }
         val pending = mutableMapOf<Int, Deferred<Result<File>>>()
         var next = first
-        fun valid() = chapter === textChapter && lines === contentList &&
+        val generation = queueGeneration
+        fun valid() = generation == queueGeneration && chapter?.chapter?.index == textChapter?.chapter?.index && lines === contentList &&
             rate == speechRate && voices.key == ReadAloud.httpTTS?.url
         for (index in first..lines.lastIndex) {
             while (valid() && (pause || index > nowSpeak + 12 || ahead(index) >= 45000L)) delay(160)
@@ -297,11 +300,10 @@ class HttpReadAloudService : BaseReadAloudService(),
             exoPlayer.addMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
         }
         // Only warm the next chapter after it is laid out, without advancing progress.
-        while (valid() && chapter === ReadBook.curTextChapter) {
+        while (valid() && chapter?.chapter?.index == ReadBook.curTextChapter?.chapter?.index) {
             val following = ReadBook.nextTextChapter
             if (!pause && ahead(lines.size) <= 30000L && following?.isCompleted == true) {
-                val opening = following.getNeedReadAloud(0,readAloudByPage,0)
-                    .lineSequence().filter { it.isNotEmpty() }.take(3).toList()
+                val opening = SpeechCues.chapter(following, readAloudByPage).take(3).map { it.text }
                 val starts = DialogueContext.starts(opening)
                 val cached = opening.mapIndexed { i, line -> load(line, following, starts[i]) }.count { it.await().isSuccess }
                 if (io.legado.app.BuildConfig.DEBUG) {
@@ -316,11 +318,8 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     private suspend fun preDownloadAudios(httpTts: HttpTTS) {
         val textChapter = ReadBook.nextTextChapter ?: return
-        val contentList = textChapter.getNeedReadAloud(0, readAloudByPage, 0, 1)
-            .splitToSequence("\n")
-            .filter { it.isNotEmpty() }
-            .take(10)
-            .toList()
+        if (!textChapter.isCompleted) return
+        val contentList = SpeechCues.chapter(textChapter, readAloudByPage).take(10).map { it.text }
         contentList.forEach { content ->
             currentCoroutineContext().ensureActive()
             val fileName = md5SpeakFileName(content, textChapter)
@@ -341,6 +340,10 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     private fun downloadAndPlayAudiosStream() {
+        val generation = ++queueGeneration
+        val lines = contentList
+        val first = nowSpeak
+        val offset = paragraphStartPos
         exoPlayer.clearMediaItems()
         downloadTask?.cancel()
         downloadTask = execute {
@@ -368,7 +371,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                     val dataSourceFactory = createDataSourceFactory(httpTts, speakText)
                     val mediaSource = createMediaSource(dataSourceFactory, fileName)
                     launch(Main) {
-                        exoPlayer.addMediaSource(mediaSource)
+                        if (generation == queueGeneration && lines === contentList) exoPlayer.addMediaSource(mediaSource)
                     }
                 }
                 preDownloadAudiosStream(httpTts, downloaderChannel)
@@ -384,10 +387,8 @@ class HttpReadAloudService : BaseReadAloudService(),
         downloaderChannel: Channel<Downloader>
     ) {
         val textChapter = ReadBook.nextTextChapter ?: return
-        val contentList = textChapter.getNeedReadAloud(0, readAloudByPage, 0, 1)
-            .splitToSequence("\n")
-            .filter { it.isNotEmpty() }
-            .toList()
+        if (!textChapter.isCompleted) return
+        val contentList = SpeechCues.chapter(textChapter, readAloudByPage).take(10).map { it.text }
         val flow = loadingState.debounce(1.seconds)
         contentList.forEach { content ->
             currentCoroutineContext().ensureActive()
@@ -572,6 +573,10 @@ class HttpReadAloudService : BaseReadAloudService(),
 
 
     override fun pauseReadAloud(abandonFocus: Boolean) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            lifecycleScope.launch { pauseReadAloud(abandonFocus) }
+            return
+        }
         super.pauseReadAloud(abandonFocus)
         try {
             kotlin.runCatching {
@@ -584,7 +589,11 @@ class HttpReadAloudService : BaseReadAloudService(),
     }
 
     override fun resumeReadAloud() {
-        if (!requestFocus()) return
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            lifecycleScope.launch { resumeReadAloud() }
+            return
+        }
+        if (deferResumeWhileLoading() || !requestFocus()) return
         super.resumeReadAloud()
         kotlin.runCatching {
             if (pageChanged || retryEdge) {
@@ -599,29 +608,25 @@ class HttpReadAloudService : BaseReadAloudService(),
 
     private fun upPlayPos() {
         playIndexJob?.cancel()
-        val textChapter = textChapter ?: return
+        val position = nowSpeak
+        val lines = contentList
+        val start = readAloudNumber
+        val length = (lines.getOrNull(position)?.length ?: return) - paragraphStartPos
         playIndexJob = lifecycleScope.launch {
-            upTtsProgress(readAloudNumber + 1)
-            if (exoPlayer.duration <= 0) {
-                return@launch
-            }
-            val position = nowSpeak
-            val speakTextLength = contentList.getOrNull(position)?.length ?: return@launch
-            if (speakTextLength <= 0) {
-                return@launch
-            }
-            val sleep = exoPlayer.duration / speakTextLength
-            val start = speakTextLength * exoPlayer.currentPosition / exoPlayer.duration
-            for (i in start..speakTextLength) {
-                if (position != nowSpeak || textChapter !== this@HttpReadAloudService.textChapter) return@launch
-                if (pageIndex + 1 < textChapter.pageSize
-                    && readAloudNumber + i > textChapter.getReadLength(pageIndex + 1)
-                ) {
-                    pageIndex++
-                    ReadBook.moveToNextPage()
-                    upTtsProgress(readAloudNumber + i.toInt())
+            val initialFraction = if (exoPlayer.duration > 0)
+                (exoPlayer.currentPosition.toDouble() / exoPlayer.duration).coerceIn(0.0, 1.0) else 0.0
+            upTtsProgress(start + (length * initialFraction).toInt())
+            // Sentence changes are exact MediaItem boundaries. In-sentence
+            // character tracking uses player time only to follow page crossings
+            // when a provider does not return word timestamps.
+            while (position == nowSpeak && lines === contentList && !pause) {
+                if (exoPlayer.duration > 0 && length > 0) {
+                    val fraction = exoPlayer.currentPosition.toDouble() / exoPlayer.duration
+                    val absolute = start + (length * fraction.coerceIn(0.0, 1.0)).toInt()
+                    val chapter = textChapter ?: return@launch
+                    if (chapter.getPageIndexByCharIndex(absolute) != pageIndex) upTtsProgress(absolute)
                 }
-                delay(sleep)
+                delay(250)
             }
         }
     }
@@ -630,9 +635,9 @@ class HttpReadAloudService : BaseReadAloudService(),
      * 更新朗读速度
      */
     override fun upSpeechRate(reset: Boolean) {
-        downloadTask?.cancel()
-        exoPlayer.stop()
+        playStop()
         speechRate = AppConfig.speechRatePlay + 5
+        if (pause || !queueReady()) { pageChanged = true; return }
         if (AppConfig.streamReadAloudAudio && EdgeVoices.parse(ReadAloud.httpTTS?.url) == null) {
             downloadAndPlayAudiosStream()
         } else {
@@ -656,7 +661,7 @@ class HttpReadAloudService : BaseReadAloudService(),
 
             Player.STATE_READY -> {
                 // 准备好
-                if (pause || !ownsSpeechPlayback()) return
+                if (pause || !queueReady() || !ownsSpeechPlayback()) return
                 exoPlayer.play()
                 upPlayPos()
             }
@@ -695,7 +700,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             }
             playErrorNo = 0
         }
-        if (!pause && ownsSpeechPlayback()) {
+        if (!pause && queueReady() && ownsSpeechPlayback()) {
             updateNextPos(completed = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO)
             upPlayPos()
         }

@@ -92,6 +92,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
         var timer by remember { mutableIntStateOf(AppConfig.ttsTimer) }
         var left by remember { mutableIntStateOf(BaseReadAloudService.chaptersLeft) }
         var ready by remember { mutableStateOf(false) }
+        val cue by BaseReadAloudService.currentCue.collectAsState()
         LaunchedEffect(revision) {
             while (true) {
                 playing = BaseReadAloudService.isPlay()
@@ -107,9 +108,13 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
         val book = ReadBook.book ?: return
         val total = book.totalChapterNum
         val text = remember(chapter, ready) { if (ready) chapter?.getContent().orEmpty() else "" }
+        val currentCue = cue?.takeIf { it.bookUrl == book.bookUrl && it.chapterIndex == index }
         val pos = position.coerceIn(0, (text.length - 1).coerceAtLeast(0))
         val start = text.lastIndexOf('\n', pos - 1) + 1
-        val lines = remember(text, start) { text.substring(start, minOf(start + 600, text.length))
+        val lines = remember(text, start, currentCue) {
+            if (currentCue != null) (listOf(currentCue.text) + currentCue.following)
+                .map { it.replace(ChapterProvider.reviewChar, "").replace(ChapterProvider.srcReplaceChar, "").trim() }
+            else text.substring(start, minOf(start + 600, text.length))
             .replace(ChapterProvider.reviewChar, "").replace(ChapterProvider.srcReplaceChar, "")
             .lineSequence().filter { it.isNotBlank() }.take(3).toList() }
         var drag by remember(chapter) { mutableStateOf<Float?>(null) }
@@ -159,7 +164,7 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                         Caption("旁白 ${EdgeVoices.names[voices.narrator]}   ·   对白 ${EdgeVoices.names[voices.dialogue]}", 12)
                     }
                     androidx.compose.animation.Crossfade(lines, animationSpec = androidx.compose.animation.core.tween(
-                        if (io.legado.app.ui.main.InkAppearance.motionEnabled) 180 else 0), label = "段落跟读") { paragraphs ->
+                        if (io.legado.app.ui.main.InkAppearance.motionEnabled) 180 else 0), label = "逐句跟读") { paragraphs ->
                         Column {
                             paragraphs.forEachIndexed { i, line ->
                                 Text(line, Modifier.fillMaxWidth().background(jade.copy(if (i == 0) .12f else 0f),
@@ -184,7 +189,6 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                             if (current != null && current === ReadBook.curTextChapter && text.isNotEmpty()) {
                                 val target = (fraction * (text.length - 1)).toInt()
                                 val page = current.getPageIndexByCharIndex(target).coerceAtLeast(0)
-                                ReadBook.setPageIndex(page)
                                 ReadBook.durChapterPos = target
                                 if (!BaseReadAloudService.isRun) ReadAloud.upReadAloudClass()
                                 ReadAloud.play(ctx, true, page, target - current.getReadLength(page))
@@ -200,14 +204,22 @@ class ReadAloudDialog : BaseDialogFragment(R.layout.dialog_read_aloud), SpeakEng
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Action(R.drawable.ic_lake_open_book, "原文") { dismiss() }
-                    Action(R.drawable.ic_skip_previous, "上一章", index > 0) { ReadBook.moveToPrevChapter(true, false) }
+                    Action(R.drawable.ic_skip_previous, "上一句", currentCue?.previous == true) { ReadAloud.prevParagraph(ctx) }
                     Box(Modifier.size(68.dp).background(jade, CircleShape).inkClick(true) { callBack?.onClickReadAloud() },
                         contentAlignment = Alignment.Center) {
                         Icon(painterResource(if (playing) R.drawable.ic_pause_24dp else R.drawable.ic_play_24dp),
                             if (playing) "暂停" else "播放", Modifier.size(34.dp), tint = Paper)
                     }
-                    Action(R.drawable.ic_skip_next, "下一章", index + 1 < total) { ReadBook.moveToNextChapter(true) }
+                    Action(R.drawable.ic_skip_next, "下一句", currentCue?.next == true) { ReadAloud.nextParagraph(ctx) }
                     Action(R.drawable.ic_toc, "目录") { dismiss(); callBack?.openChapterList() }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    Text("上一章", Modifier.inkClick(index > 0) {
+                        if (index > 0) ReadBook.moveToPrevChapter(true, false)
+                    }.padding(horizontal = 20.dp, vertical = 8.dp), color = Ink.copy(if (index > 0) .72f else .3f), fontSize = 13.sp)
+                    Text("下一章", Modifier.inkClick(index + 1 < total) {
+                        if (index + 1 < total) ReadBook.moveToNextChapter(true)
+                    }.padding(horizontal = 20.dp, vertical = 8.dp), color = Ink.copy(if (index + 1 < total) .72f else .3f), fontSize = 13.sp)
                 }
             }
         }
