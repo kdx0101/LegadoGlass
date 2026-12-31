@@ -374,7 +374,13 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                             verticalAlignment = Alignment.CenterVertically) {
                             Text("Aa  ", color = jade, fontSize = 19.sp)
                             Text("正文字体", Modifier.weight(1f))
-                            Text(if (ReadBookConfig.textFont == "serif") "系统衬线" else ReadBookConfig.textFont.substringAfterLast('/').ifBlank { "系统默认" },
+                            Text(if (ReadBookConfig.textFont == "serif") "系统衬线" else ReadBookConfig.textFont.substringAfterLast('/').ifBlank {
+                                when (AppConfig.systemTypefaces) {
+                                    1 -> "系统衬线"
+                                    2 -> "系统等宽"
+                                    else -> "系统默认"
+                                }
+                            },
                                 Modifier.widthIn(max = 142.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, color = jade)
                             Icon(painterResource(R.drawable.ic_arrow_right), null, Modifier.size(20.dp))
                         }

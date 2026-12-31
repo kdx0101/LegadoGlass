@@ -150,7 +150,9 @@ class ReadMenu @JvmOverloads constructor(
             binding.bottomMenu.invisible()
             canShowMenu = false
             isMenuOutAnimating = false
-            onMenuOutEnd?.invoke()
+            val completed = onMenuOutEnd
+            onMenuOutEnd = null
+            completed?.invoke()
             callBack.upSystemUiVisibility()
         }
 
@@ -248,7 +250,7 @@ class ReadMenu @JvmOverloads constructor(
                                 }
                             }
                             15 -> runMenuOut { (activity as? ReadBookActivity)?.showPaddingConfig() }
-                            10 -> runMenuOut { (activity as? ReadBookActivity)?.chooseReaderFont() }
+                            10 -> runMenuOut(anim = false) { (activity as? ReadBookActivity)?.chooseReaderFont() }
                             17, 18, 19 -> runMenuOut {
                                 (activity as? ReadBookActivity)?.let {
                                     io.legado.app.ui.book.read.config.BgTextConfigDialog.backgrounds(when (n) {
@@ -437,6 +439,7 @@ class ReadMenu @JvmOverloads constructor(
 
     fun runMenuOut(anim: Boolean = !AppConfig.isEInkMode, onMenuOutEnd: (() -> Unit)? = null) {
         if (isMenuOutAnimating) {
+            if (this.onMenuOutEnd == null) this.onMenuOutEnd = onMenuOutEnd
             return
         }
         optionsSheet.value = null
@@ -450,6 +453,11 @@ class ReadMenu @JvmOverloads constructor(
                 menuOutListener.onAnimationStart(menuBottomOut)
                 menuOutListener.onAnimationEnd(menuBottomOut)
             }
+        } else {
+            val completed = this.onMenuOutEnd
+            this.onMenuOutEnd = null
+            completed?.invoke()
+            callBack.upSystemUiVisibility()
         }
     }
 

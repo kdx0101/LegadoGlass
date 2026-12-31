@@ -41,6 +41,21 @@
         android:lineSpacingExtra="7dp"
         android:text="可直接使用系统字体\n也可选择含 TTF 或 OTF 字体的文件夹" />
 
+    <ScrollView
+        android:id="@+id/system_font_choices"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="false"
+        android:visibility="gone">
+        <LinearLayout
+            android:id="@+id/system_font_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingBottom="8dp" />
+    </ScrollView>
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/recycler_view"
         android:layout_width="match_parent"

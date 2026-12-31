@@ -14,8 +14,8 @@ interface ReaderAppearanceHost : FontSelectDialog.CallBack, ColorPickerDialogLis
 
     override fun selectFont(path: String) {
         ReadBookConfig.textFont = path
-        postEvent(EventBus.UP_CONFIG, arrayListOf(2, 8, 5))
         ReadBookConfig.save()
+        postEvent(EventBus.UP_CONFIG, arrayListOf(8, 2, 10, 5, 9, 11))
     }
 
     /**
