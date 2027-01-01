@@ -29,6 +29,7 @@ import io.legado.app.ui.book.toc.TocActivityResult
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.ContentScale
