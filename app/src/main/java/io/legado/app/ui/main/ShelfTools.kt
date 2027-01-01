@@ -11,6 +11,8 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import io.legado.app.R
@@ -105,7 +107,7 @@ internal class ShelfTools(val open: (ShelfEntry) -> Unit, val toc: (Book) -> Uni
 internal val LocalShelfTools = staticCompositionLocalOf<ShelfTools> { error("Missing shelf controls") }
 
 @Composable
-internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier, showFinished: Boolean = true) {
+internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier, showFinished: Boolean = true, compact: Boolean = false) {
     val style = LocalShelf.current
     val showCache = style.show(ShelfOption.Cached) && !entry.failed && !entry.pinned
     val cached by produceState(false,entry,showCache) {
@@ -121,8 +123,15 @@ internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier, showFinished: Bool
         showFinished && entry.completed && style.show(ShelfOption.Finished) -> "完结"
         else -> return
     }
-    Text(label,
-        modifier.background(if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (entry.failed) Color(0xff955541) else Color(0xff326968),RoundedCornerShape(7.dp))
+    val display = if (compact) when (label) {
+        "失败" -> "!"
+        "置顶" -> "顶"
+        "有缓存" -> "缓存"
+        "完结" -> "完"
+        else -> label
+    } else label
+    Text(display,
+        modifier.then(if (compact) Modifier.semantics { contentDescription = label } else Modifier).background(if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else if (entry.failed) Color(0xff955541) else Color(0xff326968),RoundedCornerShape(7.dp))
             .padding(horizontal = 4.dp,vertical = 2.dp),color = Color.White,fontSize = 10.sp,lineHeight = 13.sp,maxLines = 1)
 }
 
@@ -197,8 +206,8 @@ internal fun ShelfActions(host: MainActivity,entry: ShelfEntry,groups: List<Book
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceEvenly) {
                 TextButton({ close(); host.startActivity<BookInfoActivity> { putExtra("bookUrl",b.bookUrl);putExtra("name",b.name);putExtra("author",b.author) } }) { Text("书籍详情",color = Jade) }
-                if (!b.isAudio) TextButton({ close(); tools.toc(b) }) { Text("章节目录",color = Jade) }
-                if (entry.online && !b.isAudio) TextButton({ close(); host.chooseShelfSource(b) }) { Text("换源",color = Jade) }
+                if (entry.supportsDirectory) TextButton({ close(); tools.toc(b) }) { Text("章节目录",color = Jade) }
+                if (entry.supportsSourceChange) TextButton({ close(); host.chooseShelfSource(b) }) { Text("换源",color = Jade) }
             }
             SettingRow(if (entry.pinned) "取消置顶" else "置顶书籍",R.drawable.ic_shelf_grid) { ShelfPins.toggle(listOf(b)); close() }
             SettingRow("移动分组",R.drawable.ic_groups) {

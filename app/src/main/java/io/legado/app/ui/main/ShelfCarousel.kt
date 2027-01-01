@@ -27,7 +27,7 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import io.legado.app.R
 import io.legado.app.data.entities.Book
-import io.legado.app.help.book.isLocal
+import io.legado.app.help.book.isAudio
 import io.legado.app.ui.book.info.BookInfoActivity
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
@@ -43,6 +43,7 @@ internal fun ShelfCarousel(host: MainActivity, entries: List<ShelfEntry>, visibl
         if (LocalShelf.current.show(ShelfOption.Filters)) Box(Modifier.padding(start = 6.dp,end = 6.dp,top = 4.dp).fillMaxWidth().background(Paper.copy(.38f),CircleShape)) {
             ShelfControls(entries,filter,choose)
         }
+        if (LocalShelf.current.show(ShelfOption.Filters)) ShelfFilterSummary(filter, visible.size) { choose(0) }
         val orderKey = remember(visible) { visible.map { it.book.bookUrl } }
         if (visible.isNotEmpty()) key(filter, order, orderKey) {
             ShelfPages(host,visible,Modifier.weight(1f).fillMaxWidth(),
@@ -176,7 +177,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
         if (items.size > 12) dots.scrollToItem((index - 5).coerceAtLeast(0))
     }
     @Composable fun PageIndicator() {
-        Row(Modifier.fillMaxWidth().height(34.dp),verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().height(44.dp),verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center) {
             LazyRow(Modifier.widthIn(max = 196.dp).clearAndSetSemantics {},state = dots,
                 verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -192,10 +193,13 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
                     Spacer(Modifier.size(length,7.dp).background(lerp(Ink.copy(.21f),accent,weight),CircleShape))
                 }
             }
-            Text("${index + 1} / $count", Modifier.padding(start = 6.dp).clip(CircleShape)
+            Row(Modifier.padding(start = 6.dp).clip(CircleShape)
                 .background(accent.copy(.09f)).clickable(role = Role.Button, onClickLabel = "打开迷你书架") { picking = true }
-                .padding(horizontal = 11.dp, vertical = 6.dp),
-                color = accent, fontSize = 14.sp, maxLines = 1)
+                .heightIn(min = 40.dp).padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_shelf_grid), null, Modifier.size(15.dp), tint = accent)
+                Text("${index + 1} / $count", color = accent, fontSize = 13.sp, maxLines = 1)
+            }
         }
     }
     @Composable fun DetailCard(compact: Boolean) {
@@ -267,7 +271,7 @@ private fun MiniShelf(entries: List<ShelfEntry>, index: Int, close: () -> Unit, 
                     .background(if (i == index) Jade.copy(.13f) else Color.Transparent)
                     .clickable { pick(i) }.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Jacket(book.name, book.author, book.getDisplayCover(), book.origin, Modifier.width(36.dp))
+                    ShelfJacket(book, Modifier.width(36.dp))
                     Column(Modifier.weight(1f)) {
                         Text(book.name, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp)
                         val info = listOfNotNull(book.author.takeIf { style.show(ShelfOption.Author) && it.isNotBlank() },
@@ -343,14 +347,16 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                                 val lastRead = book.durChapterTime.takeIf { it > 0L }?.let {
                                     android.text.format.DateUtils.getRelativeTimeSpanString(it).toString()
                                 }
-                                listOfNotNull(entry.percent, lastRead).joinToString(" · ")
+                                listOfNotNull(entry.percent, lastRead?.let { "读于 $it" }).joinToString(" · ")
                             }
                         }, Modifier.weight(.85f, fill = false), fontSize = 12.sp, color = Ink.copy(.72f),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End)
                     }
                 }
                 if (style.show(ShelfOption.Latest)) Row(Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(accent.copy(.075f)).clickable(onClickLabel = "定位最新章") { tools.latest(book) }.heightIn(min = 44.dp)
+                    .background(accent.copy(.075f))
+                    .then(if (entry.supportsDirectory) Modifier.clickable(onClickLabel = "定位最新章") { tools.latest(book) } else Modifier)
+                    .heightIn(min = 44.dp)
                     .padding(horizontal = 11.dp),verticalAlignment = Alignment.CenterVertically) {
                     if (entry.hasUpdates && style.show(ShelfOption.Updates)) ChapterUpdateBadge(entry.updateCount)
                     else Text("最新",Modifier.background(accent.copy(.1f),RoundedCornerShape(6.dp))
@@ -358,10 +364,10 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                     Text(entry.latest ?: if (entry.total > 0) "共 ${entry.total} 章" else "查看目录",
                         Modifier.weight(1f).padding(horizontal = 8.dp),color = Ink,
                         fontSize = 14.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                    if (style.show(ShelfOption.Time) && book.latestChapterTime > 0)
-                        Text(android.text.format.DateUtils.getRelativeTimeSpanString(book.latestChapterTime).toString(),
+                    if (style.show(ShelfOption.Time) && entry.online && book.latestChapterTime > 0)
+                        Text("检出 " + android.text.format.DateUtils.getRelativeTimeSpanString(book.latestChapterTime),
                             color = Ink.copy(.7f), fontSize = 11.sp, maxLines = 1)
-                    Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(18.dp),tint = Ink.copy(.42f))
+                    if (entry.supportsDirectory) Icon(painterResource(R.drawable.ic_arrow_right),null,Modifier.size(18.dp),tint = Ink.copy(.42f))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = if (compact) 5.dp else 7.dp),horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp)) {
@@ -381,9 +387,12 @@ private fun ShelfCard(entry: ShelfEntry, accent: Color, compact: Boolean, detail
                             fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal)
                     }
                 }
-                action(if (entry.read == 0) "开始阅读" else "继续阅读",true,read)
-                action("目录",invoke = chapters)
-                if (!book.isLocal) action("换源",invoke = change)
+                val primary = if (book.isAudio) {
+                    if (entry.read == 0) "开始收听" else "继续收听"
+                } else if (entry.read == 0) "开始阅读" else "继续阅读"
+                action(primary,true,read)
+                if (entry.supportsDirectory) action("目录",invoke = chapters)
+                if (entry.supportsSourceChange) action("换源",invoke = change)
             }
         }
     }

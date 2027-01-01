@@ -28,13 +28,13 @@ import androidx.compose.ui.window.PopupProperties
 import io.legado.app.R
 
 internal enum class ShelfOption(val title: String, val initial: Int = 1, vararg val choices: String) {
-    Recent("最近阅读卡片（宫格、列表）"), Summary("书架汇总"), Filters("状态筛选栏"),
+    Recent("最近阅读卡片（网格、列表）"), Summary("书架汇总"), Filters("状态筛选栏"),
     Unread("未读章节数"), Updates("章节更新标识"), Progress("阅读进度"),
     Finished("完结标识"), Cached("已缓存标识",0),
     Columns("每行数量",0,"3 本","4 本","5 本"), Lines("书名行数",1,"1 行","2 行"),
     Radius("封面圆角",1,"小","标准","大"), Shadow("封面阴影"),
     Density("列表密度",1,"紧凑","标准","宽松"), Author("作者"), Latest("最新章节"),
-    Labels("书籍标签"), Time("更新时间"), Source("书源名称",0),
+    Labels("书籍标签"), Time("新章检测时间"), Source("书源名称",0),
     Angle("倾斜角度",1,"25°","42°","55°"), Size("封面大小",1,"小","标准","大"),
     Depth("景深效果"), Motion("滑动动画"), Card("底部信息卡")
 }
@@ -57,7 +57,7 @@ private enum class StyleSection(val title: String, val icon: Int, val detail: St
         ShelfOption.Recent,ShelfOption.Summary,ShelfOption.Filters,ShelfOption.Unread,ShelfOption.Updates,ShelfOption.Progress,
         ShelfOption.Finished,ShelfOption.Cached,ShelfOption.Author,ShelfOption.Latest,ShelfOption.Labels,
         ShelfOption.Time,ShelfOption.Source,ShelfOption.Radius,ShelfOption.Shadow)),
-    Grid("九宫格",R.drawable.ic_shelf_grid,"列数与书名行数",listOf(
+    Grid("网格",R.drawable.ic_shelf_grid,"列数与书名行数",listOf(
         ShelfOption.Columns,ShelfOption.Lines)),
     ListMode("列表",R.drawable.ic_shelf_list,"紧凑、标准与宽松",listOf(
         ShelfOption.Density)),
@@ -108,7 +108,16 @@ private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
                 cover(Modifier.width((38 + 6 * style[ShelfOption.Density]).dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy((2 + style[ShelfOption.Density] * 2).dp)) {
                     Text("山间行舟记", color = Ink)
-                    if (style.show(ShelfOption.Author)) Text("墨舟", color = Jade, fontSize = 12.sp)
+                    if (style.show(ShelfOption.Author) ||
+                        style.show(ShelfOption.Progress) && style[ShelfOption.Density] == 0) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (style.show(ShelfOption.Author)) Text("墨舟", Modifier.weight(1f), color = Jade, fontSize = 12.sp)
+                        else Spacer(Modifier.weight(1f))
+                        if (style.show(ShelfOption.Progress) && style[ShelfOption.Density] == 0)
+                            Text("68%", color = Jade, fontSize = 12.sp)
+                    }
+                    if (style.show(ShelfOption.Progress) && style[ShelfOption.Density] > 0)
+                        Text("读至第八章 · 68%", color = Jade, fontSize = 12.sp)
+                    if (style[ShelfOption.Density] == 2) Text("古典 · 共12章", color = Ink.copy(.65f), fontSize = 11.sp)
                     if (style.show(ShelfOption.Latest)) Text("最新 · 第十二章 雾里行舟", color = Ink.copy(.72f), fontSize = 12.sp)
                 }
             }
@@ -203,7 +212,7 @@ internal fun ShelfImport(close: () -> Unit, local: () -> Unit, scan: () -> Unit,
 
 @Composable
 internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, groups: () -> Unit,
-    importFile: () -> Unit, cache: () -> Unit, appearance: () -> Unit) {
+    importFile: () -> Unit, cache: () -> Unit, appearance: () -> Unit, order: String, sort: () -> Unit) {
     Popup(Alignment.TopEnd, IntOffset(0,with(LocalDensity.current) { 48.dp.roundToPx() }),
         onDismissRequest = close, properties = PopupProperties(focusable = true)) {
         val reveal = remember { Animatable(if (InkAppearance.motionEnabled) 0f else 1f) }
@@ -218,6 +227,7 @@ internal fun ShelfPopup(close: () -> Unit, manage: () -> Unit, groups: () -> Uni
                 verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 ShelfCardRow("书籍管理",R.drawable.ic_lake_open_book) { close(); manage() }
                 ShelfCardRow("分组管理",R.drawable.ic_groups) { close(); groups() }
+                ShelfCardRow("书架排序",R.drawable.ic_shelf_list, order) { close(); sort() }
                 ShelfCardRow("书籍导入",R.drawable.ic_folder_outline) { close(); importFile() }
                 ShelfCardRow("批量缓存",R.drawable.ic_download_line) { close(); cache() }
                 ShelfCardRow("书架样式",R.drawable.ic_settings) { close(); appearance() }

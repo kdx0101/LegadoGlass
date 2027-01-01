@@ -23,6 +23,7 @@ import io.legado.app.utils.startActivityForBook
 
 internal val GridPaper get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.White else Color(InkPalette.paper)
 private val sorts = listOf("更新排序","最近阅读","未读数量","书名排序","手动排序","阅读或更新")
+internal fun shelfSortLabel(order: Int) = sorts.getOrElse(order) { sorts.first() }
 private val gridTeal @Composable get() = if (io.legado.app.help.config.AppConfig.isEInkMode) Color.Black else Jade
 @Composable
 internal fun ReadTrack(entry: ShelfEntry, modifier: Modifier) {
@@ -90,7 +91,7 @@ internal fun GridBook(entry: ShelfEntry, current: Boolean, modifier: Modifier) {
 }
 
 @Composable
-private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, open: () -> Unit) {
+private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, focus: (String) -> Unit, open: () -> Unit) {
     val tools = LocalShelfTools.current
     val book = entry.book
     val read = entry.read
@@ -98,7 +99,8 @@ private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, 
     GlassPane(Modifier.fillMaxWidth(),19.dp,dark = isSystemInDarkTheme()) {
         Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = { tools.open(entry) },onClick = open)
             .padding(horizontal = 12.dp,vertical = 8.dp),verticalAlignment = Alignment.CenterVertically) {
-            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width(50.dp).combinedClickable(onLongClick = { tools.open(entry) },onClick = {
+            ShelfJacket(book,Modifier.width(50.dp).combinedClickable(onLongClick = { tools.open(entry) },onClick = {
+                focus(book.bookUrl)
                 host.startActivity<io.legado.app.ui.book.info.BookInfoActivity> {
                     putExtra("bookUrl",book.bookUrl); putExtra("name",book.name); putExtra("author",book.author)
                 }
@@ -109,7 +111,7 @@ private fun RecentCard(entry: ShelfEntry, position: String, host: MainActivity, 
                     color = Jade, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ShelfTitle(book.name, 16.sp, 21.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) Text(chapter,Modifier.weight(1f,fill = false).combinedClickable(onLongClick = { tools.open(entry) },onClick = { tools.toc(book) }),color = Ink.copy(.78f),
+                    if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) Text(chapter,Modifier.weight(1f,fill = false).then(if (entry.supportsDirectory) Modifier.combinedClickable(onLongClick = { tools.open(entry) },onClick = { tools.toc(book) }) else Modifier),color = Ink.copy(.78f),
                         fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                     if (LocalShelf.current.show(ShelfOption.Unread)) Text((if (LocalShelf.current.show(ShelfOption.Progress) && read > 0) " · " else "") + (entry.endLabel ?: if (book.totalChapterNum > 0) "${entry.unread}章未读" else "暂无目录"),
                         color = Ink.copy(.75f),fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1)
@@ -136,7 +138,7 @@ internal fun ChapterUpdateBadge(count: Int, modifier: Modifier = Modifier, compa
     val eink = io.legado.app.help.config.AppConfig.isEInkMode
     val fill = if (eink) Color.White else Color(mixInk(InkThemes.colors.paper, InkThemes.colors.accent, .10f))
     val ink = if (eink) Color.Black else Color(InkPalette.accent)
-    Text(if (compact) "+$count" else "更新 +$count", modifier
+    Text(if (compact) (if (count > 999) "999+" else "+$count") else "更新 +$count", modifier
         .clearAndSetSemantics { contentDescription = "新增 $count 章" }
         .background(fill.copy(.97f),CircleShape)
         .border(.7.dp,ink.copy(if (eink) 1f else .10f),CircleShape)
@@ -158,7 +160,7 @@ internal fun ShelfSummary(entries: List<ShelfEntry>) {
 
 @Composable
 internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recentBooks: List<ShelfEntry>,
-                        filter: Int, choose: (Int) -> Unit) {
+                        filter: Int, visibleCount: Int, choose: (Int) -> Unit, focus: (String) -> Unit) {
     // This area scrolls away under the fixed shelf toolbar. Lay out only the sections
     // the user enabled rather than reserving blank space for hidden cards.
     Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 6.dp)) {
@@ -166,18 +168,36 @@ internal fun ShelfHeader(host: MainActivity, entries: List<ShelfEntry>, recentBo
             ShelfSummary(entries)
             Spacer(Modifier.height(9.dp))
         }
-        if (recentBooks.isNotEmpty() && LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
+        if (filter == 0 && recentBooks.isNotEmpty() && LocalShelf.current.show(ShelfOption.Recent)) Box(Modifier.padding(horizontal = 14.dp)) {
             key(recentBooks.first().book.bookUrl) {
                 val pager = androidx.compose.foundation.pager.rememberPagerState { recentBooks.size }
                 androidx.compose.foundation.pager.HorizontalPager(state = pager,pageSpacing = 10.dp) { i ->
                     val item = recentBooks[i]
-                    RecentCard(item,if (recentBooks.size > 1) "${i+1}/${recentBooks.size}" else "",host) {
+                    RecentCard(item,if (recentBooks.size > 1) "${i+1}/${recentBooks.size}" else "",host,focus) {
+                        focus(item.book.bookUrl)
                         host.startActivityForBook(item.book)
                     }
                 }
             }
         }
-        if (LocalShelf.current.show(ShelfOption.Filters)) ShelfControls(entries,filter,choose)
+        if (LocalShelf.current.show(ShelfOption.Filters)) {
+            ShelfControls(entries,filter,choose)
+            ShelfFilterSummary(filter, visibleCount) { choose(0) }
+        }
+    }
+}
+
+@Composable
+internal fun ShelfFilterSummary(filter: Int, count: Int, clear: () -> Unit) {
+    if (filter == 0) return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("${shelfFilterLabel(filter)} · 符合条件 $count 本", Modifier.weight(1f),
+            color = Ink.copy(.72f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TextButton(clear, Modifier.heightIn(min = 40.dp),
+            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 3.dp)) {
+            Text("清除 ×", color = Jade, fontSize = 13.sp)
+        }
     }
 }
 

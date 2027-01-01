@@ -49,6 +49,8 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
     val bottom = if (last) 19.dp else 0.dp
     val style = LocalShelf.current
     val densityIndex = style[ShelfOption.Density]
+    val compact = densityIndex == 0
+    val spacious = densityIndex == 2
     val unread = entry.unread
     val dark = isSystemInDarkTheme()
     val reading = current && entry.read > 0
@@ -63,25 +65,32 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
         .background(Brush.horizontalGradient(listOf(
             Jade.copy(if (reading && !eink) .10f else 0f), Jade.copy(if (reading && !eink) .025f else 0f)))).then(action)
         .padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = (5 + 4 * densityIndex).dp),
+        Row(Modifier.fillMaxWidth().padding(vertical = (4 + 5 * densityIndex).dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.width((50 + 7 * densityIndex).dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ShelfJacket(book,Modifier.width((46 + 9 * densityIndex).dp))
+            Spacer(Modifier.width(if (compact) 10.dp else 14.dp))
+            Column(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy((2 + 2 * densityIndex).dp)) {
                 Row(verticalAlignment = Alignment.Top) {
-                    ShelfFlags(entry,Modifier.padding(end = 4.dp),showFinished = false)
-                    ShelfTitle(book.name, 17.sp, 22.sp, Modifier.weight(1f).padding(end = 7.dp))
+                    ShelfFlags(entry,Modifier.padding(end = 4.dp),showFinished = false,compact = compact)
+                    ShelfTitle(book.name, (16 + densityIndex).sp, (20 + densityIndex * 2).sp, Modifier.weight(1f).padding(end = 7.dp))
                     if (style.show(ShelfOption.Unread) && unread > 0) Row(Modifier.background(Jade.copy(.11f), CircleShape)
                         .clearAndSetSemantics { contentDescription = "未读 $unread 章" }
                         .padding(horizontal = 8.dp,vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Spacer(Modifier.size(5.dp).background(Jade.copy(.75f),CircleShape))
-                        Text(unread.toString(),Modifier.padding(start = 4.dp),color = Jade,fontSize = 13.sp,
+                        Text(shelfBadgeNumber(unread, compact),Modifier.padding(start = 4.dp),color = Jade,fontSize = if (compact) 11.sp else 13.sp,
                             fontWeight = FontWeight.SemiBold,lineHeight = 16.sp,
                             style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val showAuthor = style.show(ShelfOption.Author) && book.author.isNotBlank()
+                val showStatus = style.show(ShelfOption.Labels) && (entry.ongoing || entry.completed && style.show(ShelfOption.Finished))
+                val progressLabel = if (style.show(ShelfOption.Progress)) when {
+                    entry.read == 0 -> "待读"
+                    compact -> entry.endLabel ?: entry.percent
+                    else -> null
+                } else null
+                if (showAuthor || showStatus || progressLabel != null) Row(verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.weight(1f),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (style.show(ShelfOption.Author) && book.author.isNotBlank()) Text(book.author,Modifier.weight(1f,fill = false),
                             color = secondary,fontSize = 13.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
@@ -90,44 +99,53 @@ internal fun ShelfListRow(entry: ShelfEntry, first: Boolean, last: Boolean, curr
                         }
 
                     }
-                    if (style.show(ShelfOption.Progress) && entry.read == 0) Text("待读",
-                        color = secondary,fontSize = 12.sp,maxLines = 1)
+                    if (progressLabel != null) Text(progressLabel,
+                        color = if (compact && entry.read > 0) Jade else secondary,fontSize = 12.sp,maxLines = 1)
                 }
                 val info = listOfNotNull(
                     if (!style.show(ShelfOption.Labels)) null else entry.labels.firstOrNull { it != "已完结" && it != "连载中" },
                     book.wordCount?.trim()?.takeIf { it.any(Char::isDigit) }?.let { if (it.endsWith("字")) it else "${it}字" },
                     if (entry.total > 0) "共${entry.total}章" else null
                 )
-                if (densityIndex == 2 && info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
+                if (spacious && info.isNotEmpty()) Text(info.joinToString(" · "),color = secondary,
                     fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                if (style.show(ShelfOption.Progress) && entry.read > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (reading) ListTag("在读", true)
-                    Text(entry.endLabel ?: "读至第${entry.read}章",Modifier.padding(start = if (reading) 6.dp else 0.dp),color = Jade,fontSize = 12.sp,lineHeight = 16.sp)
+                if (compact && style.show(ShelfOption.Progress) && entry.read > 0) {
+                    ReadTrack(entry, Modifier.fillMaxWidth().height(3.dp))
+                }
+                if (!compact && style.show(ShelfOption.Progress) && entry.read > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (reading && !compact) ListTag("在读", true)
+                    val chapter = book.durChapterTitle?.takeIf { it.any(Char::isLetterOrDigit) }
+                    Text(entry.endLabel ?: if (spacious && chapter != null) "读至 $chapter" else "读至第${entry.read}章",
+                        Modifier.weight(1f, fill = false).padding(start = if (reading && !compact) 6.dp else 0.dp),
+                        color = Jade,fontSize = 12.sp,lineHeight = 16.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
                     ReadTrack(entry,Modifier.padding(start = 9.dp).weight(1f).height(3.dp))
                     Text(entry.percent, Modifier.padding(start = 7.dp), color = Jade, fontSize = 12.sp)
                 }
                 if (style.show(ShelfOption.Latest) || (style.show(ShelfOption.Updates) && entry.hasUpdates)) Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                        .combinedClickable(onClickLabel = "定位最新章", onClick = { tools.latest(book) },
-                            onLongClick = { tools.open(entry) }).heightIn(min = 32.dp),
+                        .then(if (entry.supportsDirectory) Modifier.combinedClickable(onClickLabel = "定位最新章", onClick = { tools.latest(book) },
+                            onLongClick = { tools.open(entry) }) else Modifier).heightIn(min = if (compact) 28.dp else 36.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (style.show(ShelfOption.Updates) && entry.hasUpdates) ChapterUpdateBadge(entry.updateCount) else ListTag("最新",true)
                     if (style.show(ShelfOption.Latest)) Text(entry.latest ?: "暂无章节信息",Modifier.weight(1f).padding(start = 7.dp),
                         color = Ink,fontSize = 13.5.sp,lineHeight = 19.sp,
                         maxLines = 1,overflow = TextOverflow.Ellipsis)
                 }
-                if (style.show(ShelfOption.Source) && book.originName.isNotBlank())
-                    Text(book.originName,color = secondary,fontSize = 12.sp,maxLines = 1,overflow = TextOverflow.Ellipsis)
-                if (style.show(ShelfOption.Time) && book.latestChapterTime > 0) {
+                val source = book.originName.takeIf { style.show(ShelfOption.Source) && it.isNotBlank() }
+                val detection = if (style.show(ShelfOption.Time) && entry.online && book.latestChapterTime > 0) {
                     val stamp = androidx.compose.runtime.remember(book.latestChapterTime) {
                         java.text.SimpleDateFormat("MM-dd HH:mm",java.util.Locale.CHINA)
                             .format(java.util.Date(book.latestChapterTime))
                     }
-                    Text("更新于 $stamp",color = secondary,fontSize = 11.sp,lineHeight = 14.sp)
-                }
+                    "检出新章 $stamp"
+                } else null
+                val meta = listOfNotNull(source, detection)
+                if (meta.isNotEmpty()) Text(meta.joinToString(" · "), color = secondary,
+                    fontSize = if (compact) 11.sp else 12.sp, lineHeight = 15.sp,
+                    maxLines = if (spacious) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (!last) HorizontalDivider(Modifier.padding(start = (64 + 7 * densityIndex).dp),
+        if (!last) HorizontalDivider(Modifier.padding(start = (56 + 9 * densityIndex).dp),
             thickness = if (eink) 1.dp else .6.dp, color = Ink.copy(if (eink) .5f else .075f))
     }
 }

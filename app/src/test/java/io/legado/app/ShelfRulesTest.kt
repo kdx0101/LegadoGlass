@@ -24,6 +24,28 @@ class ShelfRulesTest {
         assertEquals(8, shelfAnchor(10, 12, 3, 9))
     }
 
+    @Test fun explicitSelectionSurvivesLayoutSwitchAndFilteredOutSelectionFallsBack() {
+        assertEquals(7, switchShelfAnchor(15, 7, 4, 2, 0, 3, false, false))
+        assertEquals(4, switchShelfAnchor(15, -1, 4, 2, 3, 3, false, false))
+        assertEquals(2, switchShelfAnchor(15, -1, -1, 2, null, 3, false, false))
+        assertEquals(5, switchShelfAnchor(15, 7, 5, 2, 0, 3, true, false))
+        assertEquals(-1, switchShelfAnchor(0, 7, 5, 2, 0, 3, false, false))
+        assertEquals(3, switchShelfAnchor(5, 12, -1, 12, 3, 1, false, false))
+    }
+
+    @Test fun shelfActionsMatchBookTypeAndCompactBadgesRetainLimits() {
+        assertTrue(entry().supportsDirectory)
+        assertTrue(entry().supportsSourceChange)
+        assertFalse(entry(type = BookType.audio).supportsDirectory)
+        assertFalse(entry(type = BookType.audio).supportsSourceChange)
+        assertFalse(entry(type = BookType.webFile).supportsSourceChange)
+        assertTrue(entry(type = BookType.local).supportsDirectory)
+        assertFalse(entry(type = BookType.local).supportsSourceChange)
+        assertEquals("999+", shelfBadgeNumber(1000, true))
+        assertEquals("999", shelfBadgeNumber(999, true))
+        assertEquals("12345", shelfBadgeNumber(12345, false))
+    }
+
     @Test fun recentBooksUseReadingTimeAndIgnoreUnopenedBooks() {
         fun recent(id: String, time: Long, read: Boolean = true) = ShelfEntry(
             Book(bookUrl = id, durChapterTime = time, totalChapterNum = 5), read)

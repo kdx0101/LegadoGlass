@@ -61,6 +61,23 @@ internal fun shelfAnchor(first: Int, previous: Int, columns: Int, size: Int): In
     return if (previous in start until minOf(size, start + columns)) previous else start
 }
 internal val ShelfEntry.online get() = !book.isLocal && !book.isWebFile
+internal val ShelfEntry.supportsDirectory get() = !book.isAudio
+internal val ShelfEntry.supportsSourceChange get() = online && !book.isAudio
+
+/** An intentional book selection wins over a passive scroll anchor for one layout switch. */
+internal fun switchShelfAnchor(size: Int, explicit: Int, current: Int, lastRead: Int,
+                               firstVisible: Int?, columns: Int, fromCarousel: Boolean,
+                               keepCurrent: Boolean): Int = when {
+    size <= 0 -> -1
+    fromCarousel && current in 0 until size -> current
+    explicit in 0 until size -> explicit
+    firstVisible == null && lastRead in 0 until size -> lastRead
+    keepCurrent && current in 0 until size -> current
+    else -> shelfAnchor(firstVisible ?: 0, current, columns, size)
+}
+
+internal fun shelfBadgeNumber(count: Int, compact: Boolean): String =
+    if (compact && count > 999) "999+" else count.toString()
 internal const val RECENT_GROUP = -101L
 internal const val UPDATED_GROUP = -102L
 internal val smartNames = linkedMapOf(RECENT_GROUP to "最近阅读",UPDATED_GROUP to "有更新",

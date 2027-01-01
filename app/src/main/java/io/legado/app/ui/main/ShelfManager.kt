@@ -20,7 +20,7 @@ internal fun inShelfGroup(bits: Long, id: Long, mask: Long) = when (id) {
 
 @Composable
 internal fun ShelfGroups(host: MainActivity, groups: List<BookGroup>, books: List<ShelfEntry>,
-    selected: Long, mask: Long, close: () -> Unit, sort: () -> Unit, choose: (Long) -> Unit) {
+    selected: Long, mask: Long, close: () -> Unit, choose: (Long) -> Unit) {
     val rows = (listOf(-1L to "全部书籍") + smartNames.toList() +
         groups.map { it.groupId to it.groupName } + (0L to "未分组")).map { (id,name) ->
         Triple(id,name,books.inGroup(id,mask).size)
@@ -40,7 +40,6 @@ internal fun ShelfGroups(host: MainActivity, groups: List<BookGroup>, books: Lis
                 }
             }
         }
-        Text("当前分组排序",Modifier.fillMaxWidth().inkClick(true) { close(); sort() }.padding(horizontal = 22.dp,vertical = 14.dp),color = Jade)
         Text("＋ 新建分组",Modifier.fillMaxWidth().inkClick(true) {
             close()
             GroupEditDialog().show(host.supportFragmentManager,"newShelfGroup")
