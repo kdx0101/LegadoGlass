@@ -108,3 +108,10 @@ internal fun glassAccent(style: InkStyle, dark: Boolean, live: Boolean, surface:
 
 internal fun scheduledNight(now: Int, dawn: Int, dusk: Int) =
     if (dawn < dusk) now < dawn || now >= dusk else now in dusk until dawn
+
+// Scheduled and system-following modes may preconfigure both appearance periods.
+internal fun appearanceAllowsPeriodSelection(mode: String?): Boolean =
+    mode != "1" && mode != "2" && mode != "3"
+
+internal fun appearanceEditingNight(mode: String?, actualNight: Boolean, selectedNight: Boolean): Boolean =
+    if (appearanceAllowsPeriodSelection(mode)) selectedNight else actualNight

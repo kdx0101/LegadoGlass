@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InkSchemeTest {
+    @Test fun appearanceEditorIsIndependentOfAutomaticRuntimePeriod() {
+        for (mode in listOf(null, "0", "4")) {
+            assertTrue(appearanceAllowsPeriodSelection(mode))
+            assertTrue(appearanceEditingNight(mode, false, true))
+            assertFalse(appearanceEditingNight(mode, true, false))
+        }
+        for (mode in listOf("1", "2", "3")) {
+            assertFalse(appearanceAllowsPeriodSelection(mode))
+            assertFalse(appearanceEditingNight(mode, false, true))
+            assertTrue(appearanceEditingNight(mode, true, false))
+        }
+    }
+
     @Test fun glassSliderUsesFullRangeWithoutLosingHierarchy() {
         for (live in listOf(false, true)) for (surface in GlassSurface.entries) for (material in GlassMaterial.entries) {
             val values = (0..40).map { glassTintAlpha(it, live, surface, material) }

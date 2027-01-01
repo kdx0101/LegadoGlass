@@ -59,7 +59,8 @@ internal object InkThemes {
         if (dark) night = value else day = value
         if (persist) {
             save()
-            ThemeConfig.applyTheme(appCtx)
+            // Editing the inactive period must not repaint the currently running theme.
+            if (dark == AppConfig.isNightTheme) ThemeConfig.applyTheme(appCtx)
         }
     }
 

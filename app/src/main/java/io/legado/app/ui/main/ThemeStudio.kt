@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,8 +61,19 @@ internal fun SceneArt(style: InkStyle, night: Boolean, modifier: Modifier, heade
 @Composable
 internal fun ThemeStudio(host: MainActivity) {
     val themes = InkThemes
-    val night = isSystemInDarkTheme()
+    val actualNight = isSystemInDarkTheme()
+    val mode = AppConfig.themeMode
+    val automatic = appearanceAllowsPeriodSelection(mode)
+    // The editor's period is not the application's runtime day/night mode.
+    var selectedNight by rememberSaveable(mode) { mutableStateOf(actualNight) }
+    val night = appearanceEditingNight(mode, actualNight, selectedNight)
+    val periodLabel = if (night) "夜间" else "日间"
     val style = themes.style(night)
+    // Keep file-picker actions bound to the period selected when they were launched.
+    var photoNight by rememberSaveable { mutableStateOf(night) }
+    var importNight by rememberSaveable { mutableStateOf(night) }
+    var exportNight by rememberSaveable { mutableStateOf(night) }
+    var colorNight by rememberSaveable { mutableStateOf(night) }
     val scope = rememberCoroutineScope()
     var picker by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -84,40 +96,49 @@ internal fun ThemeStudio(host: MainActivity) {
     }
     val resolver = host.contentResolver
     val photo = rememberLauncherForActivityResult(GetContent()) { uri ->
-        if (uri != null) transfer {
-            val (id, tint) = withContext(Dispatchers.IO) {
-                themes.photo { requireNotNull(resolver.openInputStream(uri)) }
+        if (uri != null) {
+            val target = photoNight
+            transfer {
+                val (id, tint) = withContext(Dispatchers.IO) {
+                    themes.photo { requireNotNull(resolver.openInputStream(uri)) }
+                }
+                themes.select(target, themes.style(target).copy(photo = id, color = tint, strength = 100))
+                notify("已提取照片主色，可继续调整")
             }
-            themes.select(night, style.copy(photo = id, color = tint, strength = 100))
-            notify("已提取照片主色，可继续调整")
         }
     }
     val export = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
-        if (uri != null) transfer {
-            withContext(Dispatchers.IO) {
-                val data = themes.encode(style).toString().toByteArray()
-                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(data) }
+        if (uri != null) {
+            val snapshot = themes.style(exportNight)
+            transfer {
+                withContext(Dispatchers.IO) {
+                    val data = themes.encode(snapshot).toString().toByteArray()
+                    requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(data) }
+                }
+                notify("主题已导出")
             }
-            notify("主题已导出")
         }
     }
     val importTheme = rememberLauncherForActivityResult(GetContent()) { uri ->
-        if (uri != null) transfer {
-            val imported = withContext(Dispatchers.IO) {
-                requireNotNull(resolver.openInputStream(uri)).bufferedReader().use { reader ->
-                    val buffer = CharArray(8192)
-                    val json = StringBuilder()
-                    while (true) {
-                        val n = reader.read(buffer)
-                        if (n < 0) break
-                        require(json.length + n < 5_000_000)
-                        json.append(buffer, 0, n)
+        if (uri != null) {
+            val target = importNight
+            transfer {
+                val imported = withContext(Dispatchers.IO) {
+                    requireNotNull(resolver.openInputStream(uri)).bufferedReader().use { reader ->
+                        val buffer = CharArray(8192)
+                        val json = StringBuilder()
+                        while (true) {
+                            val n = reader.read(buffer)
+                            if (n < 0) break
+                            require(json.length + n < 5_000_000)
+                            json.append(buffer, 0, n)
+                        }
+                        themes.decode(JSONObject(json.toString()))
                     }
-                    themes.decode(JSONObject(json.toString()))
                 }
+                themes.select(target, imported)
+                notify("已应用到" + (if (target) "夜间" else "日间") + "主题")
             }
-            themes.select(night, imported)
-            notify("已应用到当前模式")
         }
     }
 
@@ -150,7 +171,15 @@ internal fun ThemeStudio(host: MainActivity) {
         Text("墨水屏使用高对比纯色，退出后恢复山水与玻璃效果。", Modifier.padding(16.dp), color = Ink)
         return
     }
-    SettingsGroup(if (night) "夜间主题" else "日间主题") {
+    if (automatic) {
+        SettingsGroup("编辑外观") {
+            PersonalTabs(listOf("日间", "夜间"), if (night) 1 else 0,
+                { selectedNight = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+            Text("当前使用${if (actualNight) "夜间" else "日间"}外观 · 切换仅编辑对应主题，不改变自动模式",
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Ink.copy(.72f), fontSize = 12.sp)
+        }
+    }
+    SettingsGroup("${periodLabel}主题") {
         Scene.values().toList().chunked(3).forEach { row ->
             Row(Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,10 +204,10 @@ internal fun ThemeStudio(host: MainActivity) {
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton({ photo.launch("image/*") }, enabled = !busy) {
+            TextButton({ photoNight = night; photo.launch("image/*") }, enabled = !busy) {
                 Text(if (style.photo.isBlank()) "相册背景" else "更换照片", color = Jade)
             }
-            TextButton({ picker = true }) { Text("自定主色", color = Jade) }
+            TextButton({ colorNight = night; picker = true }) { Text("自定主色", color = Jade) }
             TextButton({ themes.select(night, style.copy(strength = if (style.strength == 0) 100 else 0)) }) {
                 Text(if (style.strength == 0) "显示山水" else "纯色背景", color = Jade)
             }
@@ -188,7 +217,7 @@ internal fun ThemeStudio(host: MainActivity) {
             io.legado.app.ui.book.read.ReadingThemes.switchMode(if (it) 1 else 0)
         }
     }
-    SettingsGroup("液态玻璃") {
+    SettingsGroup("${periodLabel}液态玻璃") {
         PersonalTabs(GlassMaterial.entries.map { it.label }, style.material.ordinal, { selected ->
             themes.select(night, style.copy(material = GlassMaterial.entries[selected]))
         }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
@@ -204,13 +233,13 @@ internal fun ThemeStudio(host: MainActivity) {
             GlassLevel("阴影", style.shadow, 180f) { themes.select(night, style.copy(shadow = it), false) }
         }
         TextButton({ themes.select(night, InkStyle(if (night) Scene.MOON else Scene.JADE)) },
-            Modifier.align(Alignment.CenterHorizontally)) { Text("恢复当前模式默认外观", color = Jade) }
+            Modifier.align(Alignment.CenterHorizontally)) { Text("恢复${periodLabel}默认外观", color = Jade) }
     }
     SettingsGroup("我的主题") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             TextButton({ manage = !manage }) { Text(if (manage) "收起" else "保存与管理", color = Jade) }
-            TextButton({ importTheme.launch("*/*") }, enabled = !busy) { Text("导入", color = Jade) }
-            TextButton({ export.launch("墨舟-${style.scene.title}.json") }, enabled = !busy) {
+            TextButton({ importNight = night; importTheme.launch("*/*") }, enabled = !busy) { Text("导入", color = Jade) }
+            TextButton({ exportNight = night; export.launch("墨舟-${periodLabel}-${style.scene.title}.json") }, enabled = !busy) {
                 Text("导出当前", color = Jade)
             }
         }
@@ -234,8 +263,11 @@ internal fun ThemeStudio(host: MainActivity) {
             }
         }
     }
-    if (picker) HighlightPicker(style.color ?: (style.scene.accent or -0x1000000), { picker = false }) {
-        themes.select(night, style.copy(color = it))
-        picker = false
+    if (picker) {
+        val targetStyle = themes.style(colorNight)
+        HighlightPicker(targetStyle.color ?: (targetStyle.scene.accent or -0x1000000), { picker = false }) {
+            themes.select(colorNight, themes.style(colorNight).copy(color = it))
+            picker = false
+        }
     }
 }
