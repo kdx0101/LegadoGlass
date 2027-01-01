@@ -143,7 +143,7 @@ internal fun CollectionPage(host: MainActivity, books: List<Book>, libraryKey: A
             PersonalTabs(listOf("全部书签", "书摘"), tab, {
                 if (tab != it) { tab = it; revealed = null; filterName = null; filterAuthor = "" }
             }, Modifier.weight(1f))
-            Bubble(R.drawable.ic_download_line, "导出书签") { revealed = null; export = true }
+            Bubble(R.drawable.ic_export, "导出书签") { revealed = null; export = true }
         }
         Spacer(Modifier.height(12.dp))
         GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = isSystemInDarkTheme()) {
