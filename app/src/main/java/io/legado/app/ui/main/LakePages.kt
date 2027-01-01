@@ -56,17 +56,27 @@ import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
 
 @Composable
-internal fun PageFrame(title: String, back: (() -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) {
+internal fun PageFrame(title: String, back: (() -> Unit)? = null, body: @Composable ColumnScope.() -> Unit) =
+    PageFrame(title, back, headerAction = null, body = body)
+
+@Composable
+internal fun PageFrame(title: String, back: (() -> Unit)?, headerAction: (@Composable () -> Unit)?,
+                       body: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize()) {
         LakeArt(Modifier.fillMaxWidth().height(204.dp))
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(17.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (back != null) {
                     Bubble(R.drawable.ic_arrow_back,"返回",back)
                     Spacer(Modifier.width(12.dp))
                 }
-                LakeTitle(title)
+                if (headerAction == null) LakeTitle(title)
+                else {
+                    Box(Modifier.weight(1f)) { LakeTitle(title) }
+                    Spacer(Modifier.width(8.dp))
+                    headerAction()
+                }
             }
             Spacer(Modifier.height(23.dp))
             body()

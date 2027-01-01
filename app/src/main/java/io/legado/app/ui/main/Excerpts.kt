@@ -137,14 +137,12 @@ internal fun CollectionPage(host: MainActivity, books: List<Book>, libraryKey: A
         }, "分享书签"))
     }
 
-    PageFrame("书签与书摘", back) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PersonalTabs(listOf("全部书签", "书摘"), tab, {
-                if (tab != it) { tab = it; revealed = null; filterName = null; filterAuthor = "" }
-            }, Modifier.weight(1f))
-            Bubble(R.drawable.ic_export, "导出书签") { revealed = null; export = true }
-        }
+    PageFrame("书签与书摘", back, headerAction = {
+        Bubble(R.drawable.ic_export, "导出书签") { revealed = null; export = true }
+    }) {
+        PersonalTabs(listOf("全部书签", "书摘"), tab, {
+            if (tab != it) { tab = it; revealed = null; filterName = null; filterAuthor = "" }
+        }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
         GlassPane(Modifier.fillMaxWidth(), 24.dp, dark = isSystemInDarkTheme()) {
             TextField(query, { query = it; revealed = null }, Modifier.fillMaxWidth(), singleLine = true,
