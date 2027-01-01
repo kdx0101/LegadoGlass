@@ -252,10 +252,10 @@ internal object ReadingThemes {
     val custom get() = items.filter { it.id !in defaults }
     fun add(preset: ReadingPreset) = add(preset, ReadingColorPeriod.current())
 
-    fun add(preset: ReadingPreset, period: ReadingColorPeriod) {
+    fun add(preset: ReadingPreset, period: ReadingColorPeriod, apply: Boolean = true) {
         require(custom.size < 12)
         items = items + preset
-        choose(preset.id, period)
+        if (apply) choose(preset.id, period) else savePreset(null)
     }
 
     fun rename(id: String, name: String) {
@@ -276,6 +276,7 @@ internal object ReadingThemes {
     }
 
     fun remove(id: String) {
+        val before = active
         val remaining = items.filterNot { it.id == id }
         if (id in defaults) {
             items = remaining + ReadingPreset.builtIn(Scene.valueOf(id))
@@ -285,6 +286,6 @@ internal object ReadingThemes {
             if (day == id) day = Scene.JADE.name
             if (night == id) night = Scene.MOON.name
         }
-        refresh()
+        if (before !== active) refresh() else savePreset(null)
     }
 }

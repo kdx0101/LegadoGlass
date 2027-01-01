@@ -46,6 +46,10 @@ internal object InkThemes {
     private var night by mutableStateOf(read("night", Scene.MOON))
     var saved by mutableStateOf(readSaved(initial, false))
         private set
+    var savedPairs by mutableStateOf(runCatching { readSavedPairs(initial, false, saved.keys) }.getOrDefault(emptyMap()))
+        private set
+    val savedCount get() = saved.size + savedPairs.size
+    fun hasSavedName(name: String) = name in saved || name in savedPairs
     var follow by mutableStateOf(initial.optBoolean("follow"))
     var dawn by mutableIntStateOf(initial.optInt("dawn", 420))
     var dusk by mutableIntStateOf(initial.optInt("dusk", 1140))
@@ -76,21 +80,46 @@ internal object InkThemes {
         if (!AppConfig.isEInkMode && style(dark) != previous) ThemeConfig.applyTheme(appCtx)
     }
 
+    fun snapshotPair() = AppearanceThemePair(day, night)
+
+    fun selectPair(value: AppearanceThemePair) {
+        val dark = AppConfig.isNightTheme
+        val previous = style(dark)
+        if (value == snapshotPair()) return
+        day = value.day
+        night = value.night
+        save()
+        if (!AppConfig.isEInkMode && style(dark) != previous) ThemeConfig.applyTheme(appCtx)
+    }
+
     fun bookmark(name: String, style: InkStyle?) {
-        saved = if (style == null) saved - name else saved + (name to style)
+        if (style == null) {
+            saved = saved - name
+            savedPairs = savedPairs - name
+        } else {
+            require(name !in savedPairs && (name in saved || savedCount < 8))
+            saved = saved + (name to style)
+        }
+        save()
+    }
+
+    fun bookmarkPair(name: String, pair: AppearanceThemePair) {
+        require(name !in saved && (name in savedPairs || savedCount < 8))
+        savedPairs = savedPairs + (name to pair)
         save()
     }
 
     // Leave in-flight imports alone and retain photos referenced by either mode or a saved preset.
     fun cleanPhotos() {
-        val keep = (saved.values + day + night).map { it.photo }.toSet()
+        val keep = ((saved.values + day + night).map { it.photo } +
+            savedPairs.values.flatMap { it.photos }).toSet()
         val yesterday = System.currentTimeMillis() - 86_400_000L
         photos.listFiles()?.filter { it.name !in keep && it.lastModified() < yesterday }
             ?.forEach { it.delete() }
     }
 
-    fun bitmap(id: String): Bitmap? = if (id.isEmpty()) null else
-        BitmapFactory.decodeFile(File(photos, id).path)
+    fun bitmap(id: String, sample: Int = 1): Bitmap? = if (id.isEmpty()) null else
+        BitmapFactory.decodeFile(File(photos, id).path, BitmapFactory.Options().apply { inSampleSize = sample })
 
     fun drawable(context: Context, dark: Boolean) = if (AppConfig.isEInkMode) null else
         bitmap(style(dark).photo)?.let { BitmapDrawable(context.resources, it) }
@@ -154,6 +183,26 @@ internal object InkThemes {
             GlassMaterial.fromName(json.optString("material")))
     }
 
+    const val PAIR_FORMAT = "mozhou-app-theme-pair-1"
+
+    fun encodePair(pair: AppearanceThemePair, portable: Boolean = true) = JSONObject().apply {
+        put("format", PAIR_FORMAT)
+        put("day", encode(pair.day, portable))
+        put("night", encode(pair.night, portable))
+    }
+
+    fun decodePair(root: JSONObject, portable: Boolean = true): AppearanceThemePair {
+        require(root.getString("format") == PAIR_FORMAT)
+        return AppearanceThemePair(decode(root.getJSONObject("day"), portable),
+            decode(root.getJSONObject("night"), portable))
+    }
+
+    private fun readSavedPairs(root: JSONObject, portable: Boolean, used: Set<String>): Map<String, AppearanceThemePair> {
+        val list = root.optJSONObject("savedPairs") ?: return emptyMap()
+        return list.keys().asSequence().filter { it.take(16) !in used }.take((8 - used.size).coerceAtLeast(0))
+            .associate { it.take(16) to decodePair(list.getJSONObject(it), portable) }
+    }
+
     private fun readSaved(root: JSONObject, portable: Boolean): Map<String, InkStyle> {
         val list = root.optJSONObject("saved") ?: return emptyMap()
         return list.keys().asSequence().take(8).associate {
@@ -168,19 +217,23 @@ internal object InkThemes {
         put("dusk", dusk)
         put("follow", follow)
         put("saved", JSONObject().also { list -> saved.forEach { (k, v) -> list.put(k, encode(v, portable)) } })
+        put("savedPairs", JSONObject().also { list -> savedPairs.forEach { (k, v) -> list.put(k, encodePair(v, portable)) } })
     }.toString()
 
     fun save() = prefs.edit().putString("styles", pack(false)).apply()
     fun backup(file: File) = file.writeText(pack(true))
     fun restore(file: File) {
-        require(file.length() <= 48_000_000)
+        // Up to eight paired presets plus the current pair, each image bounded to 4 MB.
+        require(file.length() <= 80_000_000)
         val root = JSONObject(file.readText())
         val light = decode(root.getJSONObject("day"))
         val dark = decode(root.getJSONObject("night"))
         val custom = readSaved(root, true)
+        val pairs = readSavedPairs(root, true, custom.keys)
         day = light
         night = dark
         saved = custom
+        savedPairs = pairs
         follow = root.optBoolean("follow")
         dawn = root.optInt("dawn", 420).coerceIn(0, 1439)
         dusk = root.optInt("dusk", 1140).coerceIn(0, 1439)

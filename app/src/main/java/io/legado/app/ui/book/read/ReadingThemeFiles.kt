@@ -97,6 +97,9 @@ internal fun ReadingPreset.json(portable: Boolean, backedFonts: Set<String>? = n
     put("shadow", protection.shadow)
 }
 
+internal fun validPortableTextWeight(value: Number): Boolean =
+    value.toDouble() == value.toInt().toDouble() && (value.toInt() == 0 || value.toInt() in 100..900)
+
 internal fun decodePreset(root: JSONObject, portable: Boolean, restoredFonts: Map<String, String>? = null): ReadingPreset {
     val legacy = root.getString("format") == "mozhou-reading-1"
     require(legacy || root.getString("format") == "mozhou-reading-2")
@@ -124,7 +127,9 @@ internal fun decodePreset(root: JSONObject, portable: Boolean, restoredFonts: Ma
             when (safe.opt(key)) {
                 is Number -> {
                     require(v is Number)
-                    if (key !in setOf("commentTint", "tipDividerColor", "tipColor")) {
+                    if (key == "textWeight") {
+                        require(validPortableTextWeight(v))
+                    } else if (key !in setOf("commentTint", "tipDividerColor", "tipColor")) {
                         require(v.toDouble() in -100.0..600.0)
                     }
                 }

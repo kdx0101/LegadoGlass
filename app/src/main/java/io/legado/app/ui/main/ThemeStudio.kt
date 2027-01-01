@@ -28,13 +28,13 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 
 @Composable
-internal fun SceneArt(style: InkStyle, night: Boolean, modifier: Modifier, header: Boolean, preview: Boolean = false) {
+internal fun SceneArt(style: InkStyle, night: Boolean, modifier: Modifier, header: Boolean, preview: Boolean = false, thumbnail: Boolean = false) {
     val base = Color(remember(style.scene, night) { style.scheme(night).paper })
     Box(modifier.background(base)) {
         if (style.strength == 0) return@Box
-        val photo by produceState<android.graphics.Bitmap?>(null, style.photo) {
+        val photo by produceState<android.graphics.Bitmap?>(null, style.photo, thumbnail) {
             value = null
-            if (style.photo.isNotEmpty()) value = withContext(Dispatchers.IO) { InkThemes.bitmap(style.photo) }
+            if (style.photo.isNotEmpty()) value = withContext(Dispatchers.IO) { InkThemes.bitmap(style.photo, if (thumbnail) 4 else 1) }
         }
         val mismatch = night != (style.scene == Scene.MOON)
         val alpha = style.strength / 100f * when {
@@ -64,7 +64,7 @@ internal fun ThemeStudio(host: MainActivity) {
     val themes = InkThemes
     val actualNight = isSystemInDarkTheme()
     val mode = AppConfig.themeMode
-    val automatic = appearanceAllowsPeriodSelection(mode)
+    val canEditBoth = appearanceAllowsPeriodSelection(mode)
     // The editor's period is not the application's runtime day/night mode.
     var selectedNight by rememberSaveable(mode) { mutableStateOf(actualNight) }
     val night = appearanceEditingNight(mode, actualNight, selectedNight)
@@ -74,10 +74,12 @@ internal fun ThemeStudio(host: MainActivity) {
     var photoNight by rememberSaveable { mutableStateOf(night) }
     var importNight by rememberSaveable { mutableStateOf(night) }
     var exportNight by rememberSaveable { mutableStateOf(night) }
+    var exportBoth by rememberSaveable { mutableStateOf(false) }
+    var choosingExport by remember { mutableStateOf(false) }
     var colorNight by rememberSaveable { mutableStateOf(night) }
     val scope = rememberCoroutineScope()
     var picker by remember { mutableStateOf(false) }
-    var saveDraft by remember { mutableStateOf<Pair<Boolean, InkStyle>?>(null) }
+    var saveDraft by remember { mutableStateOf<Pair<Boolean, AppearanceThemePair>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
     fun notify(message: String) = Toast.makeText(host, message, Toast.LENGTH_SHORT).show()
@@ -110,10 +112,13 @@ internal fun ThemeStudio(host: MainActivity) {
     }
     val export = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
         if (uri != null) {
-            val snapshot = themes.style(exportNight)
+            val snapshot = themes.snapshotPair()
+            val target = exportNight
+            val both = exportBoth
             transfer {
                 withContext(Dispatchers.IO) {
-                    val data = themes.encode(snapshot).toString().toByteArray()
+                    val data = (if (both) themes.encodePair(snapshot) else themes.encode(snapshot.style(target)))
+                        .toString().toByteArray()
                     requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(data) }
                 }
                 notify("主题已导出")
@@ -124,21 +129,30 @@ internal fun ThemeStudio(host: MainActivity) {
         if (uri != null) {
             val target = importNight
             transfer {
-                val imported = withContext(Dispatchers.IO) {
+                val imported: Pair<AppearanceThemePair?, InkStyle?> = withContext(Dispatchers.IO) {
                     requireNotNull(resolver.openInputStream(uri)).bufferedReader().use { reader ->
                         val buffer = CharArray(8192)
                         val json = StringBuilder()
                         while (true) {
                             val n = reader.read(buffer)
                             if (n < 0) break
-                            require(json.length + n < 5_000_000)
+                            require(json.length + n < 9_000_000)
                             json.append(buffer, 0, n)
                         }
-                        themes.decode(JSONObject(json.toString()))
+                        val root = JSONObject(json.toString())
+                        if (root.optString("format") == InkThemes.PAIR_FORMAT) {
+                            themes.decodePair(root) to null
+                        } else null to themes.decode(root)
                     }
                 }
-                themes.select(target, imported)
-                notify("已应用到" + (if (target) "夜间" else "日间") + "主题")
+                val pair = imported.first
+                if (pair != null) {
+                    themes.selectPair(pair)
+                    notify("已应用日夜成套主题，不改变当前模式")
+                } else {
+                    themes.select(target, requireNotNull(imported.second))
+                    notify("已应用到" + (if (target) "夜间" else "日间") + "主题")
+                }
             }
         }
     }
@@ -172,11 +186,11 @@ internal fun ThemeStudio(host: MainActivity) {
         Text("墨水屏使用高对比纯色，退出后恢复山水与玻璃效果。", Modifier.padding(16.dp), color = Ink)
         return
     }
-    if (automatic) {
+    if (canEditBoth) {
         SettingsGroup("编辑外观") {
             PersonalTabs(listOf("日间", "夜间"), if (night) 1 else 0,
                 { selectedNight = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
-            Text("当前使用${if (actualNight) "夜间" else "日间"}外观 · 切换仅编辑对应主题，不改变自动模式",
+            Text("当前使用${if (actualNight) "夜间" else "日间"}外观 · 此处仅切换编辑对象，不改变应用模式",
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Ink.copy(.72f), fontSize = 12.sp)
         }
     }
@@ -217,6 +231,8 @@ internal fun ThemeStudio(host: MainActivity) {
         InteractionRow("阅读主题跟随应用", themes.follow) {
             io.legado.app.ui.book.read.ReadingThemes.switchMode(if (it) 1 else 0)
         }
+        Text("仅联动日夜山水场景，阅读字体与自定义配色仍在排版中调整。",
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Ink.copy(.65f), fontSize = 12.sp)
     }
     SettingsGroup("${periodLabel}液态玻璃") {
         PersonalTabs(GlassMaterial.entries.map { it.label }, style.material.ordinal, { selected ->
@@ -251,10 +267,10 @@ internal fun ThemeStudio(host: MainActivity) {
                             val enabled = !busy || index == 1
                             TextButton(onClick = {
                                 when (index) {
-                                    0 -> saveDraft = night to themes.style(night)
+                                    0 -> saveDraft = night to themes.snapshotPair()
                                     1 -> manage = true
                                     2 -> { importNight = night; importTheme.launch("*/*") }
-                                    3 -> { exportNight = night; export.launch("墨舟-${periodLabel}-${style.scene.title}.json") }
+                                    3 -> { exportNight = night; choosingExport = true }
                                 }
                             }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = enabled,
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
@@ -265,24 +281,32 @@ internal fun ThemeStudio(host: MainActivity) {
                 }
             }
         }
-        Text("已保存 ${themes.saved.size}/8" + if (busy) " · 处理中…" else "",
+        Text("已保存 ${themes.savedCount}/8" + if (busy) " · 处理中…" else "",
             Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Ink.copy(.72f), fontSize = 12.sp)
         if (style.photo.isNotBlank()) Text("导出文件包含当前背景照片",
             Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Ink.copy(.72f), fontSize = 12.sp)
         themes.saved.forEach { (name, value) ->
             SettingsLine()
-            val active = style == value
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { themes.select(night, value) }
-                .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f), color = Ink)
-                Text(if (active) "已应用" else "应用", color = if (active) Ink.copy(.60f) else Jade,
-                    fontSize = 12.sp)
+            SavedAppearanceRow(name, value, null, night, style == value, enabled = !busy) {
+                themes.select(night, value)
+            }
+        }
+        themes.savedPairs.forEach { (name, value) ->
+            SettingsLine()
+            SavedAppearanceRow(name, value.day, value.night, night, themes.snapshotPair() == value, enabled = !busy) {
+                themes.selectPair(value)
             }
         }
     }
     saveDraft?.let { (targetNight, snapshot) ->
         SaveAppearanceThemeSheet(targetNight, snapshot) { saveDraft = null }
+    }
+    if (choosingExport) {
+        AppearanceExportSheet(exportNight, { choosingExport = false }) { both ->
+            exportBoth = both
+            choosingExport = false
+            export.launch(if (both) "墨舟-日夜主题.json" else "墨舟-${if (exportNight) "夜间" else "日间"}主题.json")
+        }
     }
     if (manage) ManageAppearanceThemesSheet { manage = false }
     if (picker) {
@@ -295,24 +319,26 @@ internal fun ThemeStudio(host: MainActivity) {
 }
 
 @Composable
-private fun SaveAppearanceThemeSheet(night: Boolean, snapshot: InkStyle, close: () -> Unit) {
+private fun SaveAppearanceThemeSheet(night: Boolean, snapshot: AppearanceThemePair, close: () -> Unit) {
     val themes = InkThemes
     var name by remember { mutableStateOf("") }
+    var both by rememberSaveable { mutableStateOf(false) }
     val clean = name.trim()
-    val duplicate = clean in themes.saved
-    val full = themes.saved.size >= 8
+    val duplicate = themes.hasSavedName(clean)
+    val full = themes.savedCount >= 8
     val canSave = clean.isNotBlank() && !duplicate && !full
     InkSheet(close) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("保存当前${if (night) "夜间" else "日间"}主题", color = Ink, fontSize = 19.sp)
-            Text("保存一份当前背景、配色和玻璃参数，不会改变正在使用的外观。",
+            Text("保存当前主题", color = Ink, fontSize = 19.sp)
+            AppearanceScopeTabs(night, both) { both = it }
+            Text("保存背景、配色和玻璃参数，不会改变正在使用的外观。",
                 color = Ink.copy(.72f), fontSize = 13.sp)
             InkInput(name, "主题名称") { name = it.take(16) }
             Text(when {
                 full -> "已达到 8 个主题上限，请先管理已有主题。"
                 duplicate -> "该名称已存在，请换一个名称。"
-                else -> "已保存 ${themes.saved.size}/8"
+                else -> "已保存 ${themes.savedCount}/8"
             }, color = Ink.copy(.72f), fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val shape = RoundedCornerShape(24.dp)
@@ -321,7 +347,8 @@ private fun SaveAppearanceThemeSheet(night: Boolean, snapshot: InkStyle, close: 
                 }
                 TextButton({
                     if (canSave) {
-                        themes.bookmark(clean, snapshot)
+                        if (both) themes.bookmarkPair(clean, snapshot)
+                        else themes.bookmark(clean, snapshot.style(night))
                         close()
                     }
                 }, Modifier.weight(1f).heightIn(min = 48.dp).background(Jade.copy(.10f), shape), enabled = canSave) {
@@ -342,18 +369,23 @@ private fun ManageAppearanceThemesSheet(close: () -> Unit) {
             .padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("管理我的主题", Modifier.weight(1f), color = Ink, fontSize = 19.sp)
-                Text("${themes.saved.size}/8", color = Ink.copy(.72f), fontSize = 13.sp)
+                Text("${themes.savedCount}/8", color = Ink.copy(.72f), fontSize = 13.sp)
             }
             Text("删除只移除保存的主题，不改变当前使用的日间或夜间外观。", color = Ink.copy(.72f), fontSize = 13.sp)
-            if (themes.saved.isEmpty()) {
+            if (themes.savedCount == 0) {
                 Text("暂无已保存主题", Modifier.padding(vertical = 20.dp), color = Ink.copy(.72f), fontSize = 14.sp)
             }
-            themes.saved.forEach { (name, value) ->
+            val descriptions = themes.saved.map { (name, value) ->
+                name to "${value.scene.title} · ${value.material.label}"
+            } + themes.savedPairs.map { (name, value) ->
+                name to "日夜成套 · ${value.day.scene.title} / ${value.night.scene.title}"
+            }
+            descriptions.forEach { (name, description) ->
                 HorizontalDivider(color = Ink.copy(.08f))
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                         Text(name, color = Ink, fontSize = 15.sp)
-                        Text("${value.scene.title} · ${value.material.label}", color = Ink.copy(.62f), fontSize = 12.sp)
+                        Text(description, color = Ink.copy(.62f), fontSize = 12.sp)
                     }
                     TextButton({ pendingDelete = name }) { Text("删除", color = destructive) }
                 }
@@ -371,6 +403,67 @@ private fun ManageAppearanceThemesSheet(close: () -> Unit) {
             TextButton(close, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) {
                 Text("完成", color = Jade)
             }
+        }
+    }
+}
+
+@Composable
+private fun AppearanceScopeTabs(night: Boolean, both: Boolean, select: (Boolean) -> Unit) {
+    PersonalTabs(listOf(if (night) "仅夜间" else "仅日间", "日夜成套"), if (both) 1 else 0,
+        { select(it == 1) }, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun AppearanceExportSheet(night: Boolean, close: () -> Unit, export: (Boolean) -> Unit) {
+    var both by rememberSaveable { mutableStateOf(false) }
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("导出主题", color = Ink, fontSize = 19.sp)
+            AppearanceScopeTabs(night, both) { both = it }
+            Text("包含背景照片、主色与液态玻璃参数；不包含书籍和阅读排版。",
+                color = Ink.copy(.72f), fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TextButton(close, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("取消") }
+                TextButton({ export(both) }, Modifier.weight(1f).heightIn(min = 48.dp)) { Text("导出") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedAppearanceRow(name: String, first: InkStyle, second: InkStyle?, night: Boolean,
+                               active: Boolean, enabled: Boolean, apply: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = apply)
+        .heightIn(min = 62.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.width(96.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            AppearanceThumbnail(first, if (second != null) false else night, Modifier.weight(1f))
+            second?.let { AppearanceThumbnail(it, true, Modifier.weight(1f)) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(name, color = Ink, maxLines = 2)
+            Text(if (second == null) first.material.label else "日夜成套",
+                color = Ink.copy(.65f), fontSize = 12.sp)
+        }
+        Text(if (active) "✓ 已应用" else "应用", color = if (active) Ink.copy(.60f) else Jade,
+            fontSize = 12.sp)
+    }
+}
+
+/** Lightweight saved-theme swatch using its actual scene, photo, palette, and glass tint. */
+@Composable
+private fun AppearanceThumbnail(style: InkStyle, night: Boolean, modifier: Modifier) {
+    val scheme = remember(style, night) { style.scheme(night) }
+    val shape = RoundedCornerShape((8 * style.radius / 100).coerceAtLeast(2).dp)
+    val glass = Color(glassSurfaceTint(scheme, night, GlassSurface.CONTROL)).copy(
+        alpha = glassTintAlpha(style.transparency, true, GlassSurface.CONTROL, style.material))
+    Box(modifier.height(48.dp).clip(RoundedCornerShape(8.dp))) {
+        SceneArt(style, night, Modifier.matchParentSize(), header = false, preview = true, thumbnail = true)
+        Box(Modifier.align(Alignment.Center).fillMaxWidth(.80f).height(19.dp)
+            .clip(shape).background(glass).border(1.dp, Color(scheme.accent).copy(.25f), shape),
+            contentAlignment = Alignment.Center) {
+            Spacer(Modifier.fillMaxWidth(.45f).height(3.dp).background(Color(scheme.accent), RoundedCornerShape(4.dp)))
         }
     }
 }

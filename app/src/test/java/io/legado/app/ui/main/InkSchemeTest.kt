@@ -29,16 +29,26 @@ class InkSchemeTest {
     }
 
     @Test fun appearanceEditorIsIndependentOfAutomaticRuntimePeriod() {
-        for (mode in listOf(null, "0", "4")) {
+        for (mode in listOf(null, "0", "1", "2", "4")) {
             assertTrue(appearanceAllowsPeriodSelection(mode))
             assertTrue(appearanceEditingNight(mode, false, true))
             assertFalse(appearanceEditingNight(mode, true, false))
         }
-        for (mode in listOf("1", "2", "3")) {
+        for (mode in listOf("3")) {
             assertFalse(appearanceAllowsPeriodSelection(mode))
             assertFalse(appearanceEditingNight(mode, false, true))
             assertTrue(appearanceEditingNight(mode, true, false))
         }
+    }
+
+    @Test fun pairedAppearanceKeepsSeparatePeriodStylesAndPhotoReferences() {
+        val light = InkStyle(Scene.JADE, photo = "day", strength = 45)
+        val dark = InkStyle(Scene.MOON, photo = "night", material = GlassMaterial.CLEAR)
+        val pair = AppearanceThemePair(light, dark)
+        assertSame(light, pair.style(false))
+        assertSame(dark, pair.style(true))
+        assertEquals(listOf("day", "night"), pair.photos)
+        assertEquals(light, pair.copy(night = dark.resetGlass()).day)
     }
 
     @Test fun glassSliderUsesFullRangeWithoutLosingHierarchy() {

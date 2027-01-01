@@ -30,6 +30,7 @@ import io.legado.app.ui.main.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ReadingThemePanel() {
     val themes = ReadingThemes
@@ -42,6 +43,8 @@ internal fun ReadingThemePanel() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var manage by rememberSaveable { mutableStateOf(false) }
+    var focusId by rememberSaveable { mutableStateOf<String?>(null) }
+    var followChoice by remember { mutableStateOf<Pair<String, ReadingColorPeriod>?>(null) }
     var pending by remember { mutableStateOf<ReadingPreset?>(null) }
     var pendingPeriod by rememberSaveable { mutableStateOf(period.name) }
     var transferPeriod by rememberSaveable { mutableStateOf(period.name) }
@@ -57,6 +60,15 @@ internal fun ReadingThemePanel() {
         pendingPeriod = target.name
         rename = naming
         name = if (naming) value.config.name else ""
+    }
+    fun choose(id: String) {
+        if (themes.mode == 1) {
+            if (current?.id != id) followChoice = id to period
+        } else themes.choose(id, period)
+    }
+    fun managePreset(id: String? = null) {
+        focusId = id
+        manage = true
     }
     fun transfer(action: suspend () -> Unit) {
         scope.launch {
@@ -103,7 +115,7 @@ internal fun ReadingThemePanel() {
             name = preset.config.name.take(20)
         }
     }
-    ReaderTabs(listOf("独立设置", "跟随应用", "日夜联动"), themes.mode, Modifier.fillMaxWidth()) { next ->
+    ReaderTabs(listOf("独立主题", "跟随应用", "日夜分别"), themes.mode, Modifier.fillMaxWidth()) { next ->
         if (!busy) {
             if (next == 2 && themes.mode != 2) editNight = livePeriod == ReadingColorPeriod.NIGHT
             themes.switchMode(next)
@@ -125,8 +137,8 @@ internal fun ReadingThemePanel() {
         }
     }
     val hint = when (themes.mode) {
-        1 -> "随应用日夜主题切换；手动选取主题将切回独立设置"
-        2 -> "点选上方日间或夜间设置主题；不切换当前阅读模式"
+        1 -> "按应用日夜山水场景选择阅读主题；自定义阅读参数仍保留"
+        2 -> "点选上方日间或夜间分别选择主题；不改变当前阅读模式"
         else -> "同一阅读主题共用字体与布局，日夜背景及文字配色独立保存"
     }
     Text(hint, color = Ink.copy(.72f), fontSize = 12.sp)
@@ -164,72 +176,101 @@ internal fun ReadingThemePanel() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             group.forEach { scene ->
                 val preset = themes.preview(scene)
-                ThemeTile(preset, current == preset, period, Modifier.weight(1f), enabled = !busy) {
-                    themes.choose(scene.name, period)
-                }
+                ThemeTile(preset, current == preset, period, Modifier.weight(1f), enabled = !busy,
+                    onManage = { managePreset(preset.id) }) { choose(scene.name) }
             }
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton({ themes.choose("", period) }, enabled = !busy) {
+        TextButton({ choose("") }, enabled = !busy) {
             Text(if (current == null) "✓ 原有排版" else "原有排版")
         }
         Spacer(Modifier.weight(1f))
-        if (manage) InkDoneButton({ manage = false }, lightweight = true)
-        else TextButton({ manage = true }) { Text("主题管理") }
+        if (current != null && current.id in Scene.entries.map { it.name }) {
+            TextButton({ removal = current }, enabled = !busy) { Text("恢复默认") }
+        }
     }
-    if (manage) {
-        // All less frequent operations share a single management entry.
-        Column(Modifier.fillMaxWidth().background(Jade.copy(.06f), RoundedCornerShape(14.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp)) {
-            Text(if (themes.mode == 2) "当前管理 · " + period.label else "当前主题管理",
-                Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = Jade, fontSize = 13.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton({ edit(themes.snapshot(period), target = period) }, enabled = !busy) { Text("另存为") }
-                TextButton({ transferPeriod = period.name; export.launch("墨舟阅读主题.json") }, enabled = !busy) {
-                    Text("导出主题")
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton({ transferPeriod = period.name; import.launch("*/*") },
-                    enabled = !busy && themes.custom.size < 12) { Text("导入主题") }
-                if (current != null && current.id in Scene.entries.map { it.name }) {
-                    TextButton({ removal = current }, enabled = !busy) { Text("恢复默认") }
+    Text("我的主题", color = Ink, fontSize = 14.sp)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val labels = listOf("保存当前", "管理", "导入", "导出")
+        val compact = maxWidth < 300.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val rows = if (compact) listOf(0..1, 2..3) else listOf(labels.indices)
+        Column {
+            rows.forEach { indices ->
+                Row(Modifier.fillMaxWidth()) {
+                    indices.forEach { index ->
+                        val enabled = !busy && (index !in listOf(0, 2) || themes.custom.size < 12)
+                        TextButton(onClick = {
+                            when (index) {
+                                0 -> edit(themes.snapshot(period), target = period)
+                                1 -> managePreset()
+                                2 -> { transferPeriod = period.name; import.launch("*/*") }
+                                3 -> { transferPeriod = period.name; export.launch("墨舟阅读主题.json") }
+                            }
+                        }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = enabled,
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) { Text(labels[index]) }
+                    }
                 }
             }
         }
     }
-    Text("我的主题", color = Ink, fontSize = 14.sp)
+    Text("已保存 ${themes.custom.size}/12 · 长按主题管理", fontSize = 12.sp, color = Ink.copy(.65f))
     if (themes.custom.isEmpty()) {
-        if (manage) Text("暂无自定义主题，可另存或导入主题。", color = Ink.copy(.65f), fontSize = 12.sp)
-    } else if (!manage) {
+        Text("暂无自定义主题，可保存当前或导入主题。", color = Ink.copy(.65f), fontSize = 12.sp)
+    } else {
         themes.custom.chunked(3).forEach { group ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 group.forEach { item ->
-                    ThemeTile(item, item == current, period, Modifier.weight(1f), enabled = !busy) {
-                        themes.choose(item.id, period)
-                    }
+                    ThemeTile(item, item == current, period, Modifier.weight(1f), enabled = !busy,
+                        onManage = { managePreset(item.id) }) { choose(item.id) }
                 }
                 repeat(3 - group.size) { Spacer(Modifier.weight(1f)) }
             }
         }
-    } else {
-        themes.custom.forEachIndexed { index, item ->
-            Column(Modifier.fillMaxWidth().background(Jade.copy(.045f), RoundedCornerShape(14.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp)) {
-                Text((if (item == current) "✓ " else "") + item.config.name,
-                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                    color = if (item == current) Jade else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton({ themes.move(item.id, -1) }, enabled = !busy && index > 0) { Text("上移") }
-                    TextButton({ themes.move(item.id, 1) }, enabled = !busy && index < themes.custom.lastIndex) { Text("下移") }
+    }
+    if (manage) {
+        val focused = focusId?.let { id -> themes.custom.firstOrNull { it.id == id }
+            ?: Scene.entries.firstOrNull { it.name == id }?.let { themes.preview(it) } }
+        val list = if (focused == null) themes.custom else listOf(focused)
+        InkSheet({ manage = false }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (focused == null) "管理我的主题" else "管理主题", Modifier.weight(1f), fontSize = 19.sp)
+                    InkDoneButton({ manage = false }, lightweight = true)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton({ edit(item, true) }, enabled = !busy) { Text("改名") }
-                    TextButton({ edit(item, target = period) }, enabled = !busy && themes.custom.size < 12) { Text("复制") }
-                    TextButton({ removal = item }, enabled = !busy) { Text("删除") }
+                Text("保存副本和排序不会改变正在使用的主题；删除正在使用的主题将恢复默认选择。", fontSize = 12.sp, color = Ink.copy(.65f))
+                if (list.isEmpty()) Text("暂无自定义主题", color = Ink.copy(.65f))
+                list.forEach { item ->
+                    val index = themes.custom.indexOfFirst { it.id == item.id }
+                    val builtin = index < 0
+                    Column(Modifier.fillMaxWidth().background(Jade.copy(.045f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text((if (item == current) "✓ " else "") + item.config.name,
+                            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            color = if (item == current) Jade else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (!builtin) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                TextButton({ themes.move(item.id, -1) }, enabled = !busy && index > 0) { Text("上移") }
+                                TextButton({ themes.move(item.id, 1) }, enabled = !busy && index < themes.custom.lastIndex) { Text("下移") }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            if (!builtin) TextButton({ manage = false; edit(item, true) }, enabled = !busy) { Text("改名") }
+                            TextButton({ manage = false; edit(item, target = period) },
+                                enabled = !busy && themes.custom.size < 12) { Text("复制") }
+                            TextButton({ manage = false; removal = item }, enabled = !busy) { Text(if (builtin) "恢复默认" else "删除") }
+                        }
+                    }
                 }
             }
+        }
+    }
+    followChoice?.let { (id, target) ->
+        InkConfirm("切换为独立主题", "当前阅读主题跟随应用。手动选择将退出联动，已保存的日夜主题不会丢失。",
+            "切换", { followChoice = null }) {
+            themes.choose(id, target)
+            followChoice = null
         }
     }
     Text("主题文件包含日夜背景、文字配色及高亮规则。外部字体需在目标设备重新选择。",
@@ -245,10 +286,10 @@ internal fun ReadingThemePanel() {
                         if (themes.custom.any { it.config.name == title && (!rename || it.id != preset.id) }) {
                             message("名称已存在")
                         } else {
-                            if (rename) themes.rename(preset.id, title) else themes.add(preset.duplicate(title), ReadingColorPeriod.valueOf(pendingPeriod))
+                            if (rename) themes.rename(preset.id, title) else themes.add(preset.duplicate(title), ReadingColorPeriod.valueOf(pendingPeriod), apply = false)
                             pending = null
                         }
-                    }, enabled = name.isNotBlank()) { Text(if (rename) "保存" else "保存并应用") }
+                    }, enabled = name.isNotBlank()) { Text("保存") }
                 }
             }
         }
@@ -256,7 +297,7 @@ internal fun ReadingThemePanel() {
     removal?.let { item ->
         val reset = item.id in Scene.entries.map { it.name }
         InkConfirm(if (reset) "恢复内置主题" else "删除阅读主题",
-            if (reset) "将丢弃「${item.config.name}」的自定义修改。" else "确定删除「${item.config.name}」？",
+            if (reset) "将丢弃「${item.config.name}」的自定义修改。" else "确定删除「${item.config.name}」？若正在使用，将切回原有或默认主题。",
             if (reset) "恢复" else "删除", { removal = null }) {
             themes.remove(item.id)
             removal = null
@@ -284,9 +325,10 @@ private fun ThemePeriodCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ThemeTile(preset: ReadingPreset, selected: Boolean, period: ReadingColorPeriod,
-    modifier: Modifier, enabled: Boolean = true, click: () -> Unit) {
+    modifier: Modifier, enabled: Boolean = true, onManage: () -> Unit, click: () -> Unit) {
     val c = preset.config
     val shape = RoundedCornerShape(14.dp)
     val base = c.curTextColor(period)
@@ -309,7 +351,7 @@ private fun ThemeTile(preset: ReadingPreset, selected: Boolean, period: ReadingC
             (c.curBgDrawable(320, 210, period) as? android.graphics.drawable.BitmapDrawable)?.bitmap?.asImageBitmap()
         }
     }
-    val paper = if (backgroundType == 0) Color(android.graphics.Color.parseColor(background))
+    val paper = if (backgroundType == 0) Color(runCatching { android.graphics.Color.parseColor(background) }.getOrDefault(0xfff7f8f4.toInt()))
         else if (androidx.core.graphics.ColorUtils.calculateLuminance(base) > .45) Color(0xff13212c) else Color(0xfff7f8f4)
     val systemFace = AppConfig.systemTypefaces
     val baseFace = remember(c.textFont, systemFace) {
@@ -326,17 +368,29 @@ private fun ThemeTile(preset: ReadingPreset, selected: Boolean, period: ReadingC
     val family = remember(baseFace, c.textWeight, c.textBold) { FontFamily(readerBodyTypeface(baseFace, c)) }
     Column(modifier.clip(shape).background(Jade.copy(if (selected) .12f else .045f))
         .border(if (selected) 2.dp else 1.dp, if (selected) Jade else Ink.copy(.12f), shape)
-        .selectable(selected, enabled = enabled, onClick = click), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(66.dp).background(paper), contentAlignment = Alignment.Center) {
+        .combinedClickable(enabled = enabled, onClick = click, onLongClick = onManage), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 96.dp).background(paper), contentAlignment = Alignment.Center) {
             image?.let { Image(it, null, Modifier.matchParentSize(), alpha = effects.alpha.coerceIn(0, 100) / 100f,
                 contentScale = androidx.compose.ui.layout.ContentScale.FillBounds) }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("山水之间", style = TextStyle(brush = brush(scheme.colors(0, palette).map { Color(it) }),
-                    fontFamily = family, fontSize = (c.textSize * .65f).coerceIn(11f, 16f).sp), maxLines = 1)
-                Text("「皆是文章」", style = TextStyle(brush = brush(colors), fontFamily = family, fontSize = 12.sp), maxLines = 1)
+            Column(Modifier.fillMaxWidth().padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (c.titleMode != 2) {
+                    val titleContent: @Composable () -> Unit = {
+                        Text("第一章", style = TextStyle(brush = brush(scheme.colors(1, palette).map { Color(it) }),
+                            fontFamily = family, fontSize = ((c.textSize + c.titleSize) * .62f).coerceIn(10f, 16f).sp),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (c.inkTitle) TitleDecorationPreview(TitleDecorationStyle.fromId(c.inkTitleStyle),
+                        scheme.colors(2, palette), c.lettering(period) != null,
+                        Modifier.fillMaxWidth(), compact = true, content = titleContent)
+                    else titleContent()
+                }
+                Text("山水间，一叶舟。", style = TextStyle(brush = brush(scheme.colors(0, palette).map { Color(it) }),
+                    fontFamily = family, fontSize = (c.textSize * .60f).coerceIn(10f, 14f).sp), maxLines = 2)
+                Text("「皆是文章」", style = TextStyle(brush = brush(colors), fontFamily = family, fontSize = 11.sp), maxLines = 1)
             }
         }
-        Text(c.name, Modifier.padding(vertical = 6.dp, horizontal = 3.dp), maxLines = 1,
+        Text((if (selected) "✓ " else "") + c.name, Modifier.padding(vertical = 6.dp, horizontal = 3.dp), maxLines = 1,
             overflow = TextOverflow.Ellipsis, color = if (selected) Jade else Ink, fontSize = 13.sp)
     }
 }

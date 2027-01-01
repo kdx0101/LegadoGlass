@@ -116,12 +116,17 @@ internal fun glassAccent(style: InkStyle, dark: Boolean, live: Boolean, surface:
 internal fun scheduledNight(now: Int, dawn: Int, dusk: Int) =
     if (dawn < dusk) now < dawn || now >= dusk else now in dusk until dawn
 
-// Scheduled and system-following modes may preconfigure both appearance periods.
-internal fun appearanceAllowsPeriodSelection(mode: String?): Boolean =
-    mode != "1" && mode != "2" && mode != "3"
+// Both fixed and automatic modes can edit either period without switching the app.
+// Ink-screen mode retains its own special high-contrast appearance.
+internal fun appearanceAllowsPeriodSelection(mode: String?): Boolean = mode != "3"
 
 internal fun appearanceEditingNight(mode: String?, actualNight: Boolean, selectedNight: Boolean): Boolean =
     if (appearanceAllowsPeriodSelection(mode)) selectedNight else actualNight
+
+internal data class AppearanceThemePair(val day: InkStyle, val night: InkStyle) {
+    fun style(dark: Boolean): InkStyle = if (dark) night else day
+    val photos: List<String> get() = listOf(day.photo, night.photo)
+}
 
 internal enum class AppearanceResetScope(val label: String, val resetDay: Boolean, val resetNight: Boolean) {
     DAY("仅重置日间外观", true, false),

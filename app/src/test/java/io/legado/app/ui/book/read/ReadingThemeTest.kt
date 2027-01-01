@@ -10,6 +10,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReadingThemeTest {
+    @Test fun portableThemeWeightValidationAcceptsAllSupportedWeights() {
+        assertTrue(validPortableTextWeight(0))
+        for (weight in 100..900) assertTrue(validPortableTextWeight(weight))
+        for (weight in listOf(-1, 1, 99, 901, 1000)) assertFalse(validPortableTextWeight(weight))
+        assertFalse(validPortableTextWeight(700.5))
+    }
+
     @Test fun selectionModesKeepOriginalAndDayNightIndependent() {
         fun selected(mode: Int, dark: Boolean, original: String = "custom") =
             readingSelection(mode, dark, original, "JADE", "MOON", "RAIN")
