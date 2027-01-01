@@ -122,3 +122,13 @@ internal fun appearanceAllowsPeriodSelection(mode: String?): Boolean =
 
 internal fun appearanceEditingNight(mode: String?, actualNight: Boolean, selectedNight: Boolean): Boolean =
     if (appearanceAllowsPeriodSelection(mode)) selectedNight else actualNight
+
+internal enum class AppearanceResetScope(val label: String, val resetDay: Boolean, val resetNight: Boolean) {
+    DAY("仅重置日间外观", true, false),
+    NIGHT("仅重置夜间外观", false, true),
+    BOTH("重置全部日夜外观", true, true)
+}
+
+internal fun resetAppearanceStyles(scope: AppearanceResetScope, day: InkStyle, night: InkStyle): Pair<InkStyle, InkStyle> =
+    (if (scope.resetDay) InkStyle(Scene.JADE) else day) to
+        (if (scope.resetNight) InkStyle(Scene.MOON) else night)

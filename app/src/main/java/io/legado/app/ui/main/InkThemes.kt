@@ -64,6 +64,18 @@ internal object InkThemes {
         }
     }
 
+    // Reset only the selected active presets; saved themes and mode/times remain intact.
+    fun resetAppearance(scope: AppearanceResetScope) {
+        val dark = AppConfig.isNightTheme
+        val previous = style(dark)
+        val (newDay, newNight) = resetAppearanceStyles(scope, day, night)
+        if (newDay == day && newNight == night) return
+        day = newDay
+        night = newNight
+        save()
+        if (!AppConfig.isEInkMode && style(dark) != previous) ThemeConfig.applyTheme(appCtx)
+    }
+
     fun bookmark(name: String, style: InkStyle?) {
         saved = if (style == null) saved - name else saved + (name to style)
         save()

@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InkSchemeTest {
+    @Test fun resetAppearanceRespectsSelectedPeriod() {
+        val day = InkStyle(Scene.BAMBOO, color = 0xff004466.toInt(), photo = "day-photo", strength = 20)
+        val night = InkStyle(Scene.RAIN, color = 0xffcc8899.toInt(), photo = "night-photo", material = GlassMaterial.CLEAR)
+        val dayOnly = resetAppearanceStyles(AppearanceResetScope.DAY, day, night)
+        assertEquals(InkStyle(Scene.JADE), dayOnly.first)
+        assertSame(night, dayOnly.second)
+        val nightOnly = resetAppearanceStyles(AppearanceResetScope.NIGHT, day, night)
+        assertSame(day, nightOnly.first)
+        assertEquals(InkStyle(Scene.MOON), nightOnly.second)
+        assertEquals(InkStyle(Scene.JADE) to InkStyle(Scene.MOON),
+            resetAppearanceStyles(AppearanceResetScope.BOTH, day, night))
+    }
+
     @Test fun resetGlassKeepsSelectedThemeBackgroundAndColor() {
         for (scene in Scene.entries) {
             val custom = InkStyle(scene, color = 0xff687a9b.toInt(), photo = "user-photo",

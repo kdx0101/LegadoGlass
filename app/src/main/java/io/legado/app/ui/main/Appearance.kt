@@ -5,6 +5,7 @@ import android.widget.ImageView
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import io.legado.app.R
 import io.legado.app.constant.PreferKey
 import io.legado.app.help.LauncherIconHelp
+import io.legado.app.help.config.AppConfig
 import io.legado.app.ui.config.ConfigActivity
 import io.legado.app.ui.config.ConfigTag
 import io.legado.app.utils.getPrefBoolean
@@ -92,6 +94,7 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
     var font by remember { mutableIntStateOf(host.getPrefInt(PreferKey.fontScale, 0)) }
     var icons by remember { mutableStateOf(false) }
     var fonts by remember { mutableStateOf(false) }
+    var resetAppearance by remember { mutableStateOf(false) }
     PageFrame("外观设置", back) {
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
@@ -122,8 +125,13 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
                 SettingsLine()
                 InteractionRow("轻触反馈", style.haptic) { style.haptic = it }
             }
+            TextButton(onClick = { resetAppearance = true },
+                Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) {
+                Text("恢复默认外观", color = Ink.copy(.76f), fontSize = 14.sp)
+            }
         }
     }
+    if (resetAppearance) AppearanceResetSheet { resetAppearance = false }
     if (fonts) InkSheet({ fonts = false }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
             var draft by remember { mutableIntStateOf(font) }
@@ -147,6 +155,46 @@ internal fun AppearancePage(host: MainActivity, back: () -> Unit) {
         }
     }
     if (icons) IconPicker(host) { icons = false }
+}
+
+@Composable
+private fun AppearanceResetSheet(close: () -> Unit) {
+    var selected by remember { mutableStateOf(if (AppConfig.isNightTheme) AppearanceResetScope.NIGHT else AppearanceResetScope.DAY) }
+    val destructive = if (AppConfig.isEInkMode) Ink else MaterialTheme.colorScheme.error
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("恢复默认外观", color = Ink, fontSize = 19.sp)
+            Text("仅重置所选外观的背景、主色和液态玻璃参数。已保存主题、阅读排版、应用图标及其他设置不受影响。",
+                color = Ink.copy(.78f), fontSize = 13.sp, lineHeight = 19.sp)
+            Column(Modifier.fillMaxWidth().selectableGroup()) {
+                AppearanceResetScope.entries.forEach { option ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(if (selected == option) Jade.copy(.10f) else Color.Transparent)
+                        .selectable(selected == option, role = Role.RadioButton) { selected = option }
+                        .heightIn(min = 48.dp).padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected == option, onClick = null,
+                            colors = RadioButtonDefaults.colors(selectedColor = Jade, unselectedColor = Ink.copy(.52f)))
+                        Text(option.label, Modifier.weight(1f).padding(start = 12.dp), color = Ink, fontSize = 15.sp)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val shape = RoundedCornerShape(24.dp)
+                TextButton(close, Modifier.weight(1f).heightIn(min = 48.dp).background(Ink.copy(.07f), shape)) {
+                    Text("取消", color = Ink)
+                }
+                TextButton({
+                    InkThemes.resetAppearance(selected)
+                    close()
+                }, Modifier.weight(1f).heightIn(min = 48.dp).background(destructive.copy(.12f), shape)) {
+                    Text("确认重置", color = destructive)
+                }
+            }
+        }
+    }
 }
 
 @Composable
