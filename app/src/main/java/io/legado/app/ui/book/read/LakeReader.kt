@@ -541,7 +541,19 @@ internal fun TypographyPanel(open: (Int) -> Unit, tab: Int, select: (Int) -> Uni
                                             refreshStyle()
                                         }
                                         TitleDecorationPreview(decoration, colors, colorConfig.currentLettering != null,
-                                            Modifier.fillMaxWidth())
+                                            Modifier.fillMaxWidth()) {
+                                            val titleColors = LetteringScheme.decode(colorConfig.currentLettering,
+                                                ReadBookConfig.textColor, palette).colors(1, palette)
+                                            val brush = if (titleColors.size == 1) SolidColor(Color(titleColors.first()))
+                                                else Brush.horizontalGradient(titleColors.map { Color(it) })
+                                            Text("第十二章  雾里行舟", Modifier.fillMaxWidth(),
+                                                style = androidx.compose.ui.text.TextStyle(brush = brush,
+                                                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                                                    textAlign = if (sample.titleMode == 1)
+                                                        androidx.compose.ui.text.style.TextAlign.Center
+                                                    else androidx.compose.ui.text.style.TextAlign.Start),
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
                                     }
                                     StyleControl("标题上距", ReadBookConfig.titleTopSpacing, 0..100,
                                         onPreview = { sample = sample.copy(titleTopSpacing = it) }) {

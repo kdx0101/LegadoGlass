@@ -6,136 +6,160 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 
-/**
- * Layout templates are native vector motifs. Their persisted ids are independent of
- * enum order; old configurations (with just inkTitle=true) retain water ink.
- */
-internal enum class TitleDecorationStyle(val id: Int, val label: String, val widthDp: Float) {
-    INK(0, "水墨", 48f),
-    ANCIENT(1, "古籍", 66f),
-    MINIMAL(2, "极简", 28f),
-    SCROLL(3, "卷轴", 64f);
+/** Stable ids preserve existing layout themes and their day/night decoration colors. */
+internal enum class TitleDecorationStyle(val id: Int, val label: String) {
+    INK(0, "水墨"),
+    ANCIENT(1, "古籍"),
+    MINIMAL(2, "极简"),
+    SCROLL(3, "卷轴");
 
     companion object {
         const val HEIGHT_DP = 12f
+        const val INSET_DP = 14f
 
         fun isValid(id: Int): Boolean = entries.any { it.id == id }
         fun fromId(id: Int): TitleDecorationStyle = entries.firstOrNull { it.id == id } ?: INK
 
-        // Do not overflow very short reading areas or add blank decoration-only pages.
+        // Split this extra height above and below the title glyphs, not below the whole title.
         fun reserveHeight(enabled: Boolean, textHeight: Float, availableHeight: Float, density: Float): Float {
             if (!enabled || density <= 0f) return 0f
             val room = (availableHeight - textHeight).coerceIn(0f, HEIGHT_DP * density)
             return if (room >= 4f * density) room else 0f
         }
 
+        fun horizontalInset(enabled: Boolean, width: Int, density: Float): Int =
+            if (!enabled || width <= 0 || density <= 0f) 0
+            else minOf((INSET_DP * density).toInt(), width / 8)
+
         fun advance(textHeight: Float, lineFactor: Float, decorationHeight: Float): Float =
             if (decorationHeight > 0f) maxOf(textHeight, textHeight * lineFactor) + decorationHeight
             else textHeight * lineFactor
 
-        /** Same bounds calculation used by the real page and all preview surfaces. */
-        fun bounds(style: TitleDecorationStyle, columnLeft: Float, columnRight: Float,
-                   preferredCenter: Float, top: Float, height: Float, density: Float): TitleDecorationBounds? {
+        /** One frame per contiguous title block in each page column, never crossing a page or gutter. */
+        fun bounds(columnLeft: Float, columnRight: Float, top: Float, bottom: Float, density: Float): TitleDecorationBounds? {
             val width = columnRight - columnLeft
+            val height = bottom - top
             if (width <= 0f || height <= 0f || density <= 0f) return null
-            val half = minOf(style.widthDp * density, width * .92f) / 2
-            if (half < density) return null
-            val center = preferredCenter.coerceIn(columnLeft + half, columnRight - half)
-            return TitleDecorationBounds(center - half, center + half,
-                top + height / 2, minOf(density, height / HEIGHT_DP, half / 5f))
+            val scale = minOf(density, width / 30f, height / 18f)
+            if (scale <= 0f) return null
+            return TitleDecorationBounds(columnLeft + 1.5f * scale, columnRight - 1.5f * scale,
+                top + scale, bottom - scale, scale)
         }
     }
 }
 
-internal data class TitleDecorationBounds(val left: Float, val right: Float, val y: Float, val scale: Float)
+internal data class TitleDecorationBounds(val left: Float, val right: Float,
+                                          val top: Float, val bottom: Float, val scale: Float)
 
-/** The previews and reader share the exact same decorative drawing, including color gradients. */
+/** The reader and all previews use these same four enclosing vector frames. */
 internal object TitleDecorationPainter {
     fun draw(canvas: AndroidCanvas, paint: Paint, style: TitleDecorationStyle, b: TitleDecorationBounds) {
-        val half = (b.right - b.left) / 2f
-        val center = (b.left + b.right) / 2f
-        fun x(f: Float) = center + f * half
-        fun y(dp: Float) = b.y + dp * b.scale
-        fun line(x1: Float, y1: Float, x2: Float, y2: Float) {
-            canvas.drawLine(x(x1), y(y1), x(x2), y(y2), paint)
+        val l = b.left
+        val r = b.right
+        val t = b.top
+        val d = b.bottom
+        val s = b.scale
+        val alpha = paint.alpha
+        val radius = minOf(9f * s, (d - t) / 3f)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float) =
+            canvas.drawLine(x1, y1, x2, y2, paint)
+        fun rounded(inset: Float = 0f, corner: Float = radius) {
+            canvas.drawRoundRect(l + inset, t + inset, r - inset, d - inset, corner, corner, paint)
         }
-        fun diamond(radius: Float) {
-            val size = radius * b.scale
-            val path = Path().apply {
-                moveTo(center, b.y - size)
-                lineTo(center + size, b.y)
-                lineTo(center, b.y + size)
-                lineTo(center - size, b.y)
-                close()
-            }
-            canvas.drawPath(path, paint)
+        fun cutFrame(inset: Float, cut: Float) {
+            val x0 = l + inset
+            val x1 = r - inset
+            val y0 = t + inset
+            val y1 = d - inset
+            val c = minOf(cut, (x1 - x0) / 4, (y1 - y0) / 4)
+            canvas.drawPath(Path().apply {
+                moveTo(x0 + c, y0); lineTo(x1 - c, y0)
+                lineTo(x1, y0 + c); lineTo(x1, y1 - c)
+                lineTo(x1 - c, y1); lineTo(x0 + c, y1)
+                lineTo(x0, y1 - c); lineTo(x0, y0 + c); close()
+            }, paint)
         }
         paint.isAntiAlias = true
         paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
         paint.style = Paint.Style.FILL
-        paint.strokeWidth = b.scale
         when (style) {
             TitleDecorationStyle.INK -> {
-                // Familiar broken fine rule and ink dot.
-                line(-1f, 0f, -.25f, 0f)
-                line(.25f, 0f, 1f, 0f)
-                canvas.drawCircle(center, b.y, 2f * b.scale, paint)
+                paint.alpha = (alpha * .08f).toInt()
+                rounded()
+                paint.alpha = alpha
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.35f * s
+                rounded()
+                // A pair of softly weighted corner strokes evokes an ink wash seal.
+                paint.strokeWidth = 2.3f * s
+                val span = minOf(15f * s, (r - l) / 4f)
+                line(l + radius, t, l + radius + span, t)
+                line(r - radius - span, d, r - radius, d)
             }
             TitleDecorationStyle.ANCIENT -> {
-                // Double ruled flourish and hollow seal in the middle.
-                paint.strokeWidth = .85f * b.scale
-                for (dy in listOf(-2f, 2f)) {
-                    line(-1f, dy, -.2f, dy)
-                    line(.2f, dy, 1f, dy)
-                }
+                paint.alpha = (alpha * .05f).toInt()
+                cutFrame(0f, 6f * s)
+                paint.alpha = alpha
                 paint.style = Paint.Style.STROKE
-                diamond(2.8f)
+                paint.strokeWidth = 1.15f * s
+                cutFrame(0f, 6f * s)
+                paint.strokeWidth = .8f * s
+                cutFrame(3f * s, 3f * s)
             }
             TitleDecorationStyle.MINIMAL -> {
-                // One short calm line, without a badge or frame.
-                paint.strokeWidth = 1.3f * b.scale
-                line(-1f, 0f, 1f, 0f)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 1.25f * s
+                rounded(corner = 4f * s)
             }
             TitleDecorationStyle.SCROLL -> {
-                // Two small rounded spool ends joined by a paper-like double rule.
-                paint.strokeWidth = .9f * b.scale
+                val roll = 4f * s
+                paint.alpha = (alpha * .09f).toInt()
+                canvas.drawRoundRect(l + roll, t + s, r - roll, d - s, 3f * s, 3f * s, paint)
+                paint.alpha = alpha
                 paint.style = Paint.Style.STROKE
-                val radius = 1.5f * b.scale
-                canvas.drawRoundRect(x(-1f), y(-3.5f), x(-.8f), y(3.5f), radius, radius, paint)
-                canvas.drawRoundRect(x(.8f), y(-3.5f), x(1f), y(3.5f), radius, radius, paint)
-                line(-.8f, -2f, .8f, -2f)
-                line(-.8f, 2f, .8f, 2f)
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle(center, b.y, 1.25f * b.scale, paint)
+                paint.strokeWidth = 1.15f * s
+                canvas.drawRoundRect(l + roll, t + s, r - roll, d - s, 3f * s, 3f * s, paint)
+                for (x in listOf(l, r - roll)) {
+                    canvas.drawRoundRect(x, t, x + roll, d, 2f * s, 2f * s, paint)
+                }
             }
         }
+        paint.alpha = alpha
     }
 }
 
+/** Wrap the actual preview title, rather than displaying a separate ornament below it. */
 @Composable
 internal fun TitleDecorationPreview(style: TitleDecorationStyle, colors: IntArray, custom: Boolean,
-                                    modifier: Modifier = Modifier, centerFraction: Float = .5f,
-                                    compact: Boolean = false) {
-    Canvas(modifier.height(if (compact) 9.dp else TitleDecorationStyle.HEIGHT_DP.dp)) {
-        val scale = if (compact) density * .75f else density
-        val b = TitleDecorationStyle.bounds(style, 0f, size.width,
-            size.width * centerFraction.coerceIn(0f, 1f), 0f, size.height, scale)
-            ?: return@Canvas
-        val first = colors.firstOrNull() ?: return@Canvas
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = first
-            if (colors.size > 1) {
-                shader = LinearGradient(b.left, 0f, b.right, 0f, colors, null, Shader.TileMode.CLAMP)
+                                    modifier: Modifier = Modifier, compact: Boolean = false,
+                                    content: @Composable () -> Unit) {
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val scale = if (compact) density * .65f else density
+            val b = TitleDecorationStyle.bounds(0f, size.width, 0f, size.height, scale) ?: return@Canvas
+            val first = colors.firstOrNull() ?: return@Canvas
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = first
+                if (colors.size > 1) {
+                    shader = LinearGradient(b.left, 0f, b.right, 0f, colors, null, Shader.TileMode.CLAMP)
+                }
+                alpha = if (custom) 255 else 205
             }
-            alpha = if (custom) 255 else 110
+            drawIntoCanvas { TitleDecorationPainter.draw(it.nativeCanvas, paint, style, b) }
         }
-        drawIntoCanvas { TitleDecorationPainter.draw(it.nativeCanvas, paint, style, b) }
+        Box(Modifier.fillMaxWidth().padding(horizontal = if (compact) 9.dp else TitleDecorationStyle.INSET_DP.dp,
+            vertical = if (compact) 4.dp else (TitleDecorationStyle.HEIGHT_DP / 2f).dp),
+            contentAlignment = Alignment.Center) { content() }
     }
 }

@@ -7,8 +7,6 @@ import android.os.Build
 import androidx.annotation.Keep
 import io.legado.app.help.PaintPool
 import io.legado.app.ui.book.read.LetteringPaint
-import io.legado.app.ui.book.read.TitleDecorationPainter
-import io.legado.app.ui.book.read.TitleDecorationStyle
 import io.legado.app.ui.book.read.UnderlinePainter
 import io.legado.app.ui.book.read.columnStart
 import io.legado.app.ui.book.read.highlightRuns
@@ -51,8 +49,9 @@ data class TextLine(
     var wordSpacing: Float = 0f,
     var exceed: Boolean = false,
     var onlyTextColumn: Boolean = true,
-    // Extra height reserved only on the final title line, not a new text/character span.
+    // Frame padding is layout geometry, not a new text/character span.
     val titleDecorationHeight: Float = 0f,
+    val titleDecorationInset: Int = 0,
 ) {
 
     val columns: List<BaseColumn> get() = textColumns
@@ -179,22 +178,6 @@ data class TextLine(
                 if (column is TextColumn) column.draw(view, canvas, paint, run) else column.draw(view, canvas)
             }
             PaintPool.recycle(paint)
-        }
-
-        if (isTitle && titleDecorationHeight > 0f && ReadBookConfig.config.inkTitle) {
-            val style = TitleDecorationStyle.fromId(ReadBookConfig.config.inkTitleStyle)
-            val start = columnStart(!ChapterProvider.doublePage || isLeftLine,
-                ChapterProvider.viewWidth, ChapterProvider.paddingLeft)
-            TitleDecorationStyle.bounds(style, start, start + ChapterProvider.visibleWidth,
-                (lineStart + lineEnd) / 2f, height - titleDecorationHeight, titleDecorationHeight, density)
-                ?.let { bounds ->
-                    val paint = PaintPool.obtain()
-                    paint.set(ChapterProvider.titlePaint)
-                    LetteringPaint.apply(paint, 2, view, this, bounds.left, bounds.right)
-                    paint.alpha = if (ReadBookConfig.durConfig.currentLettering == null) 110 else 255
-                    TitleDecorationPainter.draw(canvas, paint, style, bounds)
-                    PaintPool.recycle(paint)
-                }
         }
 
         // 墨水屏模式下的朗读和搜索下划线

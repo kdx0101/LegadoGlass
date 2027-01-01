@@ -211,7 +211,7 @@ class TextChapterLayout(
         if (titleMode != 2 || bookChapter.isVolume || contents.isEmpty()) {
             //标题非隐藏
             val titleParts = displayTitle.splitNotBlank("\n")
-            titleParts.forEachIndexed { index, text ->
+            titleParts.forEach { text ->
                 setTypeText(
                     book,
                     if (AppConfig.enableReview) text + ChapterProvider.reviewChar else text,
@@ -222,7 +222,7 @@ class TextChapterLayout(
                     isTitle = true,
                     emptyContent = contents.isEmpty(),
                     isVolumeTitle = bookChapter.isVolume,
-                    decorateTitle = decorateTitle && index == titleParts.lastIndex
+                    decorateTitle = decorateTitle
                 )
                 pendingTextPage.lines.last().isParagraphEnd = true
                 stringBuilder.append("\n")
@@ -436,14 +436,18 @@ class TextChapterLayout(
     ) {
         val widthsArray = allocateFloatArray(text.length)
         textPaint.getTextWidthsCompat(text, widthsArray)
-        val badgeWidths = paragraphBadgeWidths(text, srcList, textPaint.textSize, visibleWidth)
+        val density = appCtx.resources.displayMetrics.density
+        val decoration = TitleDecorationStyle.reserveHeight(decorateTitle, textHeight, visibleHeight.toFloat(), density)
+        val frameInset = TitleDecorationStyle.horizontalInset(decoration > 0f, visibleWidth, density)
+        val layoutWidth = (visibleWidth - 2 * frameInset).coerceAtLeast(1)
+        val badgeWidths = paragraphBadgeWidths(text, srcList, textPaint.textSize, layoutWidth)
         for ((index, width) in badgeWidths) widthsArray[index] = width
         val layout = if (useZhLayout) {
             val (words, widths) = measureTextSplit(text, widthsArray)
             val indentSize = if (isFirstLine) paragraphIndent.length else 0
-            ZhLayout(text, textPaint, visibleWidth, words, widths, indentSize)
+            ZhLayout(text, textPaint, layoutWidth, words, widths, indentSize)
         } else {
-            StaticLayout(badgeLayoutText(text, badgeWidths), textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
+            StaticLayout(badgeLayoutText(text, badgeWidths), textPaint, layoutWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
         }
         durY = when {
             //标题y轴居中
@@ -482,9 +486,10 @@ class TextChapterLayout(
         }
         val highlights = if (isTitle) emptyList() else HighlightRanges.find(text)
         for (lineIndex in 0 until layout.lineCount) {
-            val decoration = TitleDecorationStyle.reserveHeight(decorateTitle && lineIndex == layout.lineCount - 1,
-                textHeight, visibleHeight.toFloat(), appCtx.resources.displayMetrics.density)
-            val textLine = TextLine(isTitle = isTitle, titleDecorationHeight = decoration)
+            val textLine = TextLine(isTitle = isTitle, titleDecorationHeight = decoration, titleDecorationInset = frameInset)
+            if (decoration > 0f && pendingTextPage.lines.isEmpty()) {
+                durY = durY.coerceIn(0f, (visibleHeight - textHeight - decoration).coerceAtLeast(0f))
+            }
             prepareNextPageIfNeed(durY + textHeight + decoration)
             val lineStart = layout.getLineStart(lineIndex)
             val lineEnd = layout.getLineEnd(lineIndex)
@@ -493,6 +498,13 @@ class TextChapterLayout(
             val desiredWidth = widths.fastSum()
             textLine.text = lineText
             when {
+                decoration > 0f -> {
+                    // Keep the original alignment but leave room inside the frame on both sides.
+                    val startX = if ((isMiddleTitle || emptyContent || isVolumeTitle || imageStyle?.uppercase() == Book.imgStyleSingle))
+                        frameInset + ((layoutWidth - desiredWidth) / 2f).coerceAtLeast(0f)
+                    else frameInset.toFloat()
+                    addCharsToLineNatural(book, absStartX, textLine, words, startX, false, widths, srcList)
+                }
                 lineIndex == 0 && layout.lineCount > 1 && !isTitle && isFirstLine -> {
                     //多行的第一行 非标题
                     addCharsToLineFirst(
@@ -546,6 +558,7 @@ class TextChapterLayout(
             calcTextLinePosition(textPages, textLine, stringBuilder.length)
             stringBuilder.append(lineText)
             textLine.upTopBottom(durY, textHeight, fontMetrics)
+            textLine.lineBase += decoration / 2f
             textLine.lineBottom += decoration
             val textPage = pendingTextPage
             textLine.markHighlights(highlights, lineStart, lineEnd)
@@ -772,7 +785,7 @@ class TextChapterLayout(
     private fun exceed(absStartX: Int, textLine: TextLine, words: List<String>) {
         var size = words.size
         if (size < 2) return
-        val visibleEnd = absStartX + visibleWidth
+        val visibleEnd = absStartX + visibleWidth - textLine.titleDecorationInset
         val columns = textLine.columns
         var offset = 0
         val endColumn = if (words.last() == " ") {

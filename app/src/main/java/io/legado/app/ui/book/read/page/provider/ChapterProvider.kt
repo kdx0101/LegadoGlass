@@ -181,7 +181,7 @@ object ChapterProvider {
         if (ReadBookConfig.titleMode != 2 || bookChapter.isVolume) {
             //标题非隐藏
             val titleParts = displayTitle.splitNotBlank("\n")
-            titleParts.forEachIndexed { index, text ->
+            titleParts.forEach { text ->
                 setTypeText(
                     book, absStartX, durY,
                     if (AppConfig.enableReview) text + reviewChar else text,
@@ -193,7 +193,7 @@ object ChapterProvider {
                     isTitle = true,
                     emptyContent = contents.isEmpty(),
                     isVolumeTitle = bookChapter.isVolume,
-                    decorateTitle = ReadBookConfig.config.inkTitle && index == titleParts.lastIndex
+                    decorateTitle = ReadBookConfig.config.inkTitle
                 ).let {
                     absStartX = it.first
                     durY = it.second
@@ -497,13 +497,17 @@ object ChapterProvider {
         decorateTitle: Boolean = false
     ): Pair<Int, Float> {
         var absStartX = x
-        val badgeWidths = paragraphBadgeWidths(text, srcList, textPaint.textSize, visibleWidth)
+        val density = appCtx.resources.displayMetrics.density
+        val decoration = TitleDecorationStyle.reserveHeight(decorateTitle, textHeight, visibleHeight.toFloat(), density)
+        val frameInset = TitleDecorationStyle.horizontalInset(decoration > 0f, visibleWidth, density)
+        val layoutWidth = (visibleWidth - 2 * frameInset).coerceAtLeast(1)
+        val badgeWidths = paragraphBadgeWidths(text, srcList, textPaint.textSize, layoutWidth)
         val layout = if (ReadBookConfig.useZhLayout) {
             val (words, widths) = measureTextSplit(text, textPaint)
             applyBadgeWidths(words, widths, badgeWidths)
-            ZhLayout(text, textPaint, visibleWidth, words, widths, ReadBookConfig.paragraphIndent.length)
+            ZhLayout(text, textPaint, layoutWidth, words, widths, ReadBookConfig.paragraphIndent.length)
         } else {
-            StaticLayout(badgeLayoutText(text, badgeWidths), textPaint, visibleWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
+            StaticLayout(badgeLayoutText(text, badgeWidths), textPaint, layoutWidth, Layout.Alignment.ALIGN_NORMAL, 0f, 0f, true)
         }
         var durY = when {
             //标题y轴居中
@@ -534,9 +538,10 @@ object ChapterProvider {
         }
         val highlights = if (isTitle) emptyList() else ReaderHighlight.matches(text)
         for (lineIndex in 0 until layout.lineCount) {
-            val decoration = TitleDecorationStyle.reserveHeight(decorateTitle && lineIndex == layout.lineCount - 1,
-                textHeight, visibleHeight.toFloat(), appCtx.resources.displayMetrics.density)
-            val textLine = TextLine(isTitle = isTitle, titleDecorationHeight = decoration)
+            val textLine = TextLine(isTitle = isTitle, titleDecorationHeight = decoration, titleDecorationInset = frameInset)
+            if (decoration > 0f && textPages.last().lines.isEmpty()) {
+                durY = durY.coerceIn(0f, (visibleHeight - textHeight - decoration).coerceAtLeast(0f))
+            }
             if (durY + textHeight + decoration > visibleHeight) {
                 val textPage = textPages.last()
                 if (doublePage && absStartX < viewWidth / 2) {
@@ -566,6 +571,15 @@ object ChapterProvider {
             applyBadgeWidths(words, widths, badgeWidths, lineStart)
             val desiredWidth = widths.fastSum()
             when {
+                decoration > 0f -> {
+                    // Keep the original alignment but leave room inside the frame on both sides.
+                    textLine.text = lineText
+                    val startX = if ((ReadBookConfig.isMiddleTitle || emptyContent || isVolumeTitle))
+                        frameInset + ((layoutWidth - desiredWidth) / 2f).coerceAtLeast(0f)
+                    else frameInset.toFloat()
+                    textLine.startX = absStartX + startX
+                    addCharsToLineNatural(book, absStartX, textLine, words, startX, false, widths, srcList)
+                }
                 lineIndex == 0 && layout.lineCount > 1 && !isTitle -> {
                     //第一行 非标题
                     textLine.text = lineText
@@ -620,6 +634,7 @@ object ChapterProvider {
             calcTextLinePosition(textPages, textLine, stringBuilder.length)
             stringBuilder.append(lineText)
             textLine.upTopBottom(durY, textHeight, fontMetrics)
+            textLine.lineBase += decoration / 2f
             textLine.lineBottom += decoration
             val textPage = textPages.last()
             textLine.markHighlights(highlights, lineStart, lineEnd)
@@ -839,7 +854,7 @@ object ChapterProvider {
      * 超出边界处理
      */
     private fun exceed(absStartX: Int, textLine: TextLine, words: List<String>) {
-        val visibleEnd = absStartX + visibleWidth
+        val visibleEnd = absStartX + visibleWidth - textLine.titleDecorationInset
         val endX = textLine.columns.lastOrNull()?.end ?: return
         if (endX > visibleEnd) {
             val cc = (endX - visibleEnd) / words.size

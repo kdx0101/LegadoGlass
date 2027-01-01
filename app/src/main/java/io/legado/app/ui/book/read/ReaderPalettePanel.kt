@@ -112,12 +112,16 @@ internal fun ReadingColorPreview(
         Column(Modifier.fillMaxWidth().padding(if (compact) 7.dp else 15.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 7.dp)) {
-            Text(if (compact) "山水" else "第一章  舟过青山",
-                style = TextStyle(brush = brush(1, .22f), fontSize = if (compact) 12.sp else 19.sp,
-                    fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (showDecoration) TitleDecorationPreview(TitleDecorationStyle.fromId(layout.inkTitleStyle),
-                protectedColors(2, .48f), config.lettering(period) != null,
-                Modifier.fillMaxWidth(), compact = compact)
+            val titleContent: @Composable () -> Unit = {
+                Text(if (compact) "山水" else "第一章  舟过青山",
+                    style = TextStyle(brush = brush(1, .22f), fontSize = if (compact) 12.sp else 19.sp,
+                        fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (showDecoration) {
+                TitleDecorationPreview(TitleDecorationStyle.fromId(layout.inkTitleStyle),
+                    protectedColors(2, .22f), config.lettering(period) != null,
+                    Modifier.fillMaxWidth(), compact = compact, content = titleContent)
+            } else titleContent()
             Text(if (compact) "一叶舟" else "风过竹林，一叶小舟驶入晨雾。",
                 style = TextStyle(brush = brush(0, .76f), fontSize = if (compact) 11.sp else 15.sp),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)

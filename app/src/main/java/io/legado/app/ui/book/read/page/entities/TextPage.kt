@@ -9,6 +9,10 @@ import androidx.annotation.Keep
 import androidx.core.graphics.withTranslation
 import io.legado.app.R
 import io.legado.app.help.PaintPool
+import io.legado.app.ui.book.read.LetteringPaint
+import io.legado.app.ui.book.read.TitleDecorationPainter
+import io.legado.app.ui.book.read.TitleDecorationStyle
+import io.legado.app.ui.book.read.columnStart
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.ui.book.read.page.ContentTextView
@@ -345,7 +349,37 @@ data class TextPage(
         }
     }
 
+    private fun drawTitleFrames(view: ContentTextView, canvas: Canvas) {
+        if (!ReadBookConfig.config.inkTitle) return
+        val density = view.resources.displayMetrics.density
+        val style = TitleDecorationStyle.fromId(ReadBookConfig.config.inkTitleStyle)
+        var i = 0
+        while (i < lines.size) {
+            val first = lines[i++]
+            if (!first.isTitle || first.titleDecorationHeight <= 0f) continue
+            var last = first
+            while (i < lines.size) {
+                val next = lines[i]
+                if (!next.isTitle || next.titleDecorationHeight <= 0f || next.isLeftLine != first.isLeftLine) break
+                last = next
+                i++
+            }
+            val start = columnStart(!ChapterProvider.doublePage || first.isLeftLine,
+                ChapterProvider.viewWidth, ChapterProvider.paddingLeft)
+            TitleDecorationStyle.bounds(start, start + ChapterProvider.visibleWidth,
+                first.lineTop, last.lineBottom, density)?.let { bounds ->
+                val paint = PaintPool.obtain()
+                paint.set(ChapterProvider.titlePaint)
+                LetteringPaint.apply(paint, 2, view, first, bounds.left, bounds.right)
+                paint.alpha = if (ReadBookConfig.durConfig.currentLettering == null) 205 else 255
+                TitleDecorationPainter.draw(canvas, paint, style, bounds)
+                PaintPool.recycle(paint)
+            }
+        }
+    }
+
     private fun drawPage(view: ContentTextView, canvas: Canvas) {
+        drawTitleFrames(view, canvas)
         for (i in lines.indices) {
             val line = lines[i]
             canvas.withTranslation(0f, line.lineTop) {

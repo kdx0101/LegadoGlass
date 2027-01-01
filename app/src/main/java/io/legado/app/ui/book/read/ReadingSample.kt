@@ -85,19 +85,16 @@ internal fun ReadingSample(layout: ReadBookConfig.Config, justify: Boolean = Rea
             top = layout.paddingTop.coerceIn(0, 200).dp, bottom = layout.paddingBottom.coerceIn(0, 100).dp)) {
             if (layout.titleMode != 2) {
                 Spacer(Modifier.height(layout.titleTopSpacing.coerceAtLeast(0).dp))
-                var titleCenter by remember(layout.titleMode) { mutableFloatStateOf(.5f) }
-                Text("第十二章  雾里行舟", Modifier.fillMaxWidth(), style = title,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, onTextLayout = { result ->
-                        if (result.lineCount > 0 && result.size.width > 0) {
-                            val line = result.lineCount - 1
-                            titleCenter = ((result.getLineLeft(line) + result.getLineRight(line)) /
-                                (2f * result.size.width)).coerceIn(0f, 1f)
-                        }
-                    })
                 if (layout.inkTitle) {
                     TitleDecorationPreview(TitleDecorationStyle.fromId(layout.inkTitleStyle),
                         scheme.colors(2, palette), colorConfig.currentLettering != null,
-                        Modifier.fillMaxWidth(), centerFraction = titleCenter)
+                        Modifier.fillMaxWidth()) {
+                        Text("第十二章  雾里行舟", Modifier.fillMaxWidth(), style = title,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                } else {
+                    Text("第十二章  雾里行舟", Modifier.fillMaxWidth(), style = title,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(layout.titleBottomSpacing.coerceAtLeast(0).dp + paragraphGap))
             }
