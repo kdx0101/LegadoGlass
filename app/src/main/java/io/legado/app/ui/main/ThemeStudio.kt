@@ -232,8 +232,11 @@ internal fun ThemeStudio(host: MainActivity) {
             GlassLevel("卡片圆角", style.radius, 140f) { themes.select(night, style.copy(radius = it), false) }
             GlassLevel("阴影", style.shadow, 180f) { themes.select(night, style.copy(shadow = it), false) }
         }
-        TextButton({ themes.select(night, InkStyle(if (night) Scene.MOON else Scene.JADE)) },
-            Modifier.align(Alignment.CenterHorizontally)) { Text("恢复${periodLabel}默认外观", color = Jade) }
+        val canResetGlass = style != style.resetGlass()
+        TextButton({ themes.select(night, themes.style(night).resetGlass()) },
+            Modifier.align(Alignment.CenterHorizontally), enabled = canResetGlass) {
+            Text("恢复玻璃默认参数", color = if (canResetGlass) Jade else Ink.copy(.38f))
+        }
     }
     SettingsGroup("我的主题") {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

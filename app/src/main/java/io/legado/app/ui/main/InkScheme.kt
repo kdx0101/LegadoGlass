@@ -44,6 +44,13 @@ internal data class InkStyle(
     val radius: Int = 100, val shadow: Int = 100,
     val material: GlassMaterial = GlassMaterial.SOFT
 ) {
+    /** Restore only the liquid-glass controls, retaining the user's scene, color and photo. */
+    fun resetGlass(): InkStyle {
+        val defaults = InkStyle(scene)
+        return copy(transparency = defaults.transparency, blur = defaults.blur,
+            radius = defaults.radius, shadow = defaults.shadow, material = defaults.material)
+    }
+
     fun scheme(night: Boolean): InkScheme {
         val base = (if (night) scene.dark else scene.light) or -0x1000000
         val source = (color ?: scene.accent) or -0x1000000

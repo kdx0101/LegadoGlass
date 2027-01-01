@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InkSchemeTest {
+    @Test fun resetGlassKeepsSelectedThemeBackgroundAndColor() {
+        for (scene in Scene.entries) {
+            val custom = InkStyle(scene, color = 0xff687a9b.toInt(), photo = "user-photo",
+                strength = 37, transparency = 35, blur = 160, radius = 52,
+                shadow = 20, material = GlassMaterial.CLEAR)
+            val expected = InkStyle(scene, color = custom.color, photo = custom.photo, strength = custom.strength)
+            assertEquals(expected, custom.resetGlass())
+            assertEquals(expected, expected.resetGlass())
+        }
+    }
+
     @Test fun appearanceEditorIsIndependentOfAutomaticRuntimePeriod() {
         for (mode in listOf(null, "0", "4")) {
             assertTrue(appearanceAllowsPeriodSelection(mode))
