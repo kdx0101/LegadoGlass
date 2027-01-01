@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
@@ -76,7 +77,7 @@ internal fun ThemeStudio(host: MainActivity) {
     var colorNight by rememberSaveable { mutableStateOf(night) }
     val scope = rememberCoroutineScope()
     var picker by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
+    var saveDraft by remember { mutableStateOf<Pair<Boolean, InkStyle>?>(null) }
     var busy by remember { mutableStateOf(false) }
     var manage by remember { mutableStateOf(false) }
     fun notify(message: String) = Toast.makeText(host, message, Toast.LENGTH_SHORT).show()
@@ -239,38 +240,137 @@ internal fun ThemeStudio(host: MainActivity) {
         }
     }
     SettingsGroup("我的主题") {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton({ manage = !manage }) { Text(if (manage) "收起" else "保存与管理", color = Jade) }
-            TextButton({ importNight = night; importTheme.launch("*/*") }, enabled = !busy) { Text("导入", color = Jade) }
-            TextButton({ exportNight = night; export.launch("墨舟-${periodLabel}-${style.scene.title}.json") }, enabled = !busy) {
-                Text("导出当前", color = Jade)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)) {
+            val labels = listOf("保存当前", "管理", "导入", "导出")
+            val compact = maxWidth < 300.dp * LocalDensity.current.fontScale
+            val rows = if (compact) listOf(0..1, 2..3) else listOf(labels.indices)
+            Column {
+                rows.forEach { indices ->
+                    Row(Modifier.fillMaxWidth()) {
+                        indices.forEach { index ->
+                            val enabled = !busy || index == 1
+                            TextButton(onClick = {
+                                when (index) {
+                                    0 -> saveDraft = night to themes.style(night)
+                                    1 -> manage = true
+                                    2 -> { importNight = night; importTheme.launch("*/*") }
+                                    3 -> { exportNight = night; export.launch("墨舟-${periodLabel}-${style.scene.title}.json") }
+                                }
+                            }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = enabled,
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)) {
+                                Text(labels[index], color = if (enabled) Jade else Ink.copy(.4f))
+                            }
+                        }
+                    }
+                }
             }
         }
-        if (busy || style.photo.isNotBlank()) Text(if (busy) "处理中…" else "导出文件包含当前背景照片",
-            Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Ink.copy(.76f), fontSize = 13.sp)
-        if (manage) {
-            InkInput(name, "主题名称") { name = it.take(16) }
-            TextButton({
-                themes.bookmark(name.trim(), style)
-                name = ""
-            }, Modifier.align(Alignment.CenterHorizontally),
-                enabled = name.isNotBlank() && name.trim() !in themes.saved && themes.saved.size < 8) {
-                Text("保存当前主题（${themes.saved.size}/8）")
-            }
-        }
-        themes.saved.forEach { (key, value) ->
+        Text("已保存 ${themes.saved.size}/8" + if (busy) " · 处理中…" else "",
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = Ink.copy(.72f), fontSize = 12.sp)
+        if (style.photo.isNotBlank()) Text("导出文件包含当前背景照片",
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Ink.copy(.72f), fontSize = 12.sp)
+        themes.saved.forEach { (name, value) ->
             SettingsLine()
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(key, Modifier.weight(1f).clickable { themes.select(night, value) }.padding(16.dp), color = Ink)
-                if (manage) TextButton({ themes.bookmark(key, null) }) { Text("删除", color = Jade) }
+            val active = style == value
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { themes.select(night, value) }
+                .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(name, Modifier.weight(1f), color = Ink)
+                Text(if (active) "已应用" else "应用", color = if (active) Ink.copy(.60f) else Jade,
+                    fontSize = 12.sp)
             }
         }
     }
+    saveDraft?.let { (targetNight, snapshot) ->
+        SaveAppearanceThemeSheet(targetNight, snapshot) { saveDraft = null }
+    }
+    if (manage) ManageAppearanceThemesSheet { manage = false }
     if (picker) {
         val targetStyle = themes.style(colorNight)
         HighlightPicker(targetStyle.color ?: (targetStyle.scene.accent or -0x1000000), { picker = false }) {
             themes.select(colorNight, themes.style(colorNight).copy(color = it))
             picker = false
+        }
+    }
+}
+
+@Composable
+private fun SaveAppearanceThemeSheet(night: Boolean, snapshot: InkStyle, close: () -> Unit) {
+    val themes = InkThemes
+    var name by remember { mutableStateOf("") }
+    val clean = name.trim()
+    val duplicate = clean in themes.saved
+    val full = themes.saved.size >= 8
+    val canSave = clean.isNotBlank() && !duplicate && !full
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("保存当前${if (night) "夜间" else "日间"}主题", color = Ink, fontSize = 19.sp)
+            Text("保存一份当前背景、配色和玻璃参数，不会改变正在使用的外观。",
+                color = Ink.copy(.72f), fontSize = 13.sp)
+            InkInput(name, "主题名称") { name = it.take(16) }
+            Text(when {
+                full -> "已达到 8 个主题上限，请先管理已有主题。"
+                duplicate -> "该名称已存在，请换一个名称。"
+                else -> "已保存 ${themes.saved.size}/8"
+            }, color = Ink.copy(.72f), fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val shape = RoundedCornerShape(24.dp)
+                TextButton(close, Modifier.weight(1f).heightIn(min = 48.dp).background(Ink.copy(.07f), shape)) {
+                    Text("取消", color = Ink)
+                }
+                TextButton({
+                    if (canSave) {
+                        themes.bookmark(clean, snapshot)
+                        close()
+                    }
+                }, Modifier.weight(1f).heightIn(min = 48.dp).background(Jade.copy(.10f), shape), enabled = canSave) {
+                    Text("保存主题", color = if (canSave) Jade else Ink.copy(.38f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManageAppearanceThemesSheet(close: () -> Unit) {
+    val themes = InkThemes
+    var pendingDelete by remember { mutableStateOf<String?>(null) }
+    val destructive = if (AppConfig.isEInkMode) Ink else MaterialTheme.colorScheme.error
+    InkSheet(close) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("管理我的主题", Modifier.weight(1f), color = Ink, fontSize = 19.sp)
+                Text("${themes.saved.size}/8", color = Ink.copy(.72f), fontSize = 13.sp)
+            }
+            Text("删除只移除保存的主题，不改变当前使用的日间或夜间外观。", color = Ink.copy(.72f), fontSize = 13.sp)
+            if (themes.saved.isEmpty()) {
+                Text("暂无已保存主题", Modifier.padding(vertical = 20.dp), color = Ink.copy(.72f), fontSize = 14.sp)
+            }
+            themes.saved.forEach { (name, value) ->
+                HorizontalDivider(color = Ink.copy(.08f))
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                        Text(name, color = Ink, fontSize = 15.sp)
+                        Text("${value.scene.title} · ${value.material.label}", color = Ink.copy(.62f), fontSize = 12.sp)
+                    }
+                    TextButton({ pendingDelete = name }) { Text("删除", color = destructive) }
+                }
+                if (pendingDelete == name) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("确认删除？", Modifier.weight(1f), color = Ink, fontSize = 13.sp)
+                        TextButton({ pendingDelete = null }) { Text("取消", color = Ink) }
+                        TextButton({ themes.bookmark(name, null); pendingDelete = null }) {
+                            Text("确认删除", color = destructive)
+                        }
+                    }
+                }
+            }
+            TextButton(close, Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp)) {
+                Text("完成", color = Jade)
+            }
         }
     }
 }
