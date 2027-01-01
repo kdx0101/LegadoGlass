@@ -161,7 +161,7 @@ internal fun Window.inkFloatingDialog() {
     setBackgroundDrawableResource(R.drawable.bg_popup_menu)
     setDimAmount(InkGlass.modalDim)
     if (android.os.Build.VERSION.SDK_INT >= 31) {
-        setBackgroundBlurRadius(context.dp(18) * InkAppearance.blur / 100)
+        setBackgroundBlurRadius(context.dp(glassBlurDp(InkThemes.current.material, GlassSurface.FLOATING).toInt()) * InkAppearance.blur / 100)
     }
 }
 

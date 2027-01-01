@@ -115,6 +115,7 @@ internal object InkThemes {
         put("blur", s.blur)
         put("radius", s.radius)
         put("shadow", s.shadow)
+        put("material", s.material.name)
         if (s.photo.isNotBlank()) put("photo", if (portable)
             Base64.encodeToString(File(photos, s.photo).readBytes(), Base64.NO_WRAP) else s.photo)
     }
@@ -136,7 +137,8 @@ internal object InkThemes {
             json.optInt("transparency", 10).coerceIn(0, 40),
             json.optInt("blur", 100).coerceIn(0, 180),
             json.optInt("radius", 100).coerceIn(0, 140),
-            json.optInt("shadow", 100).coerceIn(0, 180))
+            json.optInt("shadow", 100).coerceIn(0, 180),
+            GlassMaterial.fromName(json.optString("material")))
     }
 
     private fun readSaved(root: JSONObject, portable: Boolean): Map<String, InkStyle> {

@@ -63,13 +63,15 @@ internal fun View.frost(radius: Int, dark: Boolean = false) {
         clipToOutline = true
         return
     }
+    val style = InkThemes.style(dark)
+    val clear = style.material == GlassMaterial.CLEAR
     background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
         if (dark) intArrayOf(InkThemes.darkColors.glass, InkPalette.midnight)
         else intArrayOf(Color.WHITE, InkPalette.paper, InkThemes.lightColors.glass)
     ).apply {
-        alpha = (255 * InkGlass.opacity(1f, .82f)).toInt()
+        alpha = (255 * glassTintAlpha(style.transparency, false, GlassSurface.FLOATING, style.material)).toInt()
         cornerRadius = context.dp(radius).toFloat()
-        setStroke(context.dp(1), if (dark) 0x1ebce0dc else Color.WHITE)
+        setStroke(context.dp(1), if (dark) (if (clear) 0x55bce0dc else 0x32bce0dc) else Color.WHITE)
     }
     elevation = context.dp(InkGlass.shadow).toFloat()
     clipToOutline = true
@@ -91,7 +93,7 @@ internal fun Window.inkBottom() {
     setDimAmount(InkGlass.modalDim)
     if (!InkAppearance.motionEnabled) setWindowAnimations(0)
     if (android.os.Build.VERSION.SDK_INT >= 31 && !AppConfig.isEInkMode) {
-        setBackgroundBlurRadius(context.dp(18) * InkAppearance.blur / 100)
+        setBackgroundBlurRadius(context.dp(glassBlurDp(InkThemes.current.material, GlassSurface.FLOATING).toInt()) * InkAppearance.blur / 100)
     }
     setGravity(Gravity.BOTTOM)
     decorView.setPadding(gap, 0, gap, gap)

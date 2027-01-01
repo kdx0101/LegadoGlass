@@ -4,12 +4,41 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InkSchemeTest {
-    @Test fun glassSliderUsesFullRangeWithoutLosingContrast() {
-        for (live in listOf(false, true)) for (nav in listOf(false, true)) {
-            val values = (0..40).map { glassTintAlpha(it, live, nav) }
+    @Test fun glassSliderUsesFullRangeWithoutLosingHierarchy() {
+        for (live in listOf(false, true)) for (surface in GlassSurface.entries) for (material in GlassMaterial.entries) {
+            val values = (0..40).map { glassTintAlpha(it, live, surface, material) }
             assertTrue(values.zipWithNext().all { (a, b) -> a > b })
-            assertEquals(if (live && !nav) .76f else .94f, values[10], .0001f)
-            assertEquals(if (nav) .93f else .66f, values.last(), .0001f)
+            assertEquals(1f, values.first(), .0001f)
+            assertTrue(values.last() >= .72f)
+        }
+        for (level in 1..40) {
+            assertTrue(glassTintAlpha(level, true, GlassSurface.DOCK, GlassMaterial.CLEAR) <
+                glassTintAlpha(level, true, GlassSurface.DOCK, GlassMaterial.SOFT))
+            assertEquals(glassTintAlpha(level, true, GlassSurface.CARD, GlassMaterial.CLEAR),
+                glassTintAlpha(level, true, GlassSurface.CARD, GlassMaterial.SOFT), .0001f)
+        }
+    }
+
+    @Test fun glassMaterialDefaultsAndFallbackAreStable() {
+        assertEquals(GlassMaterial.SOFT, GlassMaterial.fromName(""))
+        assertEquals(GlassMaterial.SOFT, GlassMaterial.fromName("future"))
+        assertEquals(GlassMaterial.CLEAR, GlassMaterial.fromName("CLEAR"))
+        assertEquals(GlassMaterial.CLEAR, InkStyle(Scene.JADE, material = GlassMaterial.CLEAR).copy(radius = 120).material)
+        assertEquals(0f, glassBlurDp(GlassMaterial.CLEAR, GlassSurface.CARD), .0001f)
+    }
+
+    @Test fun selectedDockAccentStaysReadableOverExtremeCovers() {
+        for (scene in Scene.entries) for (dark in listOf(false, true)) {
+            for (material in GlassMaterial.entries) for (custom in listOf(null, 0xffffff, 0, 0xff00ff)) {
+                val style = InkStyle(scene, color = custom, transparency = 40, material = material)
+                val scheme = style.scheme(dark)
+                val tint = glassSurfaceTint(scheme, dark, GlassSurface.DOCK)
+                val alpha = glassTintAlpha(style.transparency, true, GlassSurface.DOCK, material) - .025f
+                val accent = glassAccent(style, dark, true, GlassSurface.DOCK)
+                for (underlay in listOf(-1, -0x1000000)) {
+                    assertTrue(contrast(accent, mixInk(underlay, tint, alpha)) >= 4.5)
+                }
+            }
         }
     }
 

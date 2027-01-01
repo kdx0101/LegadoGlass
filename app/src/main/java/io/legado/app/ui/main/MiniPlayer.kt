@@ -36,7 +36,9 @@ internal fun MiniPlayer(host: MainActivity, now: BaseReadAloudService.PlayerStat
             kotlinx.coroutines.delay(1500)
         } while (true)
     }
-    GlassPane(modifier.widthIn(max = 450.dp).fillMaxWidth(), 26.dp, navigation = true) {
+    val backdrop = LocalInkBackdrop.current
+    GlassPane(modifier.widthIn(max = 450.dp).fillMaxWidth(), 26.dp, source = backdrop?.layer,
+        sourceOrigin = backdrop?.screenOrigin, navigation = true, screenSpace = backdrop != null) {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             if (book != null) Jacket(book.name, book.author, book.getDisplayCover(), book.origin,

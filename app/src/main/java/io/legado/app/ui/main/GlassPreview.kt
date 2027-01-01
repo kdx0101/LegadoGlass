@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -58,33 +59,37 @@ internal fun GlassPreviewGroup(style: InkStyle, night: Boolean, controls: @Compo
 private fun GlassSample(style: InkStyle, night: Boolean, modifier: Modifier) {
     val layer = rememberGraphicsLayer()
     var origin by remember { mutableStateOf(Offset.Zero) }
-    Box(modifier.background(Paper).padding(8.dp).clip(RoundedCornerShape(18.dp))
+    val scheme = remember(style, night) { style.scheme(night) }
+    val ink = Color(scheme.ink)
+    val jade = Color(glassAccent(style, night, android.os.Build.VERSION.SDK_INT >= 31, GlassSurface.DOCK))
+    Box(modifier.background(Color(scheme.paper)).padding(8.dp).clip(RoundedCornerShape(18.dp))
         .clearAndSetSemantics { contentDescription = "液态玻璃效果预览" }
         // Keep the sample inert and let the parent handle vertical scrolling.
-        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-        .onGloballyPositioned { origin = it.positionInRoot() }) {
-        SceneArt(style, night, Modifier.matchParentSize().drawWithContent {
-            layer.record { this@drawWithContent.drawContent() }
-            drawLayer(layer)
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
+        SceneArt(style, night, Modifier.matchParentSize().onGloballyPositioned { origin = it.positionInRoot() }.drawWithContent {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                layer.record { this@drawWithContent.drawContent() }
+                drawLayer(layer)
+            } else drawContent()
         }, header = false, preview = true)
         GlassPane(Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
-            .fillMaxWidth(.84f).height(54.dp), InkGlass.cardRadius.dp, layer, night, { origin }) {
+            .fillMaxWidth(.84f).height(54.dp), (18 * style.radius / 100).dp, layer, night, { origin }, surface = GlassSurface.FLOATING, style = style) {
             Row(Modifier.fillMaxSize().padding(horizontal = 15.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_lake_open_book), null, Modifier.size(21.dp), tint = Jade)
+                Icon(painterResource(R.drawable.ic_lake_open_book), null, Modifier.size(21.dp), tint = jade)
                 Text("继续阅读", Modifier.weight(1f).padding(horizontal = 10.dp),
-                    color = Ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Icon(painterResource(R.drawable.ic_play_24dp), null, Modifier.size(20.dp), tint = Jade)
+                    color = ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(painterResource(R.drawable.ic_play_24dp), null, Modifier.size(20.dp), tint = jade)
             }
         }
         GlassPane(Modifier.align(Alignment.BottomCenter).padding(bottom = 15.dp)
-            .fillMaxWidth(.90f).height(46.dp), 23.dp, layer, night, { origin }, navigation = true) {
+            .fillMaxWidth(.90f).height(46.dp), 23.dp, layer, night, { origin }, navigation = true, style = style) {
             Row(Modifier.fillMaxSize().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf("书架" to R.drawable.ic_lake_tab_books, "发现" to R.drawable.ic_lake_tab_explore,
                     "我的" to R.drawable.ic_lake_tab_person).forEachIndexed { i, (name, icon) ->
-                    val tint = if (i == 0) Jade else Ink
+                    val tint = if (i == 0) jade else ink
                     Row(Modifier.weight(1f).fillMaxHeight()
-                        .then(if (i == 0) Modifier.background(Jade.copy(.135f), CircleShape) else Modifier),
+                        .then(if (i == 0) Modifier.glassSelection(jade.copy(.16f), CircleShape, style = style, dark = night) else Modifier),
                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(icon), null, Modifier.size(15.dp), tint = tint)
                         Text(name, Modifier.padding(start = 4.dp), color = tint,

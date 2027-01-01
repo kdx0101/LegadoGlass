@@ -28,10 +28,21 @@ internal fun contrast(a: Int, b: Int): Double {
     return maxOf(ratio, 1 / ratio)
 }
 
+internal enum class GlassMaterial(val label: String) {
+    SOFT("水墨柔雾"), CLEAR("通透琉璃");
+
+    companion object {
+        fun fromName(name: String): GlassMaterial = entries.firstOrNull { it.name == name } ?: SOFT
+    }
+}
+
+internal enum class GlassSurface { CARD, CONTROL, FLOATING, DOCK }
+
 internal data class InkStyle(
     val scene: Scene, val color: Int? = null, val photo: String = "",
     val strength: Int = 100, val transparency: Int = 10, val blur: Int = 100,
-    val radius: Int = 100, val shadow: Int = 100
+    val radius: Int = 100, val shadow: Int = 100,
+    val material: GlassMaterial = GlassMaterial.SOFT
 ) {
     fun scheme(night: Boolean): InkScheme {
         val base = (if (night) scene.dark else scene.light) or -0x1000000
@@ -47,13 +58,52 @@ internal data class InkStyle(
 
 internal data class InkScheme(val paper: Int, val ink: Int, val accent: Int, val glass: Int)
 
-// Keep the original tint at 10%, reaching the readability limit only at 40%.
-internal fun glassTintAlpha(transparency: Int, live: Boolean, navigation: Boolean): Float {
-    val base = if (live && !navigation) .76f else .94f
-    val floor = if (navigation) .93f else .66f
+/** Cards remain paper-like. Only functional surfaces become translucent. */
+internal fun glassTintAlpha(transparency: Int, live: Boolean, surface: GlassSurface,
+                           material: GlassMaterial): Float {
+    val clear = material == GlassMaterial.CLEAR
+    val base = when {
+        surface == GlassSurface.CARD -> .96f
+        !live -> if (clear) .93f else .96f
+        surface == GlassSurface.DOCK -> if (clear) .78f else .86f
+        surface == GlassSurface.FLOATING -> if (clear) .84f else .90f
+        else -> if (clear) .81f else .88f
+    }
+    val floor = when {
+        surface == GlassSurface.CARD -> .90f
+        !live -> if (clear) .89f else .92f
+        surface == GlassSurface.DOCK -> if (clear) .72f else .78f
+        surface == GlassSurface.FLOATING -> if (clear) .79f else .84f
+        else -> if (clear) .76f else .82f
+    }
     val level = transparency.coerceIn(0, 40)
     return if (level <= 10) base + (1f - base) * (10 - level) / 10f
     else base - (base - floor) * (level - 10) / 30f
+}
+
+internal fun glassBlurDp(material: GlassMaterial, surface: GlassSurface): Float = when (surface) {
+    GlassSurface.CARD -> 0f
+    GlassSurface.CONTROL -> if (material == GlassMaterial.CLEAR) 6f else 12f
+    GlassSurface.FLOATING -> if (material == GlassMaterial.CLEAR) 12f else 21f
+    GlassSurface.DOCK -> if (material == GlassMaterial.CLEAR) 9f else 18f
+}
+
+internal fun glassSurfaceTint(scheme: InkScheme, dark: Boolean, surface: GlassSurface): Int =
+    if (surface == GlassSurface.DOCK) {
+        if (dark) mixInk(scheme.paper, scheme.glass, .35f) else -1
+    } else scheme.glass
+
+/** Guarantee the accent remains readable even if a black or white cover scrolls under the dock. */
+internal fun glassAccent(style: InkStyle, dark: Boolean, live: Boolean, surface: GlassSurface): Int {
+    val scheme = style.scheme(dark)
+    val tint = glassSurfaceTint(scheme, dark, surface)
+    val alpha = (glassTintAlpha(style.transparency, live, surface, style.material) - .025f).coerceIn(0f, 1f)
+    val darkSurface = mixInk(-0x1000000, tint, alpha)
+    val lightSurface = mixInk(-1, tint, alpha)
+    val target = if (dark) -1 else -0x1000000
+    return (0..50).asSequence().map { mixInk(scheme.accent, target, it / 50f) }
+        .firstOrNull { contrast(it, darkSurface) >= 4.5 && contrast(it, lightSurface) >= 4.5 }
+        ?: scheme.ink
 }
 
 internal fun scheduledNight(now: Int, dawn: Int, dusk: Int) =

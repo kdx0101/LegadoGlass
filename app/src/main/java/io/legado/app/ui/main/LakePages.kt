@@ -276,7 +276,7 @@ internal fun ShelfSearch(host: MainActivity, vm: SearchViewModel, books: List<Bo
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
         .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-        GlassPane(Modifier.weight(1f).height(46.dp),23.dp,dark = isSystemInDarkTheme()) {
+        GlassPane(Modifier.weight(1f).height(46.dp),23.dp,dark = isSystemInDarkTheme(), surface = GlassSurface.CONTROL) {
             Row(Modifier.fillMaxSize().padding(start = 15.dp,end = 6.dp),verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_search),null,Modifier.size(20.dp),tint = Ink)
                 BasicTextField(query, ::changeQuery,Modifier.weight(1f).padding(horizontal = 10.dp).focusRequester(requester),

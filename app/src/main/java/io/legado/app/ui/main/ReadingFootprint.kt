@@ -27,18 +27,8 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun PersonalTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit,
                           modifier: Modifier = Modifier) {
-    Row(modifier.clip(CircleShape).background(Jade.copy(.09f)).padding(4.dp)
-        .selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        labels.forEachIndexed { index, label ->
-            val active = selected == index
-            Box(Modifier.weight(1f).clip(CircleShape)
-                .background(if (active) Jade else androidx.compose.ui.graphics.Color.Transparent)
-                .selectable(active, role = Role.Tab) { onSelect(index) }
-                .heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
-                Text(label, color = if (active) Paper else Ink, fontSize = 14.sp)
-            }
-        }
-    }
+    InkSegments(labels, selected, modifier, Jade.copy(.09f), Jade, Paper, Ink,
+        minimumHeight = 44.dp, select = onSelect)
 }
 
 @Composable

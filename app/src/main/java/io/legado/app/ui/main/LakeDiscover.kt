@@ -749,7 +749,7 @@ private fun SourceDirectory(model: DiscoveryModel, sources: List<DiscoverySource
 
 @Composable
 internal fun SourceSearchField(query: String, hint: String = "输入书源名称", onQuery: (String) -> Unit) {
-    GlassPane(Modifier.padding(horizontal = 14.dp).fillMaxWidth(),26.dp,dark = isSystemInDarkTheme()) {
+    GlassPane(Modifier.padding(horizontal = 14.dp).fillMaxWidth(),26.dp,dark = isSystemInDarkTheme(), surface = GlassSurface.CONTROL) {
         BasicTextField(query,onQuery,Modifier.fillMaxWidth(),singleLine = true,
             textStyle = LocalTextStyle.current.copy(color = Ink,fontSize = 16.sp),cursorBrush = SolidColor(Jade),
             decorationBox = { field ->

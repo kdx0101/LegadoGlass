@@ -129,6 +129,10 @@ internal fun LakeHome(host: MainActivity) {
     val miniSpace = with(LocalDensity.current) { (35.sp.toDp() + 27.dp).coerceAtLeast(68.dp) }
     val showPlayer = player != null && page in pages && !searching && WindowInsets.ime.getBottom(LocalDensity.current) == 0
     val layer = rememberGraphicsLayer()
+    val view = LocalView.current
+    var layerOrigin by remember { mutableStateOf(Offset.Zero) }
+    val backdrop = remember(layer, view) { InkBackdrop(layer) { glassScreenPosition(view, layerOrigin) } }
+    val liveGlass = android.os.Build.VERSION.SDK_INT >= 31 && !io.legado.app.help.config.AppConfig.isEInkMode
     val scope = rememberCoroutineScope()
     val grid = rememberLazyGridState()
     val all by remember { appDb.bookDao.flowAll().map { Library(it.filter { b -> b.visibleOnNovelShelf }) } }.collectAsStateWithLifecycle(Library(emptyList()))
@@ -145,12 +149,20 @@ internal fun LakeHome(host: MainActivity) {
         if (incomplete.isNotEmpty()) updates.upToc(incomplete)
     }
     val dark = isSystemInDarkTheme()
+    val dockStyle = InkThemes.style(dark)
+    val dockAccent = if (io.legado.app.help.config.AppConfig.isEInkMode) Ink else remember(dockStyle, dark, liveGlass) {
+        Color(glassAccent(dockStyle, dark, liveGlass, GlassSurface.DOCK))
+    }
     MaterialTheme(colorScheme = if (dark) darkColorScheme(primary = Jade) else lightColorScheme(primary = Jade)) {
+      CompositionLocalProvider(LocalInkBackdrop provides (if (liveGlass) backdrop else null)) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().drawWithContent {
-                layer.record { this@drawWithContent.drawContent() }
-                drawLayer(layer)
-            }.background(Paper)) {
+            Box(Modifier.fillMaxSize().onGloballyPositioned { layerOrigin = it.positionInRoot() }
+                .drawWithContent {
+                    if (liveGlass) {
+                        layer.record { this@drawWithContent.drawContent() }
+                        drawLayer(layer)
+                    } else drawContent()
+                }.background(Paper)) {
                 NavHost(nav,"shelf", modifier = Modifier.padding(bottom = if (showPlayer) miniSpace else 0.dp),
                     enterTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.EnterTransition.None else fadeIn(tween(180)) + slideInVertically(tween(InkGlass.motion)) { it / 44 } },
                     exitTransition = { if (!InkAppearance.motionEnabled) androidx.compose.animation.ExitTransition.None else fadeOut(tween(145)) },
@@ -200,14 +212,15 @@ internal fun LakeHome(host: MainActivity) {
                     .padding(horizontal = 16.dp, vertical = PRIMARY_DOCK_MARGIN.dp).widthIn(max = 450.dp)
                     .fillMaxWidth().height(height),verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlassPane(Modifier.weight(1f).fillMaxHeight(),height / 2,layer,dark,navigation = true) {
+                    GlassPane(Modifier.weight(1f).fillMaxHeight(),height / 2,if (liveGlass) layer else null,dark,
+                        sourceOrigin = { layerOrigin }, navigation = true) {
                         val active = pages.indexOf(page).let { if (it < 0) pages.lastIndex else it }
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val width = maxWidth / pages.size
                             val x = animateDpAsState(width * active, if (InkAppearance.motionEnabled) spring(.82f, 470f) else androidx.compose.animation.core.snap(), label = "active tab")
                             Spacer(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.roundToPx(), 0) }
                                 .width(width).fillMaxHeight().padding(tabInset)
-                                .background(Jade.copy(.135f), RoundedCornerShape(tabRadius)))
+                                .glassSelection(dockAccent.copy(if (dark) .20f else .16f), RoundedCornerShape(tabRadius)))
                         }
                         Row(Modifier.fillMaxSize(),verticalAlignment = Alignment.CenterVertically) {
                             pages.forEachIndexed { i, destination ->
@@ -217,7 +230,7 @@ internal fun LakeHome(host: MainActivity) {
                                     else -> "我的" to R.drawable.ic_lake_tab_person
                                 }
                                 val selected = i == active
-                                val tint by androidx.compose.animation.animateColorAsState(if (selected) Jade else Ink,
+                                val tint by androidx.compose.animation.animateColorAsState(if (selected) dockAccent else Ink,
                                     animationSpec = if (InkAppearance.motionEnabled) tween(150) else snap(), label = "ink")
                                 val scale by animateFloatAsState(if (selected) 1.08f else 1f,
                                     if (InkAppearance.motionEnabled) spring() else snap(), label = "tab")
@@ -238,9 +251,10 @@ internal fun LakeHome(host: MainActivity) {
                             }
                         }
                     }
-                    GlassPane(Modifier.size(height),height / 2,layer,dark,navigation = true) {
+                    GlassPane(Modifier.size(height),height / 2,if (liveGlass) layer else null,dark,
+                        sourceOrigin = { layerOrigin }, navigation = true) {
                         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-                        IconButton({ openSearch() }, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
+                        IconButton({ openSearch() }, Modifier.fillMaxSize().inkPress(source, glass = true), interactionSource = source) {
                             Icon(painterResource(R.drawable.ic_search), "搜索书籍", Modifier.size(26.dp), tint = Ink)
                         }
                     }
@@ -249,6 +263,7 @@ internal fun LakeHome(host: MainActivity) {
         }
         UpdateSheet(host, host.updates)
         if (host.sourceManagerVisible) SourceManagerSheet(host, host.sourceImports) { host.sourceManagerVisible = false }
+      }
     }
 }
 
@@ -271,16 +286,16 @@ internal fun Bubble(icon: Int, title: String, click: () -> Unit) =
 @Composable
 internal fun Bubble(icon: Int, title: String, longLabel: String?, longClick: (() -> Unit)?, click: () -> Unit) {
     Box(Modifier.size(48.dp),contentAlignment = Alignment.Center) {
-        GlassPane(Modifier.size(42.dp),21.dp,dark = isSystemInDarkTheme()) {}
+        GlassPane(Modifier.size(42.dp),21.dp,dark = isSystemInDarkTheme(), surface = GlassSurface.CONTROL) {}
         val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         if (longClick != null) {
-            Box(Modifier.fillMaxSize().clip(CircleShape).inkPress(source)
+            Box(Modifier.fillMaxSize().clip(CircleShape).inkPress(source, glass = true)
                 .combinedClickable(interactionSource = source, indication = LocalIndication.current,
                     role = androidx.compose.ui.semantics.Role.Button, onLongClickLabel = longLabel,
                     onLongClick = longClick, onClick = click), contentAlignment = Alignment.Center) {
                 Icon(painterResource(icon), title, Modifier.size(24.dp), tint = Ink)
             }
-        } else IconButton(click, Modifier.fillMaxSize().inkPress(source), interactionSource = source) {
+        } else IconButton(click, Modifier.fillMaxSize().inkPress(source, glass = true), interactionSource = source) {
             Icon(painterResource(icon), title, Modifier.size(22.dp), tint = Ink)
         }
     }
@@ -632,7 +647,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     Box(Modifier.size(48.dp).clip(CircleShape).combinedClickable(
                         onClick = { checkGroup() },onLongClick = { report = true },
                         onLongClickLabel = "更新选项"),contentAlignment = Alignment.Center) {
-                        GlassPane(Modifier.size(42.dp),21.dp,dark = dark) {}
+                        GlassPane(Modifier.size(42.dp),21.dp,dark = dark, surface = GlassSurface.CONTROL) {}
                         if (refresh.running) InkRipple(Modifier.align(Alignment.Center).size(23.dp)
                             .semantics { contentDescription = "正在检查章节更新" })
                         else Icon(painterResource(R.drawable.ic_refresh_black_24dp),"检查章节更新",

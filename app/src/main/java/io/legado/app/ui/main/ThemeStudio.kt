@@ -189,6 +189,12 @@ internal fun ThemeStudio(host: MainActivity) {
         }
     }
     SettingsGroup("液态玻璃") {
+        PersonalTabs(GlassMaterial.entries.map { it.label }, style.material.ordinal, { selected ->
+            themes.select(night, style.copy(material = GlassMaterial.entries[selected]))
+        }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp))
+        Text(if (style.material == GlassMaterial.CLEAR) "控件更通透，边缘折射更清晰；正文与普通卡片保持水墨纸质。"
+            else "柔和雾面，悬浮控件保留细腻高光。",
+            Modifier.padding(horizontal = 16.dp, vertical = 4.dp), color = Ink.copy(.72f), fontSize = 12.sp)
         GlassPreviewGroup(style, night) {
             GlassLevel("透明度", style.transparency, 40f) { themes.select(night, style.copy(transparency = it), false) }
             if (Build.VERSION.SDK_INT >= 31) {

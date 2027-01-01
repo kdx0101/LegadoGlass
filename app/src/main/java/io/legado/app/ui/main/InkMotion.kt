@@ -15,6 +15,9 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -27,12 +30,22 @@ internal fun View.inkTick() {
     performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 }
 
-internal fun Modifier.inkPress(source: MutableInteractionSource): Modifier = composed {
+internal fun Modifier.inkPress(source: MutableInteractionSource, glass: Boolean = false): Modifier = composed {
     if (!InkAppearance.motionEnabled || AppConfig.isEInkMode) return@composed this
     val pressed by source.collectIsPressedAsState()
     val zoom = animateFloatAsState(if (pressed) .955f else 1f,
         spring(dampingRatio = .68f, stiffness = 780f), label = "ink press")
-    graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }
+    val scaled = graphicsLayer { scaleX = zoom.value; scaleY = zoom.value }
+    if (!glass) scaled else {
+        val flash = animateFloatAsState(if (pressed) .15f else 0f, tween(if (pressed) 110 else 180), label = "glass light")
+        scaled.drawWithContent {
+            drawContent()
+            if (flash.value > .002f && size.minDimension > 0f) {
+                drawRect(Brush.radialGradient(listOf(Color.White.copy(flash.value), Color.Transparent),
+                    center = center, radius = size.maxDimension * .7f))
+            }
+        }
+    }
 }
 
 internal fun Modifier.inkClick(tick: Boolean = false, action: () -> Unit): Modifier = composed {

@@ -9,6 +9,8 @@ import io.legado.app.ui.main.inkTick
 import io.legado.app.ui.main.InkAppearance
 import io.legado.app.ui.main.InkToggle
 import io.legado.app.ui.main.InkDoneButton
+import io.legado.app.ui.main.InkSegments
+import io.legado.app.ui.main.GlassSliderThumb
 import io.legado.app.help.config.AppConfig
 import io.legado.app.help.book.isImage
 import io.legado.app.constant.PreferKey
@@ -64,10 +66,7 @@ internal fun InkSlider(value: Float, max: Int, modifier: Modifier, enabled: Bool
     val ink = LocalContentColor.current
     Slider(value,change,modifier,enabled = enabled && max > 0,valueRange = 0f..max.coerceAtLeast(1).toFloat(),
         thumb = {
-            Box(Modifier.size(20.dp).shadow(if (AppConfig.isEInkMode) 0.dp else 3.dp,CircleShape).background(Color.White,CircleShape)
-                .border(1.dp,if (AppConfig.isEInkMode) Color.Black else jade.copy(.28f),CircleShape),contentAlignment = Alignment.Center) {
-                Spacer(Modifier.size(7.dp).background(jade,CircleShape))
-            }
+            GlassSliderThumb(jade, 20.dp)
         },
         track = { progress ->
             Box(Modifier.fillMaxWidth().height(5.dp).background(ink.copy(.13f),CircleShape)) {
@@ -330,17 +329,8 @@ internal fun ReaderDock(state: Position, step: (Int) -> Unit, seek: (Int) -> Uni
 @Composable
 internal fun ReaderTabs(names: List<String>, selected: Int, modifier: Modifier, select: (Int) -> Unit) {
     val jade = MaterialTheme.colorScheme.primary
-    Row(modifier.clip(CircleShape).background(jade.copy(.08f)).padding(4.dp)) {
-        names.forEachIndexed { i, label ->
-            val active = i == selected
-            Text(label, Modifier.weight(1f).clip(CircleShape)
-                .background(if (active) MaterialTheme.colorScheme.surface else Color.Transparent)
-                .inkClick(tick = true) { select(i) }.padding(vertical = 9.dp), fontSize = 14.sp,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                color = if (active) jade else LocalContentColor.current,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
-        }
-    }
+    InkSegments(names, selected, modifier, jade.copy(.08f), MaterialTheme.colorScheme.surface,
+        jade, LocalContentColor.current, strong = true, select = select)
 }
 
 private fun refreshStyle() {

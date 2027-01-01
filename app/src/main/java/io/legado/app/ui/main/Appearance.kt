@@ -54,8 +54,7 @@ private fun InkSlider(value: Float, range: ClosedFloatingPointRange<Float>, step
                       finish: (() -> Unit)? = null, change: (Float) -> Unit) {
     Slider(value, change, valueRange = range, steps = steps, onValueChangeFinished = finish,
         thumb = {
-            Box(Modifier.size(24.dp).background(Jade, CircleShape)
-                .padding(3.dp).background(Paper, CircleShape))
+            GlassSliderThumb(Jade, 24.dp)
         },
         track = {
             val fraction = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
