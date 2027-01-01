@@ -65,7 +65,8 @@ internal fun SubscriptionFrame(title: String, back: () -> Unit, fullWidth: Boole
                                body: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Paper)) {
         LakeArt(Modifier.fillMaxWidth().height(204.dp))
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        // The entire subscription stack is independent of the home dock; only OS insets remain.
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Bubble(R.drawable.ic_arrow_back, "返回", back)
@@ -324,7 +325,7 @@ private fun SubscriptionList(sources: List<RssSource>, totals: Map<String, RssCo
             }
         }
         if (grid) {
-            LazyVerticalGrid(GridCells.Adaptive(70.dp), Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+            LazyVerticalGrid(GridCells.Adaptive(70.dp), Modifier.fillMaxSize(),
                 state = gridState, contentPadding = PaddingValues(vertical = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (visible.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -351,7 +352,7 @@ private fun SubscriptionList(sources: List<RssSource>, totals: Map<String, RssCo
                     }
                 }
             }
-        } else LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), state,
+        } else LazyColumn(Modifier.fillMaxSize(), state,
             contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(InkGlass.rowGap.dp)) {
             if (visible.isEmpty()) item {
                 if (sources.isEmpty()) RssNotice("添加一个订阅，开始阅读", "添加订阅") { edit(RssSource()) }
@@ -790,7 +791,7 @@ private fun ArticleList(articles: List<RssArticle>, state: LazyListState, gridSt
                         waterfallState: LazyStaggeredGridState, layout: Int, open: (RssArticle) -> Unit, manage: ((RssArticle) -> Unit)? = null,
                         footer: @Composable () -> Unit, showFooter: Boolean) {
     if (layout == 3) {
-        LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2), Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+        LazyVerticalStaggeredGrid(StaggeredGridCells.Fixed(2), Modifier.fillMaxSize(),
             state = waterfallState, contentPadding = PaddingValues(vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 10.dp) {
             items(articles, key = { "${it.origin.length}:${it.origin}${it.link}" }) { article ->
@@ -799,7 +800,7 @@ private fun ArticleList(articles: List<RssArticle>, state: LazyListState, gridSt
             if (showFooter) item(span = StaggeredGridItemSpan.FullLine) { footer() }
         }
     } else if (layout == 2) {
-        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize().navigationBarsPadding().imePadding(),
+        LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(),
             state = gridState, contentPadding = PaddingValues(vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(articles, key = { "${it.origin.length}:${it.origin}${it.link}" }) { article ->
@@ -807,7 +808,7 @@ private fun ArticleList(articles: List<RssArticle>, state: LazyListState, gridSt
             }
             if (showFooter) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
         }
-    } else LazyColumn(Modifier.fillMaxSize().navigationBarsPadding().imePadding(), state,
+    } else LazyColumn(Modifier.fillMaxSize(), state,
         contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(InkGlass.rowGap.dp)) {
         items(articles, key = { "${it.origin.length}:${it.origin}${it.link}" }) { article ->
             SubscriptionArticleCard(article, layout, open, manage)

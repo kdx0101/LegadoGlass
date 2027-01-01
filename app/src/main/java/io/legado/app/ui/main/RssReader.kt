@@ -230,7 +230,7 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
                     appDb.rssReadRecordDao.recordRead(RssReadRecord(id, article.title, System.currentTimeMillis()))
                 }
             }
-        } else PageFrame("订阅内容", close) {
+        } else SubscriptionFrame("订阅内容", close) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween) {
                 IconButton({ favorite(article.copy(content = content)) }, enabled = starred || (!loading && !failed)) {
@@ -268,7 +268,7 @@ internal fun ArticlePage(host: MainActivity, article: RssArticle, source: RssSou
             }
             if (loading) InkRipple() else {
                 if (failed) RssNotice("未能获取全文", "重试") { attempt++ }
-                Box(Modifier.fillMaxSize().navigationBarsPadding().background(if (paper == 1) Color(0xfff6f0df) else Paper)) {
+                Box(Modifier.fillMaxSize().background(if (paper == 1) Color(0xfff6f0df) else Paper)) {
                     if (paper == 2) {
                         var bounds by remember { mutableStateOf(IntSize.Zero) }
                         val bg by produceState<android.graphics.drawable.Drawable?>(null, bounds) {

@@ -6,6 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SubscriptionPolicyTest {
+    @Test fun subscriptionsNeverExposeThePrimaryDock() {
+        for (discover in listOf(false, true)) {
+            assertFalse("rss" in primaryShelfRoutes(discover))
+            assertTrue("settings" in primaryShelfRoutes(discover))
+        }
+    }
+
     @Test fun subscriptionPrefersWebWhenAUrlOrBodyExists() {
         val url = "https://example.org"
         val row = RssArticle(origin = url, link = "$url/article")

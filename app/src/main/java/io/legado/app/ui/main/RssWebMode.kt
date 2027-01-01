@@ -22,7 +22,6 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -236,12 +235,12 @@ internal fun RssWebPane(host: MainActivity, title: String, body: String?, pageUr
             Icon(painterResource(if (starred) R.drawable.ic_star else R.drawable.ic_star_border),
                 if (starred) "取消收藏" else "收藏", tint = if (favoriteEnabled) Jade else Ink.copy(.4f))
         }
-        IconButton({ scopeUrl?.let { shareSubscriptionPage(host, it) } }, enabled = scopeUrl != null) {
-            Icon(painterResource(R.drawable.ic_share), "分享网页", tint = Ink.copy(if (scopeUrl != null) 1f else .30f))
+        IconButton({ if (original && browser.url != null) browser.reload() else revision++ }) {
+            Icon(painterResource(R.drawable.ic_refresh_black_24dp), "刷新网页", tint = Ink)
         }
         Bubble(R.drawable.ic_more_vert, "网页更多操作") { menu = true }
     }) {
-        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth().background(androidx.compose.ui.graphics.Color.White)) {
                 if (original && pageUrl == null) {
                     RssNotice("此内容没有可直接访问的网页；请查看正文或切换水墨阅读。", "水墨阅读", nativeReading)
@@ -266,32 +265,28 @@ internal fun RssWebPane(host: MainActivity, title: String, body: String?, pageUr
                     }
                 }
             }
-            GlassPane(Modifier.fillMaxWidth(), 0.dp, dark = isSystemInDarkTheme()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ browser.back() }, enabled = browser.canBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), "网页后退",
-                            tint = Ink.copy(if (browser.canBack) 1f else .30f))
-                    }
-                    IconButton({ browser.forward() }, enabled = browser.canForward) {
-                        Icon(painterResource(R.drawable.ic_arrow_right), "网页前进",
-                            tint = Ink.copy(if (browser.canForward) 1f else .30f))
-                    }
-                    IconButton({ if (original && browser.url != null) browser.reload() else revision++ }) {
-                        Icon(painterResource(R.drawable.ic_refresh_black_24dp), "刷新网页", tint = Ink)
-                    }
-                    IconButton({ scopeUrl?.let { openRssExternal(host, it) } }, enabled = scopeUrl != null) {
-                        Icon(painterResource(R.drawable.ic_subscription_external), "用浏览器打开",
-                            tint = Ink.copy(if (scopeUrl != null) 1f else .30f))
-                    }
-                }
-            }
         }
     }
     if (menu) InkSheet({ menu = false }) {
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("网页设置", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            Text("网页操作", color = Ink, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+            // The web content now occupies the whole safe viewport. History remains available
+            // from the system Back gesture and these contextual actions, not a persistent dock.
+            if (browser.canBack) SettingsLink("网页后退", R.drawable.ic_arrow_back) {
+                menu = false; browser.back()
+            }
+            if (browser.canForward) SettingsLink("网页前进", R.drawable.ic_arrow_right) {
+                menu = false; browser.forward()
+            }
+            scopeUrl?.let { url ->
+                SettingsLink("分享网页", R.drawable.ic_share) {
+                    menu = false; shareSubscriptionPage(host, url)
+                }
+                SettingsLink("用浏览器打开", R.drawable.ic_subscription_external) {
+                    menu = false; openRssExternal(host, url)
+                }
+            }
             if (hasBody && pageUrl != null) SettingsLink(if (original) "查看规则正文" else "查看原网页",
                 R.drawable.ic_bottom_rss_feed_e) { original = !original; menu = false }
             SettingsLink("水墨阅读", R.drawable.ic_bookmark, "使用墨舟原生排版和朗读") {
