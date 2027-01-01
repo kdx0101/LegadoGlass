@@ -80,6 +80,9 @@ interface BookmarkDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(vararg bookmark: Bookmark)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    fun insertIfAbsent(bookmark: Bookmark)
+
     @Update
     fun update(bookmark: Bookmark)
 
