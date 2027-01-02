@@ -25,7 +25,7 @@ import io.legado.app.R
 
 @Composable
 internal fun GroupedShelfHeader(entries: List<ShelfEntry>, filter: Int, visibleCount: Int,
-    groupCount: Int, overview: Boolean, spines: Boolean, change: (Boolean) -> Unit,
+    groupCount: Int, overview: Boolean, presentation: Int, change: (Int) -> Unit,
     choose: (Int) -> Unit, back: () -> Unit) {
     val style = LocalShelf.current
     Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 3.dp)) {
@@ -51,12 +51,12 @@ internal fun GroupedShelfHeader(entries: List<ShelfEntry>, filter: Int, visibleC
             }
             Row(Modifier.background(Jade.copy(.09f), CircleShape).padding(3.dp).selectableGroup(),
                 verticalAlignment = Alignment.CenterVertically) {
-                listOf(false to "封面", true to "书脊").forEach { (value, label) ->
-                    val selected = value == spines
+                listOf("封面", "书脊", "书夹").forEachIndexed { value, label ->
+                    val selected = value == presentation
                     Box(Modifier.heightIn(min = 40.dp)
                         .background(if (selected) Jade.copy(.21f) else Jade.copy(0f), CircleShape)
                         .selectable(selected = selected, role = Role.RadioButton, onClick = { change(value) })
-                        .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                        .padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                         Text(label, color = if (selected) Jade else Ink.copy(.75f), fontSize = 13.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                     }

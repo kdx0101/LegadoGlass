@@ -178,6 +178,12 @@ internal fun groupedShelfSections(visible: List<ShelfEntry>, groups: List<BookGr
 internal fun groupedShelfColumns(spines: Boolean, screenWidthDp: Int): Int =
     if (!spines) GROUPED_SHELF_COLUMNS else (screenWidthDp / 52).coerceIn(5, 10)
 
+/** Only the all-group folder overview is two columns; opening a folder shows its books. */
+internal fun groupedShelfGridColumns(presentation: Int, overview: Boolean, screenWidthDp: Int): Int =
+    if (presentation == 2 && overview) 2 else groupedShelfColumns(presentation == 1, screenWidthDp)
+
+internal fun groupedShelfFolderPreview(books: List<ShelfEntry>): List<ShelfEntry> = books.take(4)
+
 internal fun groupedShelfPageCount(size: Int, columns: Int = GROUPED_SHELF_COLUMNS): Int =
     if (size <= 0) 0 else 1 + (size - 1) / columns.coerceAtLeast(1)
 

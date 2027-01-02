@@ -452,7 +452,9 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val physical = mode == "physical"
     val grouped = mode == "grouped"
     val groupedOverview = grouped && groupId == -1L
-    val groupedSpines = style.show(ShelfOption.GroupedSpines)
+    val groupedPresentation = style[ShelfOption.GroupedSpines]
+    val groupedSpines = groupedPresentation == 1
+    val groupedFolders = groupedPresentation == 2 && groupedOverview
     val screenWidth = LocalConfiguration.current.screenWidthDp
     val carousel = mode == "carousel" && books.isNotEmpty()
     val standard = !carousel && books.isNotEmpty()
@@ -546,7 +548,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val recent = recentBooks.firstOrNull()
     var expandedRow by remember(mode, groupId, filter, sort) { mutableStateOf<String?>(null) }
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) expandedRow = null }
-    val count = if (grouped) groupedShelfColumns(groupedSpines, screenWidth)
+    val count = if (grouped) groupedShelfGridColumns(groupedPresentation, groupedOverview, screenWidth)
         else shelfLayoutColumns(mode, style[ShelfOption.Columns], style[ShelfOption.PhysicalColumns])
     val dark = isSystemInDarkTheme()
     var importing by remember { mutableStateOf(false) }
@@ -595,20 +597,31 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         }
     }
     val compact = !carousel && gridCompact
-    fun toggleGroupedSpines(spines: Boolean) {
-        if (spines == groupedSpines) return
-        if (!groupedOverview && gridCompact) {
+    fun changeGroupedPresentation(presentation: Int) {
+        if (presentation == 2 && !groupedOverview) {
+            style.set(ShelfOption.GroupedSpines, presentation)
+            returnToGroupOverview()
+            return
+        }
+        if (presentation == groupedPresentation) return
+        if (groupedOverview && gridCompact) {
+            val firstGroup = grid.layoutInfo.visibleItemsInfo.firstOrNull {
+                it.key.toString().startsWith("grouped:") && it.offset.y + it.size.height > toolbarHeightPx
+            }?.key?.toString()?.substringAfter("grouped:")?.toLongOrNull()
+            val index = groupSections.indexOfFirst { it.id == firstGroup }
+            if (index >= 0) grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + index, -toolbarHeightPx)
+        } else if (!groupedOverview && gridCompact) {
             val visible = grid.layoutInfo.visibleItemsInfo.filter { it.key.toString().startsWith("book:") }
             val first = visible.firstOrNull { it.offset.y >= toolbarHeightPx }
                 ?: visible.firstOrNull { it.offset.y + it.size.height > toolbarHeightPx }
             if (first != null) {
                 val previous = displayed.indexOfFirst { it.book.bookUrl == focusUrl }
                 val anchor = shelfAnchor(first.index - SHELF_HEADER_ITEM_COUNT, previous, count, displayed.size)
-                val nextColumns = groupedShelfColumns(spines, screenWidth)
+                val nextColumns = groupedShelfGridColumns(presentation, false, screenWidth)
                 if (anchor >= 0) grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + anchor / nextColumns * nextColumns, -toolbarHeightPx)
             }
         }
-        style.set(ShelfOption.GroupedSpines, if (spines) 1 else 0)
+        style.set(ShelfOption.GroupedSpines, presentation)
     }
     val layouts = listOf(
         Triple("grid", R.drawable.ic_shelf_grid, "网格"),
@@ -793,7 +806,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                         if (standard) {
                             LakeArt(Modifier.matchParentSize(),grid = true)
                             if (grouped) GroupedShelfHeader(entries, filter, displayed.size, groupSections.size,
-                                groupedOverview, groupedSpines, ::toggleGroupedSpines, { filter = it }, ::returnToGroupOverview)
+                                groupedOverview, groupedPresentation, ::changeGroupedPresentation, { filter = it }, ::returnToGroupOverview)
                             else if (physical) PhysicalShelfHeader(entries, recentBooks, filter, displayed.size,
                                 { filter = it }, { entry -> focusBook(entry.book.bookUrl); host.startActivityForBook(entry.book) })
                             else ShelfHeader(host,entries,recentBooks,filter,displayed.size,{ filter = it }, ::focusBook)
@@ -851,7 +864,19 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     if (groups == null && displayed.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         Text("正在加载分组…", Modifier.padding(18.dp), color = Ink.copy(.65f), fontSize = 14.sp)
                     }
-                    items(groupSections, key = { "grouped:" + it.id }, span = { GridItemSpan(maxLineSpan) }) { section ->
+                    items(groupSections, key = { "grouped:" + it.id },
+                        span = { GridItemSpan(if (groupedFolders) 1 else maxLineSpan) }) { section ->
+                        if (groupedFolders) GroupedFolderCard(section, open = {
+                            groupId = section.id
+                            grid.requestScrollToItem(0)
+                        }, manage = {
+                            val targetGroup = custom.firstOrNull { it.groupId == section.id }
+                            if (targetGroup != null) io.legado.app.ui.book.group.GroupEditDialog(targetGroup)
+                                .show(host.supportFragmentManager, "shelfGroupEdit")
+                            else io.legado.app.ui.book.group.GroupManageDialog()
+                                .show(host.supportFragmentManager, "shelfGroups")
+                        })
+                        else
                         GroupedShelfRow(section, section.id in foldedGroups, groupPageAnchors[section.id],
                             groupedSpines, count,
                             toggle = {

@@ -158,6 +158,17 @@ class ShelfRulesTest {
         assertEquals("墨\n舟\n𠮷", verticalSpineTitle("墨 舟𠮷"))
     }
 
+    @Test fun groupedFolderOverviewHasTwoColumnsAndFourRealCovers() {
+        assertEquals(2, groupedShelfGridColumns(2, true, 392))
+        assertEquals(3, groupedShelfGridColumns(2, false, 392))
+        assertEquals(3, groupedShelfGridColumns(0, true, 392))
+        assertEquals(7, groupedShelfGridColumns(1, true, 392))
+        val books = (0..5).map { ShelfEntry(Book(bookUrl = "book$it"), false) }
+        assertEquals(books.take(4), groupedShelfFolderPreview(books))
+        assertEquals(books.take(1), groupedShelfFolderPreview(books.take(1)))
+        assertTrue(groupedShelfFolderPreview(emptyList()).isEmpty())
+    }
+
     @Test fun physicalShelfColumnsAndIncompleteRowsStayIndependent() {
         assertEquals(3, shelfLayoutColumns("physical", 2, 0))
         assertEquals(4, shelfLayoutColumns("physical", 0, 1))
