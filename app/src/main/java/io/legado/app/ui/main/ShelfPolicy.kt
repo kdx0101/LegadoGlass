@@ -174,9 +174,37 @@ internal fun groupedShelfSections(visible: List<ShelfEntry>, groups: List<BookGr
         if (matching.isEmpty()) null else GroupedShelfSection(id, name, matching)
     }
 
-internal fun groupedShelfPageCount(size: Int): Int =
-    if (size <= 0) 0 else 1 + (size - 1) / GROUPED_SHELF_COLUMNS
+/** The cover display always shows exactly three; narrower spines use available screen width. */
+internal fun groupedShelfColumns(spines: Boolean, screenWidthDp: Int): Int =
+    if (!spines) GROUPED_SHELF_COLUMNS else (screenWidthDp / 52).coerceIn(5, 10)
 
-internal fun groupedShelfPageIndex(index: Int): Int = index.coerceAtLeast(0) / GROUPED_SHELF_COLUMNS
+internal fun groupedShelfPageCount(size: Int, columns: Int = GROUPED_SHELF_COLUMNS): Int =
+    if (size <= 0) 0 else 1 + (size - 1) / columns.coerceAtLeast(1)
 
-internal fun groupedShelfPageStart(page: Int): Int = page.coerceAtLeast(0) * GROUPED_SHELF_COLUMNS
+internal fun groupedShelfPageIndex(index: Int, columns: Int = GROUPED_SHELF_COLUMNS): Int =
+    index.coerceAtLeast(0) / columns.coerceAtLeast(1)
+
+internal fun groupedShelfPageStart(page: Int, columns: Int = GROUPED_SHELF_COLUMNS): Int =
+    page.coerceAtLeast(0) * columns.coerceAtLeast(1)
+
+/** Retain the precise selected book when changing density, if it remains on this page. */
+internal fun groupedPageAnchorIndex(anchor: Int, page: Int, columns: Int, size: Int): Int {
+    if (size <= 0) return -1
+    val start = groupedShelfPageStart(page, columns).coerceIn(0, size - 1)
+    return if (anchor in start until minOf(size, start + columns.coerceAtLeast(1))) anchor else start
+}
+
+/** Preserve supplementary characters in titles rather than splitting UTF-16 surrogate pairs. */
+internal fun verticalSpineTitle(title: String): String = buildString {
+    var index = 0
+    val clean = title.trim()
+    while (index < clean.length) {
+        val code = clean.codePointAt(index)
+        val next = index + Character.charCount(code)
+        if (!Character.isWhitespace(code)) {
+            if (isNotEmpty()) append('\n')
+            append(clean.substring(index, next))
+        }
+        index = next
+    }
+}

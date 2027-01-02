@@ -37,7 +37,7 @@ internal enum class ShelfOption(val title: String, val initial: Int = 1, vararg 
     Labels("书籍标签"), Time("新章检测时间"), Source("书源名称",0),
     Angle("倾斜角度",1,"25°","42°","55°"), Size("封面大小",1,"小","标准","大"),
     Depth("景深效果"), Motion("滑动动画"), Card("底部信息卡"),
-    PhysicalColumns("每层书籍数量",0,"3 本","4 本"), PhysicalRecent("顶部最近阅读")
+    PhysicalColumns("每层书籍数量",0,"3 本","4 本"), PhysicalRecent("顶部最近阅读"), GroupedSpines("书脊显示",0)
 }
 
 internal class ShelfStyle(private val prefs: SharedPreferences) {
@@ -173,7 +173,7 @@ internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
                         ShelfCardRow(item.title,item.icon,item.detail) { section = item }
                     }
                 } else if (current == StyleSection.Grouped) {
-                    Text("每层固定 3 本，左右翻页。共用封面圆角、阴影与书籍标识设置。",
+                    Text("封面固定每层 3 本，书脊按屏幕宽度增加数量。在分组书架顶部直接切换。共用圆角、阴影与书籍标识设置。",
                         Modifier.padding(10.dp), color = Ink.copy(.75f), fontSize = 14.sp)
                 } else current.options.forEach { option ->
                     val toggle = option.choices.isEmpty()

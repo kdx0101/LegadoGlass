@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,7 +25,8 @@ import io.legado.app.R
 
 @Composable
 internal fun GroupedShelfHeader(entries: List<ShelfEntry>, filter: Int, visibleCount: Int,
-    groupCount: Int, overview: Boolean, choose: (Int) -> Unit, back: () -> Unit) {
+    groupCount: Int, overview: Boolean, spines: Boolean, change: (Boolean) -> Unit,
+    choose: (Int) -> Unit, back: () -> Unit) {
     val style = LocalShelf.current
     Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 3.dp)) {
         if (style.show(ShelfOption.Summary)) ShelfSummary(entries)
@@ -32,25 +35,43 @@ internal fun GroupedShelfHeader(entries: List<ShelfEntry>, filter: Int, visibleC
             ShelfFilterSummary(filter, visibleCount) { choose(0) }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.size(3.dp, 16.dp).background(Jade, CircleShape))
-            Text(if (overview) "分组书架" else "分组书籍", Modifier.weight(1f).padding(start = 7.dp),
-                color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (overview) Text("共 $groupCount 组", Modifier.padding(vertical = 8.dp),
-                color = Ink.copy(.68f), fontSize = 13.sp)
-            else TextButton(onClick = back, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), null, Modifier.size(15.dp), tint = Jade)
-                Text("全部分组", Modifier.padding(start = 3.dp), color = Jade, fontSize = 13.sp)
+            if (overview) Column(Modifier.weight(1f).padding(vertical = 5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.size(3.dp, 16.dp).background(Jade, CircleShape))
+                    Text("分组书架", Modifier.padding(start = 7.dp), color = Ink, fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text("共 $groupCount 组", Modifier.padding(start = 10.dp), color = Ink.copy(.68f), fontSize = 12.sp)
+            } else Box(Modifier.weight(1f)) {
+                TextButton(onClick = back, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), null, Modifier.size(15.dp), tint = Jade)
+                    Text("全部分组", Modifier.padding(start = 3.dp), color = Jade, fontSize = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Row(Modifier.background(Jade.copy(.09f), CircleShape).padding(3.dp).selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically) {
+                listOf(false to "封面", true to "书脊").forEach { (value, label) ->
+                    val selected = value == spines
+                    Box(Modifier.heightIn(min = 40.dp)
+                        .background(if (selected) Jade.copy(.21f) else Jade.copy(0f), CircleShape)
+                        .selectable(selected = selected, role = Role.RadioButton, onClick = { change(value) })
+                        .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
+                        Text(label, color = if (selected) Jade else Ink.copy(.75f), fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                    }
+                }
             }
         }
     }
 }
 
-/** One independent horizontal shelf. Entire pages are three book slots wide, with no fourth
- * volume peeking in. The last sparse page still draws an uninterrupted glass ledge. */
+/** One independent horizontal shelf. Covers use three slots; spines use adaptive density.
+ * A sparse final page still draws an uninterrupted glass ledge. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GroupedShelfRow(section: GroupedShelfSection, folded: Boolean, anchorUrl: String?,
-    toggle: () -> Unit, viewAll: () -> Unit, pageAnchor: (String) -> Unit, open: (ShelfEntry) -> Unit) {
+    spines: Boolean, columns: Int, toggle: () -> Unit, viewAll: () -> Unit, pageAnchor: (String) -> Unit, open: (ShelfEntry) -> Unit) {
     val books = section.books
     if (books.isEmpty()) return
     val tools = LocalShelfTools.current
@@ -83,28 +104,32 @@ internal fun GroupedShelfRow(section: GroupedShelfSection, folded: Boolean, anch
         }
 
         if (!folded) {
-            val pages = groupedShelfPageCount(books.size)
+            val pages = groupedShelfPageCount(books.size, columns)
             val order = books.map { it.book.bookUrl }
             val latestPageAnchor by rememberUpdatedState(pageAnchor)
+            val latestAnchorUrl by rememberUpdatedState(anchorUrl)
             // On sort/filter changes, restore the anchored book rather than a stale page index.
-            key(order) {
-                val initialPage = groupedShelfPageIndex(order.indexOfFirst { it == anchorUrl }).coerceIn(0, pages - 1)
+            key(order, columns, spines) {
+                val initialPage = groupedShelfPageIndex(order.indexOfFirst { it == anchorUrl }, columns).coerceIn(0, pages - 1)
                 val pager = rememberPagerState(initialPage = initialPage, pageCount = { pages })
                 LaunchedEffect(pager.settledPage, order) {
-                    books.getOrNull(groupedShelfPageStart(pager.settledPage))?.book?.bookUrl?.let(latestPageAnchor)
+                    val index = groupedPageAnchorIndex(order.indexOfFirst { it == latestAnchorUrl },
+                        pager.settledPage, columns, books.size)
+                    books.getOrNull(index)?.book?.bookUrl?.let(latestPageAnchor)
                 }
                 HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().clipToBounds(),
                     userScrollEnabled = pages > 1, pageSpacing = 0.dp,
                     contentPadding = PaddingValues(0.dp)) { page ->
                     Row(Modifier.fillMaxWidth()) {
-                        repeat(GROUPED_SHELF_COLUMNS) { slot ->
-                            val entry = books.getOrNull(groupedShelfPageStart(page) + slot)
+                        repeat(columns) { slot ->
+                            val entry = books.getOrNull(groupedShelfPageStart(page, columns) + slot)
                             val action = if (entry == null) Modifier else Modifier.combinedClickable(
                                 role = Role.Button, onClickLabel = "打开书籍",
                                 onLongClickLabel = "书籍操作", onLongClick = { tools.open(entry) },
                                 onClick = { open(entry) })
                             Box(Modifier.weight(1f)) {
-                                PhysicalShelfCell(entry, slot, GROUPED_SHELF_COLUMNS, action)
+                                if (spines) GroupedSpineCell(entry, slot, columns, action)
+                                else PhysicalShelfCell(entry, slot, columns, action)
                             }
                         }
                     }

@@ -143,6 +143,21 @@ class ShelfRulesTest {
         assertEquals(6, groupedShelfPageStart(2))
     }
 
+    @Test fun groupedSpinesAdaptDensityWithoutLosingBookAnchor() {
+        assertEquals(3, groupedShelfColumns(false, 720))
+        assertEquals(6, groupedShelfColumns(true, 320))
+        assertEquals(7, groupedShelfColumns(true, 392))
+        assertEquals(10, groupedShelfColumns(true, 720))
+        assertEquals(2, groupedShelfPageCount(9, 7))
+        assertEquals(1, groupedShelfPageIndex(8, 7))
+        assertEquals(7, groupedShelfPageStart(1, 7))
+        assertEquals(4, groupedPageAnchorIndex(4, 0, 7, 16))
+        assertEquals(4, groupedPageAnchorIndex(4, 1, 3, 16))
+        assertEquals(7, groupedPageAnchorIndex(4, 1, 7, 16))
+        assertEquals(-1, groupedPageAnchorIndex(0, 0, 7, 0))
+        assertEquals("墨\n舟\n𠮷", verticalSpineTitle("墨 舟𠮷"))
+    }
+
     @Test fun physicalShelfColumnsAndIncompleteRowsStayIndependent() {
         assertEquals(3, shelfLayoutColumns("physical", 2, 0))
         assertEquals(4, shelfLayoutColumns("physical", 0, 1))

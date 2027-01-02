@@ -452,6 +452,8 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val physical = mode == "physical"
     val grouped = mode == "grouped"
     val groupedOverview = grouped && groupId == -1L
+    val groupedSpines = style.show(ShelfOption.GroupedSpines)
+    val screenWidth = LocalConfiguration.current.screenWidthDp
     val carousel = mode == "carousel" && books.isNotEmpty()
     val standard = !carousel && books.isNotEmpty()
     var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
@@ -527,7 +529,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         if (groupedOverview && groups != null) groupedShelfSections(displayed, custom, mask) else emptyList()
     }
     var foldedGroups by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(longArrayOf()) }
-    val groupPageAnchors = remember { mutableMapOf<Long, String>() }
+    val groupPageAnchors = remember { mutableStateMapOf<Long, String>() }
     val groupToolbarOffset = with(LocalDensity.current) { (top + 64.dp).roundToPx() }
     fun returnToGroupOverview() {
         val previousGroup = groupId
@@ -544,7 +546,8 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val recent = recentBooks.firstOrNull()
     var expandedRow by remember(mode, groupId, filter, sort) { mutableStateOf<String?>(null) }
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) expandedRow = null }
-    val count = shelfLayoutColumns(mode, style[ShelfOption.Columns], style[ShelfOption.PhysicalColumns])
+    val count = if (grouped) groupedShelfColumns(groupedSpines, screenWidth)
+        else shelfLayoutColumns(mode, style[ShelfOption.Columns], style[ShelfOption.PhysicalColumns])
     val dark = isSystemInDarkTheme()
     var importing by remember { mutableStateOf(false) }
     if (importing) ShelfImport(
@@ -592,6 +595,21 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         }
     }
     val compact = !carousel && gridCompact
+    fun toggleGroupedSpines(spines: Boolean) {
+        if (spines == groupedSpines) return
+        if (!groupedOverview && gridCompact) {
+            val visible = grid.layoutInfo.visibleItemsInfo.filter { it.key.toString().startsWith("book:") }
+            val first = visible.firstOrNull { it.offset.y >= toolbarHeightPx }
+                ?: visible.firstOrNull { it.offset.y + it.size.height > toolbarHeightPx }
+            if (first != null) {
+                val previous = displayed.indexOfFirst { it.book.bookUrl == focusUrl }
+                val anchor = shelfAnchor(first.index - SHELF_HEADER_ITEM_COUNT, previous, count, displayed.size)
+                val nextColumns = groupedShelfColumns(spines, screenWidth)
+                if (anchor >= 0) grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + anchor / nextColumns * nextColumns, -toolbarHeightPx)
+            }
+        }
+        style.set(ShelfOption.GroupedSpines, if (spines) 1 else 0)
+    }
     val layouts = listOf(
         Triple("grid", R.drawable.ic_shelf_grid, "网格"),
         Triple("list", R.drawable.ic_shelf_list, "列表"),
@@ -775,7 +793,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                         if (standard) {
                             LakeArt(Modifier.matchParentSize(),grid = true)
                             if (grouped) GroupedShelfHeader(entries, filter, displayed.size, groupSections.size,
-                                groupedOverview, { filter = it }, ::returnToGroupOverview)
+                                groupedOverview, groupedSpines, ::toggleGroupedSpines, { filter = it }, ::returnToGroupOverview)
                             else if (physical) PhysicalShelfHeader(entries, recentBooks, filter, displayed.size,
                                 { filter = it }, { entry -> focusBook(entry.book.bookUrl); host.startActivityForBook(entry.book) })
                             else ShelfHeader(host,entries,recentBooks,filter,displayed.size,{ filter = it }, ::focusBook)
@@ -835,6 +853,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     }
                     items(groupSections, key = { "grouped:" + it.id }, span = { GridItemSpan(maxLineSpan) }) { section ->
                         GroupedShelfRow(section, section.id in foldedGroups, groupPageAnchors[section.id],
+                            groupedSpines, count,
                             toggle = {
                                 foldedGroups = if (section.id in foldedGroups)
                                     foldedGroups.filter { it != section.id }.toLongArray()
@@ -860,14 +879,16 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                             ShelfListRow(entry, index == 0, index == displayed.lastIndex,
                                 recent?.book?.bookUrl == book.bookUrl, action)
                         }
-                    } else if (physical || grouped) PhysicalShelfCell(entry, index % count, count, action)
+                    } else if (grouped && groupedSpines) GroupedSpineCell(entry, index % count, count, action)
+                    else if (physical || grouped) PhysicalShelfCell(entry, index % count, count, action)
                     else GridBook(entry, recent === entry && entry.read > 0, Modifier.fillMaxWidth().padding(horizontal = (12 - 3 * (count - 3)).dp,vertical = 4.dp).then(action))
                 }
                 // Complete the last glass ledge without adding fake books or changing book keys.
                 if ((physical || grouped) && displayed.isNotEmpty()) {
                     val missing = physicalShelfFillers(displayed.size, count)
                     items(missing, key = { "physical-empty:$it" }) { i ->
-                        PhysicalShelfCell(null, count - missing + i, count, Modifier)
+                        if (grouped && groupedSpines) GroupedSpineCell(null, count - missing + i, count, Modifier)
+                        else PhysicalShelfCell(null, count - missing + i, count, Modifier)
                     }
                 }
                 }
