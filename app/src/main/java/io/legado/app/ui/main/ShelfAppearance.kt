@@ -31,14 +31,15 @@ internal enum class ShelfOption(val title: String, val initial: Int = 1, vararg 
     Recent("最近阅读卡片（网格、列表）"), Summary("书架汇总"), Filters("状态筛选栏"),
     Unread("未读章节数"), Updates("章节更新标识"), Progress("阅读进度"),
     Finished("完结标识"), Cached("已缓存标识",0),
-    Columns("每行数量",0,"3 本","4 本","5 本"), Lines("书名行数",1,"1 行","2 行"),
+    Columns("每行数量",0,"3 本","4 本","5 本"), Lines("书名行数",1,"1 行","2 行"), GridCoverOnly("仅封面",0),
     Radius("封面圆角",1,"小","标准","大"), Shadow("封面阴影"),
-    Density("列表密度",1,"紧凑","标准","宽松"), Author("作者"), Latest("最新章节"),
+    Density("列表密度",1,"紧凑","标准","宽松"), ListSwipe("左滑快捷操作",0,"置顶＋移组","置顶＋更多","移组＋更多"), Author("作者"), Latest("最新章节"),
     Labels("书籍标签"), Time("新章检测时间"), Source("书源名称",0),
     Angle("倾斜角度",1,"25°","42°","55°"), Size("封面大小",1,"小","标准","大"),
-    Depth("景深效果"), Motion("滑动动画"), Card("底部信息卡"),
+    Depth("景深效果"), CarouselBinding("立体书封细节"), Motion("滑动动画"), Card("底部信息卡"),
     PhysicalColumns("每层书籍数量",0,"3 本","4 本"), PhysicalRecent("顶部最近阅读"), PhysicalMaterial("层板材质",0,"水墨玻璃","古木","极简"),
-    PhysicalBinding("书封样式",0,"精装硬壳","柔面平装","水墨古籍"), GroupedSpines("分组展示",0,"封面","书脊","书夹")
+    PhysicalBinding("书封样式",0,"精装硬壳","柔面平装","水墨古籍"), PhysicalTitle("层板下方书名"),
+    PhysicalProgress("层板下方进度",0), GroupedSpines("分组展示",0,"封面","书脊","书夹")
 }
 
 internal class ShelfStyle(private val prefs: SharedPreferences) {
@@ -60,14 +61,15 @@ private enum class StyleSection(val title: String, val icon: Int, val detail: St
         ShelfOption.Finished,ShelfOption.Cached,ShelfOption.Author,ShelfOption.Latest,ShelfOption.Labels,
         ShelfOption.Time,ShelfOption.Source,ShelfOption.Radius,ShelfOption.Shadow)),
     Grid("网格",R.drawable.ic_shelf_grid,"列数与书名行数",listOf(
-        ShelfOption.Columns,ShelfOption.Lines)),
+        ShelfOption.Columns,ShelfOption.Lines,ShelfOption.GridCoverOnly)),
     ListMode("列表",R.drawable.ic_shelf_list,"紧凑、标准与宽松",listOf(
-        ShelfOption.Density)),
+        ShelfOption.Density,ShelfOption.ListSwipe)),
     Carousel("3D 轮播",R.drawable.ic_shelf_depth,"角度、景深与动画",listOf(
-        ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.Motion,ShelfOption.Card)),
+        ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.CarouselBinding,ShelfOption.Motion,ShelfOption.Card)),
     Physical("立体书架",R.drawable.ic_shelf_physical,"立体书脊、个性层板与独立列数",listOf(
-        ShelfOption.PhysicalColumns,ShelfOption.PhysicalRecent,ShelfOption.PhysicalMaterial,ShelfOption.PhysicalBinding)),
-    Grouped("分组书架",R.drawable.ic_groups,"封面、书脊与书夹",emptyList())
+        ShelfOption.PhysicalColumns,ShelfOption.PhysicalRecent,ShelfOption.PhysicalMaterial,ShelfOption.PhysicalBinding,
+        ShelfOption.PhysicalTitle,ShelfOption.PhysicalProgress)),
+    Grouped("分组书架",R.drawable.ic_groups,"封面、书脊与书夹",listOf(ShelfOption.GroupedSpines))
 }
 
 @Composable
@@ -89,7 +91,7 @@ private fun ShelfCardRow(title: String, icon: Int, detail: String? = null, actio
 }
 
 @Composable
-private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
+private fun ShelfSample(section: StyleSection, style: ShelfStyle, previewGroups: List<GroupedShelfSection>) {
     val radius = listOf(3, 6, 9)[style[ShelfOption.Radius]].dp
     val paper = Jade.copy(.075f)
     @Composable fun cover(modifier: Modifier) {
@@ -105,7 +107,7 @@ private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
             StyleSection.Grid -> repeat(3 + style[ShelfOption.Columns]) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     cover(Modifier.widthIn(max = 52.dp).fillMaxWidth())
-                    Text("山间行舟记", fontSize = 11.sp, lineHeight = 15.sp, color = Ink,
+                    if (!style.show(ShelfOption.GridCoverOnly)) Text("山间行舟记", fontSize = 11.sp, lineHeight = 15.sp, color = Ink,
                         maxLines = 1 + style[ShelfOption.Lines], overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
@@ -135,13 +137,12 @@ private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
                     alpha = if (i != 0 && style.show(ShelfOption.Depth)) .62f else 1f
                 })
             }
-            StyleSection.Physical, StyleSection.Grouped -> Column(Modifier.fillMaxWidth()) {
+            StyleSection.Physical -> Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Bottom) {
-                    repeat(if (section == StyleSection.Grouped) GROUPED_SHELF_COLUMNS else 3 + style[ShelfOption.PhysicalColumns]) {
+                    repeat(3 + style[ShelfOption.PhysicalColumns]) {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
-                            if (section == StyleSection.Physical) PhysicalBookFrame(
-                                "墨舟", "sample-$it", Modifier.widthIn(max = 70.dp).fillMaxWidth(),
+                            PhysicalBookFrame("墨舟", "sample-$it", Modifier.widthIn(max = 70.dp).fillMaxWidth(),
                                 style, physicalBookBinding(style[ShelfOption.PhysicalBinding]),
                                 cover = { ratio ->
                                     Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(Jade.copy(.22f)),
@@ -149,14 +150,42 @@ private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
                                         Text("墨舟", color = Jade, fontSize = 11.sp, maxLines = 1)
                                     }
                                 })
-                            else cover(Modifier.widthIn(max = 60.dp).fillMaxWidth()
-                                .border(1.dp, Jade.copy(.3f), RoundedCornerShape(radius)))
                         }
                     }
                 }
                 PhysicalShelfLedge(Modifier.fillMaxWidth(), true, true,
-                    if (section == StyleSection.Physical) physicalShelfMaterial(style[ShelfOption.PhysicalMaterial])
-                    else PhysicalShelfMaterial.Glass)
+                    physicalShelfMaterial(style[ShelfOption.PhysicalMaterial]))
+                Row(Modifier.fillMaxWidth()) {
+                    repeat(3 + style[ShelfOption.PhysicalColumns]) {
+                        PhysicalShelfCaption("山间行舟记", "68%", 8, style, Modifier.weight(1f))
+                    }
+                }
+            }
+            StyleSection.Grouped -> CompositionLocalProvider(LocalShelf provides style) {
+                Column(Modifier.fillMaxWidth()) {
+                    val first = previewGroups.firstOrNull()
+                    if (first == null) Text("书架中有书籍后即可预览实际分组", color = Ink.copy(.7f),
+                        fontSize = 13.sp, modifier = Modifier.padding(10.dp))
+                    else if (style[ShelfOption.GroupedSpines] == 2) Row(Modifier.fillMaxWidth()) {
+                        previewGroups.take(2).forEach { group ->
+                            Box(Modifier.weight(1f)) { GroupedFolderCard(group, {}, {}, interactive = false) }
+                        }
+                        if (previewGroups.size == 1) Spacer(Modifier.weight(1f))
+                    } else {
+                        Text("${first.title} · ${first.books.size} 本", color = Ink, fontSize = 13.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        val spines = style[ShelfOption.GroupedSpines] == 1
+                        val columns = groupedShelfColumns(spines, androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp)
+                        Row(Modifier.fillMaxWidth()) {
+                            repeat(columns) { i ->
+                                Box(Modifier.weight(1f)) {
+                                    if (spines) GroupedSpineCell(first.books.getOrNull(i), i, columns, Modifier)
+                                    else PhysicalShelfCell(first.books.getOrNull(i), i, columns, Modifier)
+                                }
+                            }
+                        }
+                    }
+                }
             }
             StyleSection.Common -> Unit
         }
@@ -164,12 +193,24 @@ private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
 }
 
 @Composable
-internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
-    var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<StyleSection?>(null) }
+internal fun ShelfAppearance(style: ShelfStyle, activeMode: String? = null,
+    previewGroups: List<GroupedShelfSection> = emptyList(),
+    onGroupPresentation: (Int) -> Unit = { style.set(ShelfOption.GroupedSpines, it) },
+    close: () -> Unit) {
+    val active = when (activeMode) {
+        "grid" -> StyleSection.Grid
+        "list" -> StyleSection.ListMode
+        "carousel" -> StyleSection.Carousel
+        "physical" -> StyleSection.Physical
+        "grouped" -> StyleSection.Grouped
+        else -> null
+    }
+    var section by androidx.compose.runtime.saveable.rememberSaveable(activeMode) { mutableStateOf(active) }
     InkSheet(close) {
         val current = section
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (current != null) Box(Modifier.size(44.dp).inkClick(true) { section = null },contentAlignment = Alignment.Center) {
+            if (current != null) Box(Modifier.size(44.dp).inkClick(true) { section = if (current == StyleSection.Common) active else null },
+                contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_arrow_back),"返回书架样式",Modifier.size(21.dp),tint = Jade)
             }
             Text(current?.title ?: "书架样式",Modifier.weight(1f).padding(end = 8.dp),fontSize = 20.sp,color = Ink,fontWeight = FontWeight.Bold,
@@ -179,28 +220,51 @@ internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
         key(current) {
             Column(Modifier.fillMaxWidth().weight(1f,false).verticalScroll(rememberScrollState()).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (current != null && current != StyleSection.Common) ShelfSample(current, style)
+                if (current != null && current != StyleSection.Common) {
+                    ShelfSample(current, style, previewGroups)
+                    ShelfCardRow("通用外观",R.drawable.ic_settings,"封面、角标、书籍信息") { section = StyleSection.Common }
+                }
                 if (current == null) {
                     StyleSection.values().forEach { item ->
                         ShelfCardRow(item.title,item.icon,item.detail) { section = item }
                     }
-                } else if (current == StyleSection.Grouped) {
-                    Text("封面固定每层 3 本，书脊按屏幕宽度增加数量，书夹每行两组，叠放最多 4 本真实封面。在分组书架顶部直接切换。共用圆角、阴影与书籍标识设置。",
-                        Modifier.padding(10.dp), color = Ink.copy(.75f), fontSize = 14.sp)
-                } else current.options.forEach { option ->
-                    val toggle = option.choices.isEmpty()
-                    val selected = style[option]
-                    Row(Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                        .then(if (toggle) Modifier.inkClick(true) { style.set(option,1-selected) } else Modifier),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(option.title,Modifier.weight(1f),color = Ink,fontSize = 15.sp)
-                        if (toggle) InkToggle(selected == 1)
-                        else Row(Modifier.background(Jade.copy(.09f),CircleShape).padding(3.dp)) {
-                            option.choices.forEachIndexed { i, label ->
-                                Text(label,Modifier.background(Jade.copy(if (i == selected) .19f else 0f),CircleShape)
-                                    .inkClick(true) { style.set(option,i) }.padding(horizontal = 10.dp,vertical = 8.dp),
-                                    fontSize = 13.sp,color = if (i == selected) Jade else Ink.copy(.72f))
+                } else {
+                    if (current == StyleSection.Grouped) Text(
+                        "封面每层 3 本；书脊数量随屏幕宽度变化；书夹每行两组。可直接预览实际分组。",
+                        Modifier.padding(vertical = 5.dp), color = Ink.copy(.75f), fontSize = 13.sp)
+                    current.options.forEach { option ->
+                        if (current == StyleSection.Grid && option == ShelfOption.Lines && style.show(ShelfOption.GridCoverOnly))
+                            return@forEach
+                        val toggle = option.choices.isEmpty()
+                        val selected = style[option]
+                        fun select(value: Int) {
+                            if (option == ShelfOption.GroupedSpines) onGroupPresentation(value)
+                            else style.set(option, value)
+                        }
+                        @Composable fun picks(modifier: Modifier = Modifier, spread: Boolean = false) {
+                            Row(modifier.background(Jade.copy(.09f),CircleShape).padding(3.dp)) {
+                                option.choices.forEachIndexed { i, label ->
+                                    Box((if (spread) Modifier.weight(1f) else Modifier)
+                                        .background(Jade.copy(if (i == selected) .19f else 0f),CircleShape)
+                                        .inkClick(true) { select(i) }.heightIn(min = 40.dp)
+                                        .padding(horizontal = if (spread) 4.dp else 9.dp,vertical = 7.dp),
+                                        contentAlignment = Alignment.Center) {
+                                        Text(label,fontSize = 13.sp,color = if (i == selected) Jade else Ink.copy(.72f),
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                             }
+                        }
+                        if (!toggle && option.choices.sumOf { it.length } > 10) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(option.title,color = Ink,fontSize = 15.sp)
+                                picks(Modifier.fillMaxWidth(), spread = true)
+                            }
+                        } else Row(Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                            .then(if (toggle) Modifier.inkClick(true) { select(1-selected) } else Modifier),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(option.title,Modifier.weight(1f),color = Ink,fontSize = 15.sp)
+                            if (toggle) InkToggle(selected == 1) else picks()
                         }
                     }
                 }

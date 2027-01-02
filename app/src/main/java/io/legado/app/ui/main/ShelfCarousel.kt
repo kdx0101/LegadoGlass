@@ -152,6 +152,24 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
                             .04f to Color.Black.copy(.19f), .065f to Color.Transparent,
                             .975f to Color.Transparent, 1f to Color.White.copy(.18f)
                         )).border(.7.dp, Color.White.copy(.28f),shape))
+                        if (!eink && style.show(ShelfOption.CarouselBinding) && page == pager.currentPage) {
+                            val light = if (isSystemInDarkTheme()) .18f else .40f
+                            Canvas(Modifier.matchParentSize()) {
+                                val right = size.width - 1.dp.toPx()
+                                val bottom = size.height - 1.dp.toPx()
+                                val step = .65.dp.toPx()
+                                // Fine bevel and page-block highlights remain inside the measured jacket.
+                                repeat(3) { i ->
+                                    val inset = (i + 1) * step
+                                    drawLine(Color.White.copy(light / (i + 1)),
+                                        androidx.compose.ui.geometry.Offset(right - inset, 6.dp.toPx()),
+                                        androidx.compose.ui.geometry.Offset(right - inset, bottom - 4.dp.toPx()), step)
+                                    drawLine(Color.Black.copy(.12f / (i + 1)),
+                                        androidx.compose.ui.geometry.Offset(7.dp.toPx(), bottom - inset),
+                                        androidx.compose.ui.geometry.Offset(right - 4.dp.toPx(), bottom - inset), step)
+                                }
+                            }
+                        }
                         ShelfFlags(entry,Modifier.align(Alignment.TopStart).padding(7.dp))
                         if ((!style.show(ShelfOption.Card) || !style.show(ShelfOption.Latest) || compactCard) && style.show(ShelfOption.Updates) &&
                             entry.hasUpdates && page == pager.currentPage) {
@@ -198,7 +216,7 @@ private fun ShelfPages(host: MainActivity, items: List<ShelfEntry>, modifier: Mo
                 .heightIn(min = 40.dp).padding(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_shelf_grid), null, Modifier.size(15.dp), tint = accent)
-                Text("${index + 1} / $count", color = accent, fontSize = 13.sp, maxLines = 1)
+                Text("选书 ${index + 1}/$count", color = accent, fontSize = 13.sp, maxLines = 1)
             }
         }
     }

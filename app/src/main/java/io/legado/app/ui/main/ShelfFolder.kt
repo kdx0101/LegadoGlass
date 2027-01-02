@@ -56,7 +56,8 @@ private val folderFront = GenericShape { size, _ ->
 /** A group overview item, not an extra bookshelf mode. Only real covers are rendered. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun GroupedFolderCard(section: GroupedShelfSection, open: () -> Unit, manage: () -> Unit) {
+internal fun GroupedFolderCard(section: GroupedShelfSection, open: () -> Unit, manage: () -> Unit,
+    interactive: Boolean = true) {
     val style = LocalShelf.current
     val dark = isSystemInDarkTheme()
     val eink = AppConfig.isEInkMode
@@ -86,8 +87,8 @@ internal fun GroupedFolderCard(section: GroupedShelfSection, open: () -> Unit, m
                 contentDescription = "${section.title}，${section.books.size} 本" +
                     if (showUpdates) "，$updates 本更新" else ""
             }
-            .combinedClickable(role = Role.Button, onClickLabel = "打开分组",
-                onLongClickLabel = "管理分组", onLongClick = manage, onClick = open)) {
+            .then(if (interactive) Modifier.combinedClickable(role = Role.Button, onClickLabel = "打开分组",
+                onLongClickLabel = "管理分组", onLongClick = manage, onClick = open) else Modifier)) {
             Box(Modifier.matchParentSize().padding(start = 3.dp, end = 3.dp, top = 6.dp, bottom = 7.dp)
                 .shadow(if (shadow) 5.dp else 0.dp, folderBack, clip = false)
                 .clip(folderBack).background(Brush.verticalGradient(backColors))

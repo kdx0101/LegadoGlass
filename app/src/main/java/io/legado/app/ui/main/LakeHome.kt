@@ -61,6 +61,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.legado.app.ui.widget.image.CoverImageView
 import io.legado.app.utils.startActivity
 import io.legado.app.utils.startActivityForBook
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -333,7 +334,7 @@ internal fun ShelfJacket(book: Book, modifier: Modifier) {
 }
 
 @Composable
-internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean) {
+internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean, onlyCover: Boolean = false) {
     val book = entry.book
     val style = LocalShelf.current
     val compact = style[ShelfOption.Columns] > 0
@@ -341,10 +342,14 @@ internal fun ShelfCover(entry: ShelfEntry, modifier: Modifier, current: Boolean)
     val shape = RoundedCornerShape((5 + 5 * style[ShelfOption.Radius]).dp)
     val eink = io.legado.app.help.config.AppConfig.isEInkMode
     val shadow = !eink && style.show(ShelfOption.Shadow)
-    Box(modifier.shadow(if (shadow) 7.dp else 0.dp,shape,clip = false,ambientColor = Color(0x42324441),
+    Box(modifier.then(if (onlyCover) Modifier.semantics { contentDescription = book.name } else Modifier).shadow(if (shadow) 7.dp else 0.dp,shape,clip = false,ambientColor = Color(0x42324441),
         spotColor = Color(0x60324441)).shadow(if (shadow) 1.dp else 0.dp,shape,clip = true)
          .border(if (current) 1.25.dp else .6.dp,
             if (eink) Color.Black else if (current) Jade.copy(.75f) else Color.White.copy(.38f),shape)) {
+        if (onlyCover) {
+            Jacket(book.name,book.author,book.getDisplayCover(),book.origin,Modifier.fillMaxWidth(),ratio = .76f,framed = false)
+            return@Box
+        }
         val layer = rememberGraphicsLayer()
         var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         Jacket(book.name,book.author,book.getDisplayCover(),book.origin,
@@ -419,6 +424,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     var report by remember { mutableStateOf(false) }
     var unknown by remember { mutableStateOf(prefs.getBoolean("check_unknown",false)) }
     var currentTools by remember { mutableStateOf<String?>(null) }
+    var currentToolsPage by remember { mutableStateOf("") }
     var focusUrl by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     var pickedForSwitch by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     fun focusBook(url: String) {
@@ -437,11 +443,10 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val toc = androidx.activity.compose.rememberLauncherForActivityResult(TocActivityResult(), handleChapter)
     val latest = androidx.activity.compose.rememberLauncherForActivityResult(
         TocActivityResult(TocActivityResult.Destination.LATEST), handleChapter)
-    val tools = remember(toc, latest) { ShelfTools({ focusBook(it.book.bookUrl); currentTools = it.book.bookUrl },
+    val tools = remember(toc, latest) { ShelfTools({ focusBook(it.book.bookUrl); currentToolsPage = ""; currentTools = it.book.bookUrl },
         { focusBook(it.bookUrl); target = it.bookUrl; toc.launch(it.bookUrl) },
         { focusBook(it.bookUrl); target = it.bookUrl; latest.launch(it.bookUrl) }, { report = true }) }
     val manager: io.legado.app.ui.book.manage.BookshelfManageViewModel = viewModel()
-    if (appearance) ShelfAppearance(style) { appearance = false }
     var mode by remember(prefs) {
         val previous = if (prefs.getBoolean("list_mode",false)) "list" else "grid"
         mutableStateOf(prefs.getString("layout",previous))
@@ -533,7 +538,26 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         if (groupedOverview && groups != null) groupedShelfSections(displayed, custom, mask) else emptyList()
     }
     var foldedGroups by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(longArrayOf()) }
-    val groupPageAnchors = remember { mutableStateMapOf<Long, String>() }
+    val groupPageAnchors = remember(prefs) {
+        mutableStateMapOf<Long, String>().apply {
+            prefs.all.forEach { (key, value) ->
+                if (key.startsWith("group_page_anchor_") && value is String)
+                    key.removePrefix("group_page_anchor_").toLongOrNull()?.let { put(it, value) }
+            }
+        }
+    }
+    fun saveGroupAnchor(id: Long, url: String) {
+        if (groupPageAnchors[id] != url) {
+            groupPageAnchors[id] = url
+            prefs.edit().putString("group_page_anchor_$id", url).apply()
+        }
+    }
+    var pendingGroupAnchor by remember { mutableStateOf<String?>(null) }
+    fun openGroupedSection(section: GroupedShelfSection) {
+        pendingGroupAnchor = groupPageAnchors[section.id]
+        groupId = section.id
+        grid.requestScrollToItem(0)
+    }
     val groupToolbarOffset = with(LocalDensity.current) { (top + 64.dp).roundToPx() }
     fun returnToGroupOverview() {
         val previousGroup = groupId
@@ -552,6 +576,27 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) expandedRow = null }
     val count = if (grouped) groupedShelfGridColumns(groupedPresentation, groupedOverview, screenWidth)
         else shelfLayoutColumns(mode, style[ShelfOption.Columns], style[ShelfOption.PhysicalColumns])
+    LaunchedEffect(groupId, displayed, count, pendingGroupAnchor) {
+        val url = pendingGroupAnchor ?: return@LaunchedEffect
+        if (grouped && !groupedOverview) {
+            val index = displayed.indexOfFirst { it.book.bookUrl == url }
+            if (index >= 0) grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + index / count * count, -groupToolbarOffset)
+        }
+        pendingGroupAnchor = null
+    }
+    LaunchedEffect(grouped, groupId, displayed) {
+        if (!grouped || groupId < 0) return@LaunchedEffect
+        var wasScrolling = false
+        snapshotFlow {
+            grid.isScrollInProgress to grid.layoutInfo.visibleItemsInfo.firstOrNull {
+                it.key.toString().startsWith("book:") && it.offset.y + it.size.height > groupToolbarOffset
+            }?.key?.toString()?.removePrefix("book:")
+        }.collect { (scrolling, url) ->
+            if (wasScrolling && !scrolling && url != null && displayed.any { it.book.bookUrl == url })
+                saveGroupAnchor(groupId, url)
+            wasScrolling = scrolling
+        }
+    }
     val dark = isSystemInDarkTheme()
     var importing by remember { mutableStateOf(false) }
     if (importing) ShelfImport(
@@ -572,7 +617,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     }
     currentTools?.let { url ->
         allEntries.find { it.book.bookUrl == url }?.let { entry ->
-            ShelfActions(host,entry,custom,updates,manager,tools) { currentTools = null }
+            ShelfActions(host,entry,custom,updates,manager,tools, initialPage = currentToolsPage) { currentTools = null; currentToolsPage = "" }
         }
     }
     if (report) UpdatePanel(if (refresh.running) refresh else lastReport,entries,allEntries,canCheck,unknown,
@@ -625,6 +670,14 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         }
         style.set(ShelfOption.GroupedSpines, presentation)
     }
+    if (appearance) {
+        val previewGroups = remember(allEntries, custom, mask, sort) {
+            groupedShelfSections(allEntries.sortedForShelf(sort), custom, mask)
+        }
+        ShelfAppearance(style, mode, previewGroups, onGroupPresentation = { value ->
+            if (grouped) changeGroupedPresentation(value) else style.set(ShelfOption.GroupedSpines, value)
+        }) { appearance = false }
+    }
     val layouts = listOf(
         Triple("grid", R.drawable.ic_shelf_grid, "网格"),
         Triple("list", R.drawable.ic_shelf_list, "列表"),
@@ -672,7 +725,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                         val sectionIndex = if (preferred >= 0) preferred else sections.indexOfFirst { it.books.any { e -> e.book.bookUrl == focusUrl } }
                         val section = sections.getOrNull(sectionIndex)
                         if (section != null) {
-                            focusUrl?.let { groupPageAnchors[section.id] = it }
+                            focusUrl?.let { saveGroupAnchor(section.id, it) }
                             foldedGroups = foldedGroups.filter { it != section.id }.toLongArray()
                         }
                         groupId = -1L
@@ -868,10 +921,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     }
                     items(groupSections, key = { "grouped:" + it.id },
                         span = { GridItemSpan(if (groupedFolders) 1 else maxLineSpan) }) { section ->
-                        if (groupedFolders) GroupedFolderCard(section, open = {
-                            groupId = section.id
-                            grid.requestScrollToItem(0)
-                        }, manage = {
+                        if (groupedFolders) GroupedFolderCard(section, open = { openGroupedSection(section) }, manage = {
                             val targetGroup = custom.firstOrNull { it.groupId == section.id }
                             if (targetGroup != null) io.legado.app.ui.book.group.GroupEditDialog(targetGroup)
                                 .show(host.supportFragmentManager, "shelfGroupEdit")
@@ -886,23 +936,24 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                                     foldedGroups.filter { it != section.id }.toLongArray()
                                 else foldedGroups + section.id
                             },
-                            viewAll = {
-                                groupId = section.id
-                                grid.requestScrollToItem(0)
-                            },
-                            pageAnchor = { groupPageAnchors[section.id] = it },
-                            open = { entry -> focusBook(entry.book.bookUrl); host.startActivityForBook(entry.book) }
+                            viewAll = { openGroupedSection(section) },
+                            pageAnchor = { saveGroupAnchor(section.id, it) },
+                            open = { entry -> saveGroupAnchor(section.id, entry.book.bookUrl); focusBook(entry.book.bookUrl); host.startActivityForBook(entry.book) }
                         )
                     }
                 } else {
                 itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
                     val book = entry.book
                     val action = Modifier.combinedClickable(
-                        onClick = { focusBook(book.bookUrl); host.startActivityForBook(book) },
+                        onClick = {
+                            if (grouped && groupId >= 0) saveGroupAnchor(groupId, book.bookUrl)
+                            focusBook(book.bookUrl); host.startActivityForBook(book)
+                        },
                         onLongClick = { tools.open(entry) }
                     )
                     if (listMode) {
-                        SwipeShelfRow(entry, expandedRow == book.bookUrl, { expandedRow = if (it) book.bookUrl else null }) {
+                        SwipeShelfRow(entry, expandedRow == book.bookUrl, { expandedRow = if (it) book.bookUrl else null },
+                            move = { focusBook(book.bookUrl); currentToolsPage = "移动分组"; currentTools = book.bookUrl }) {
                             ShelfListRow(entry, index == 0, index == displayed.lastIndex,
                                 recent?.book?.bookUrl == book.bookUrl, action)
                         }

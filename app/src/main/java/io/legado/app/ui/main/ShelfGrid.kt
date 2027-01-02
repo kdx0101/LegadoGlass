@@ -73,8 +73,10 @@ internal fun ShelfTitle(name: String, size: TextUnit, line: TextUnit, modifier: 
 @Composable
 internal fun GridBook(entry: ShelfEntry, current: Boolean, modifier: Modifier) {
     val book = entry.book
+    val onlyCover = LocalShelf.current.show(ShelfOption.GridCoverOnly)
     Column(modifier) {
-        ShelfCover(entry, Modifier.fillMaxWidth(),current = current)
+        ShelfCover(entry, Modifier.fillMaxWidth(),current = current, onlyCover = onlyCover)
+        if (onlyCover) return@Column
         ShelfTitle(book.name, (14.5f - LocalShelf.current[ShelfOption.Columns]).sp, 19.sp, Modifier.fillMaxWidth().padding(top = 7.dp), grid = true)
         if (!LocalShelf.current.show(ShelfOption.Progress)) return@Column
         ReadTrack(entry,Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp))

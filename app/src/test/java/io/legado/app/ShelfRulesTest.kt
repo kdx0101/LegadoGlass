@@ -169,6 +169,13 @@ class ShelfRulesTest {
         assertTrue(groupedShelfFolderPreview(emptyList()).isEmpty())
     }
 
+    @Test fun listSwipePresetsKeepTwoDistinctActions() {
+        assertEquals(listOf(ShelfSwipeAction.Pin, ShelfSwipeAction.Move), listSwipeActions(0))
+        assertEquals(listOf(ShelfSwipeAction.Pin, ShelfSwipeAction.More), listSwipeActions(1))
+        assertEquals(listOf(ShelfSwipeAction.Move, ShelfSwipeAction.More), listSwipeActions(2))
+        assertEquals(listSwipeActions(0), listSwipeActions(99))
+    }
+
     @Test fun physicalBindingStylesHaveDifferentDepthAndStableDefault() {
         assertEquals(PhysicalBookBinding.Hardcover, physicalBookBinding(0))
         assertEquals(PhysicalBookBinding.Paperback, physicalBookBinding(1))

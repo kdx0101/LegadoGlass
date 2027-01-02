@@ -136,16 +136,32 @@ internal fun ShelfFlags(entry: ShelfEntry,modifier: Modifier, showFinished: Bool
 }
 
 @Composable
-internal fun SwipeShelfRow(entry: ShelfEntry, expanded: Boolean, expand: (Boolean) -> Unit, content: @Composable () -> Unit) {
+internal fun SwipeShelfRow(entry: ShelfEntry, expanded: Boolean, expand: (Boolean) -> Unit,
+    move: () -> Unit, content: @Composable () -> Unit) {
     val tools = LocalShelfTools.current
+    val actions = listSwipeActions(LocalShelf.current[ShelfOption.ListSwipe])
     val distance = with(LocalDensity.current) { 144.dp.toPx() }
     var drag by remember { mutableFloatStateOf(0f) }
     val offset by androidx.compose.animation.core.animateFloatAsState(if (expanded) -distance else 0f,
         if (InkAppearance.motionEnabled) androidx.compose.animation.core.spring() else androidx.compose.animation.core.snap(), label = "书籍操作")
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))) {
         if (offset + drag < -1f) Row(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)) {
-            TextButton({ expand(false); ShelfPins.toggle(listOf(entry.book)) }) { Text(if (entry.pinned) "取消置顶" else "置顶",color = Jade) }
-            TextButton({ expand(false); tools.open(entry) }) { Text("更多",color = Jade) }
+            actions.forEach { action ->
+                TextButton(onClick = {
+                    expand(false)
+                    when (action) {
+                        ShelfSwipeAction.Pin -> ShelfPins.toggle(listOf(entry.book))
+                        ShelfSwipeAction.Move -> move()
+                        ShelfSwipeAction.More -> tools.open(entry)
+                    }
+                }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    Text(when (action) {
+                        ShelfSwipeAction.Pin -> if (entry.pinned) "取消置顶" else "置顶"
+                        ShelfSwipeAction.Move -> "移组"
+                        ShelfSwipeAction.More -> "更多"
+                    }, color = Jade, maxLines = 1)
+                }
+            }
         }
         Box(Modifier.offset { IntOffset((offset+drag).coerceIn(-distance,0f).roundToInt(),0) }
             .draggable(rememberDraggableState { delta ->
@@ -159,9 +175,9 @@ internal fun SwipeShelfRow(entry: ShelfEntry, expanded: Boolean, expand: (Boolea
 
 @Composable
 internal fun ShelfActions(host: MainActivity,entry: ShelfEntry,groups: List<BookGroup>,
-    updates: MainViewModel,manager: BookshelfManageViewModel,tools: ShelfTools,close: () -> Unit) {
+    updates: MainViewModel,manager: BookshelfManageViewModel,tools: ShelfTools,initialPage: String = "",close: () -> Unit) {
     val b = entry.book
-    var page by remember { mutableStateOf("") }
+    var page by remember(b.bookUrl, initialPage) { mutableStateOf(initialPage) }
     if (page == "移动分组") {
         var bits by remember { mutableLongStateOf(b.group) }
         InkSheet(close) {

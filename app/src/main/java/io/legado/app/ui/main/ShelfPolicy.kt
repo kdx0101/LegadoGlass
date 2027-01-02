@@ -178,6 +178,14 @@ internal fun groupedShelfSections(visible: List<ShelfEntry>, groups: List<BookGr
 internal fun groupedShelfColumns(spines: Boolean, screenWidthDp: Int): Int =
     if (!spines) GROUPED_SHELF_COLUMNS else (screenWidthDp / 52).coerceIn(5, 10)
 
+internal enum class ShelfSwipeAction { Pin, Move, More }
+
+internal fun listSwipeActions(index: Int): List<ShelfSwipeAction> = when (index) {
+    1 -> listOf(ShelfSwipeAction.Pin, ShelfSwipeAction.More)
+    2 -> listOf(ShelfSwipeAction.Move, ShelfSwipeAction.More)
+    else -> listOf(ShelfSwipeAction.Pin, ShelfSwipeAction.Move)
+}
+
 internal enum class PhysicalBookBinding(val spine: Float, val rise: Float, val base: Float) {
     Hardcover(.16f, .055f, .036f),
     Paperback(.085f, .027f, .018f),

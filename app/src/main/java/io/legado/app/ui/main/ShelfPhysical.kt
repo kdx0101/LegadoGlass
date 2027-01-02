@@ -149,6 +149,21 @@ internal fun PhysicalShelfCell(entry: ShelfEntry?, column: Int, columns: Int, ac
             else PhysicalVolume(entry, Modifier.fillMaxWidth().then(action), badges = true, compact = columns == 4, binding = binding)
         }
         PhysicalShelfLedge(Modifier.fillMaxWidth(), column == 0, column == columns - 1, material)
+        if (binding != null) PhysicalShelfCaption(entry?.book?.name, entry?.percent, entry?.read ?: 0,
+            LocalShelf.current, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+internal fun PhysicalShelfCaption(name: String?, percent: String?, read: Int, style: ShelfStyle,
+    modifier: Modifier = Modifier) {
+    if (!style.show(ShelfOption.PhysicalTitle) && !style.show(ShelfOption.PhysicalProgress)) return
+    Column(modifier.padding(horizontal = 7.dp, vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (style.show(ShelfOption.PhysicalTitle)) Text(name ?: " ", color = Ink,
+            fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, minLines = 1, overflow = TextOverflow.Ellipsis)
+        if (style.show(ShelfOption.PhysicalProgress)) Text(
+            if (name == null) " " else if (read == 0) "待读" else percent.orEmpty(),
+            color = Jade, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, minLines = 1)
     }
 }
 
@@ -213,6 +228,8 @@ private fun PhysicalRecentShelf(recent: List<ShelfEntry>, material: PhysicalShel
                     }
                 }
                 PhysicalShelfLedge(Modifier.fillMaxWidth(), true, true, material)
+                val entry = recent[selected]
+                PhysicalShelfCaption(entry.book.name, entry.percent, entry.read, LocalShelf.current, Modifier.fillMaxWidth())
             }
         }
     }
