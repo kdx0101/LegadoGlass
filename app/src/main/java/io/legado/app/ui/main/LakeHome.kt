@@ -451,6 +451,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val listMode = mode == "list"
     val physical = mode == "physical"
     val ledgeMaterial = if (physical) physicalShelfMaterial(style[ShelfOption.PhysicalMaterial]) else PhysicalShelfMaterial.Glass
+    val bookBinding = if (physical) physicalBookBinding(style[ShelfOption.PhysicalBinding]) else null
     val grouped = mode == "grouped"
     val groupedOverview = grouped && groupId == -1L
     val groupedPresentation = style[ShelfOption.GroupedSpines]
@@ -906,7 +907,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                                 recent?.book?.bookUrl == book.bookUrl, action)
                         }
                     } else if (grouped && groupedSpines) GroupedSpineCell(entry, index % count, count, action)
-                    else if (physical || grouped) PhysicalShelfCell(entry, index % count, count, action, ledgeMaterial)
+                    else if (physical || grouped) PhysicalShelfCell(entry, index % count, count, action, ledgeMaterial, bookBinding)
                     else GridBook(entry, recent === entry && entry.read > 0, Modifier.fillMaxWidth().padding(horizontal = (12 - 3 * (count - 3)).dp,vertical = 4.dp).then(action))
                 }
                 // Complete the last glass ledge without adding fake books or changing book keys.
@@ -914,7 +915,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     val missing = physicalShelfFillers(displayed.size, count)
                     items(missing, key = { "physical-empty:$it" }) { i ->
                         if (grouped && groupedSpines) GroupedSpineCell(null, count - missing + i, count, Modifier)
-                        else PhysicalShelfCell(null, count - missing + i, count, Modifier, ledgeMaterial)
+                        else PhysicalShelfCell(null, count - missing + i, count, Modifier, ledgeMaterial, bookBinding)
                     }
                 }
                 }

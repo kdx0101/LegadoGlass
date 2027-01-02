@@ -169,6 +169,16 @@ class ShelfRulesTest {
         assertTrue(groupedShelfFolderPreview(emptyList()).isEmpty())
     }
 
+    @Test fun physicalBindingStylesHaveDifferentDepthAndStableDefault() {
+        assertEquals(PhysicalBookBinding.Hardcover, physicalBookBinding(0))
+        assertEquals(PhysicalBookBinding.Paperback, physicalBookBinding(1))
+        assertEquals(PhysicalBookBinding.InkClassic, physicalBookBinding(2))
+        assertEquals(PhysicalBookBinding.Hardcover, physicalBookBinding(-1))
+        assertEquals(PhysicalBookBinding.Hardcover, physicalBookBinding(3))
+        assertTrue(physicalBookBinding(0).spine > physicalBookBinding(1).spine)
+        assertTrue(physicalBookBinding(2).rise > physicalBookBinding(1).rise)
+    }
+
     @Test fun physicalShelfMaterialPreferencePreservesDefault() {
         assertEquals(PhysicalShelfMaterial.Glass, physicalShelfMaterial(0))
         assertEquals(PhysicalShelfMaterial.Wood, physicalShelfMaterial(1))

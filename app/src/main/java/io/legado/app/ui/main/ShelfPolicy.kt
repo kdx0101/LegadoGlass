@@ -178,6 +178,15 @@ internal fun groupedShelfSections(visible: List<ShelfEntry>, groups: List<BookGr
 internal fun groupedShelfColumns(spines: Boolean, screenWidthDp: Int): Int =
     if (!spines) GROUPED_SHELF_COLUMNS else (screenWidthDp / 52).coerceIn(5, 10)
 
+internal enum class PhysicalBookBinding(val spine: Float, val rise: Float, val base: Float) {
+    Hardcover(.16f, .055f, .036f),
+    Paperback(.085f, .027f, .018f),
+    InkClassic(.135f, .045f, .03f)
+}
+
+internal fun physicalBookBinding(index: Int): PhysicalBookBinding =
+    PhysicalBookBinding.entries.getOrNull(index) ?: PhysicalBookBinding.Hardcover
+
 internal enum class PhysicalShelfMaterial { Glass, Wood, Minimal }
 
 /** Stable persisted indices; unknown values fall back to the original glass shelf. */

@@ -94,7 +94,8 @@ internal fun PhysicalShelfLedge(modifier: Modifier, first: Boolean, last: Boolea
 
 /** A single real cover; the depth and pages are lightweight Compose drawing, not another image. */
 @Composable
-private fun PhysicalVolume(entry: ShelfEntry, modifier: Modifier, badges: Boolean, compact: Boolean) {
+private fun PhysicalVolume(entry: ShelfEntry, modifier: Modifier, badges: Boolean, compact: Boolean,
+    binding: PhysicalBookBinding? = null) {
     val style = LocalShelf.current
     val eink = AppConfig.isEInkMode
     val dark = isSystemInDarkTheme()
@@ -102,9 +103,6 @@ private fun PhysicalVolume(entry: ShelfEntry, modifier: Modifier, badges: Boolea
     val ink = Ink
     val paper = Paper
     val book = entry.book
-    val radius = (2 + 2 * style[ShelfOption.Radius]).dp
-    val shape = RoundedCornerShape(radius)
-    val shadow = !eink && style.show(ShelfOption.Shadow)
     val description = buildString {
         append(book.name)
         if (book.author.isNotBlank()) append("，").append(book.author)
@@ -112,52 +110,11 @@ private fun PhysicalVolume(entry: ShelfEntry, modifier: Modifier, badges: Boolea
         if (style.show(ShelfOption.Updates) && entry.hasUpdates) append("，新增 ").append(entry.updateCount).append(" 章")
         if (style.show(ShelfOption.Progress) && entry.read > 0) append("，阅读进度 ").append(entry.percent)
     }
-    BoxWithConstraints(modifier.aspectRatio(.73f)
-        .semantics { contentDescription = description }
-        .shadow(if (shadow) 5.dp else 0.dp, shape, clip = false)) {
-        val spineWidth = maxWidth * .105f
-        val rise = maxWidth * .035f
-        val base = maxWidth * .025f
-        Canvas(Modifier.matchParentSize()) {
-            val spine = spineWidth.toPx()
-            val top = rise.toPx()
-            val bottom = size.height - base.toPx()
-            val binding = Path().apply {
-                moveTo(0f, top * 1.65f)
-                lineTo(spine, top)
-                lineTo(spine, bottom)
-                lineTo(0f, bottom - top * 1.55f)
-                close()
-            }
-            val pages = Path().apply {
-                moveTo(0f, top * 1.65f)
-                lineTo(spine * .88f, 0f)
-                lineTo(size.width, top)
-                lineTo(spine, top)
-                close()
-            }
-            drawPath(pages, if (eink) Color.White else if (dark) Color(0xffb9bab2) else Color(0xfff6f1df))
-            drawPath(binding, Brush.horizontalGradient(
-                if (eink) listOf(Color.White, Color.White) else listOf(
-                    ink.copy(.9f), jade.copy(.74f), ink.copy(.82f)), startX = 0f, endX = spine.coerceAtLeast(1f)))
-            drawPath(binding, if (eink) Color.Black else ink.copy(.36f),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(.65.dp.toPx()))
-            drawLine(if (eink) Color.Black else Color.White.copy(.33f),
-                Offset(spine * .3f, top * 1.6f), Offset(spine * .3f, bottom - top), .6.dp.toPx())
-            drawLine(if (eink) Color.Black else ink.copy(.3f), Offset(0f, top * 1.65f),
-                Offset(spine * .88f, 0f), .6.dp.toPx())
-            if (!eink) drawLine(Color(0xffa3a093).copy(.5f), Offset(spine * .25f, top * 1.22f),
-                Offset(size.width * .91f, top * .94f), .5.dp.toPx())
-        }
-        val faceRatio = (maxWidth - spineWidth).value / (maxHeight - rise - base).value.coerceAtLeast(1f)
-        Box(Modifier.fillMaxSize().padding(start = spineWidth, top = rise, bottom = base)
-            .clip(shape).background(paper).border(.65.dp, if (eink) Color.Black else Color.White.copy(.28f), shape)) {
+    PhysicalBookFrame(book.name, book.bookUrl, modifier.semantics { contentDescription = description },
+        style, binding, cover = { ratio ->
             Jacket(book.name, book.author, book.getDisplayCover(), book.origin, Modifier.fillMaxWidth(),
-                ratio = faceRatio, framed = false)
-            if (!eink) Spacer(Modifier.matchParentSize().background(Brush.horizontalGradient(
-                0f to Color.Black.copy(.35f), .022f to Color.White.copy(.18f),
-                .055f to Color.Black.copy(.13f), .105f to Color.Transparent,
-                .98f to Color.Transparent, 1f to Color.White.copy(.22f))))
+                ratio = ratio, framed = false)
+        }, overlay = {
             if (badges) {
                 val showUpdate = entry.hasUpdates && style.show(ShelfOption.Updates)
                 val showUnread = entry.unread > 0 && style.show(ShelfOption.Unread)
@@ -179,18 +136,17 @@ private fun PhysicalVolume(entry: ShelfEntry, modifier: Modifier, badges: Boolea
                         Spacer(Modifier.fillMaxHeight().fillMaxWidth(entry.progress.coerceIn(0f, 1f)).background(jade))
                     }
             }
-        }
-    }
+        })
 }
 
 @Composable
 internal fun PhysicalShelfCell(entry: ShelfEntry?, column: Int, columns: Int, action: Modifier,
-    material: PhysicalShelfMaterial = PhysicalShelfMaterial.Glass) {
+    material: PhysicalShelfMaterial = PhysicalShelfMaterial.Glass, binding: PhysicalBookBinding? = null) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp)) {
         // Identical aspect ratio and margins for empty cells, so the final ledge never breaks.
         Box(Modifier.fillMaxWidth().padding(horizontal = if (columns == 4) 7.dp else 11.dp)) {
             if (entry == null) Spacer(Modifier.fillMaxWidth().aspectRatio(.73f))
-            else PhysicalVolume(entry, Modifier.fillMaxWidth().then(action), badges = true, compact = columns == 4)
+            else PhysicalVolume(entry, Modifier.fillMaxWidth().then(action), badges = true, compact = columns == 4, binding = binding)
         }
         PhysicalShelfLedge(Modifier.fillMaxWidth(), column == 0, column == columns - 1, material)
     }
@@ -211,7 +167,8 @@ private fun PhysicalShelfHeading(title: String, caption: Boolean = false) {
 }
 
 @Composable
-private fun PhysicalRecentShelf(recent: List<ShelfEntry>, material: PhysicalShelfMaterial, open: (ShelfEntry) -> Unit) {
+private fun PhysicalRecentShelf(recent: List<ShelfEntry>, material: PhysicalShelfMaterial,
+    binding: PhysicalBookBinding, open: (ShelfEntry) -> Unit) {
     val tools = LocalShelfTools.current
     val count = recent.size
     if (count == 0) return
@@ -251,7 +208,7 @@ private fun PhysicalRecentShelf(recent: List<ShelfEntry>, material: PhysicalShel
                                 .zIndex((3 - distance).toFloat())
                                 .combinedClickable(role = Role.Button, onClickLabel = "继续阅读",
                                     onLongClickLabel = "书籍操作", onLongClick = { tools.open(entry) },
-                                    onClick = { open(entry) }), badges = false, compact = false)
+                                    onClick = { open(entry) }), badges = false, compact = false, binding = binding)
                         }
                     }
                 }
@@ -282,7 +239,8 @@ internal fun PhysicalShelfHeader(entries: List<ShelfEntry>, recent: List<ShelfEn
             ShelfFilterSummary(filter, visibleCount) { choose(0) }
         }
         if (filter == 0 && style.show(ShelfOption.PhysicalRecent) && recent.isNotEmpty())
-            PhysicalRecentShelf(recent, physicalShelfMaterial(style[ShelfOption.PhysicalMaterial]), open)
+            PhysicalRecentShelf(recent, physicalShelfMaterial(style[ShelfOption.PhysicalMaterial]),
+                physicalBookBinding(style[ShelfOption.PhysicalBinding]), open)
         if (visibleCount > 0) PhysicalShelfHeading(if (filter == 0) "全部书籍" else "筛选结果", caption = true)
     }
 }
