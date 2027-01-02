@@ -36,7 +36,8 @@ internal enum class ShelfOption(val title: String, val initial: Int = 1, vararg 
     Density("列表密度",1,"紧凑","标准","宽松"), Author("作者"), Latest("最新章节"),
     Labels("书籍标签"), Time("新章检测时间"), Source("书源名称",0),
     Angle("倾斜角度",1,"25°","42°","55°"), Size("封面大小",1,"小","标准","大"),
-    Depth("景深效果"), Motion("滑动动画"), Card("底部信息卡")
+    Depth("景深效果"), Motion("滑动动画"), Card("底部信息卡"),
+    PhysicalColumns("每层书籍数量",0,"3 本","4 本"), PhysicalRecent("顶部最近阅读")
 }
 
 internal class ShelfStyle(private val prefs: SharedPreferences) {
@@ -62,7 +63,9 @@ private enum class StyleSection(val title: String, val icon: Int, val detail: St
     ListMode("列表",R.drawable.ic_shelf_list,"紧凑、标准与宽松",listOf(
         ShelfOption.Density)),
     Carousel("3D 轮播",R.drawable.ic_shelf_depth,"角度、景深与动画",listOf(
-        ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.Motion,ShelfOption.Card))
+        ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.Motion,ShelfOption.Card)),
+    Physical("立体书架",R.drawable.ic_shelf_physical,"立体书脊、玻璃层板与独立列数",listOf(
+        ShelfOption.PhysicalColumns,ShelfOption.PhysicalRecent))
 }
 
 @Composable
@@ -129,6 +132,18 @@ private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
                     scaleY = scaleX
                     alpha = if (i != 0 && style.show(ShelfOption.Depth)) .62f else 1f
                 })
+            }
+            StyleSection.Physical -> Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.Bottom) {
+                    repeat(3 + style[ShelfOption.PhysicalColumns]) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
+                            cover(Modifier.widthIn(max = 60.dp).fillMaxWidth()
+                                .border(1.dp, Jade.copy(.3f), RoundedCornerShape(radius)))
+                        }
+                    }
+                }
+                PhysicalShelfLedge(Modifier.fillMaxWidth(), true, true)
             }
             StyleSection.Common -> Unit
         }

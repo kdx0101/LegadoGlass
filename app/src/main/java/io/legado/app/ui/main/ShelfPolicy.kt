@@ -140,3 +140,22 @@ internal fun shelfAllFilterLabel(count: Int, summaryVisible: Boolean): String =
 
 internal fun primaryShelfRoutes(showDiscovery: Boolean): List<String> =
     if (showDiscovery) listOf("shelf", "discover", "settings") else listOf("shelf", "settings")
+
+/** The physical shelves have their own column preference; the other three modes are unchanged. */
+internal fun shelfLayoutColumns(mode: String?, gridColumns: Int, physicalColumns: Int): Int = when (mode) {
+    "list" -> 1
+    "physical" -> 3 + physicalColumns.coerceIn(0, 1)
+    else -> 3 + gridColumns.coerceIn(0, 2)
+}
+
+internal fun physicalShelfFillers(size: Int, columns: Int): Int {
+    if (size <= 0 || columns <= 0) return 0
+    return (columns - size % columns) % columns
+}
+
+/** Place the selected recent book in the center and each other book once on either side. */
+internal fun recentVolumeOffset(index: Int, selected: Int, size: Int): Int {
+    if (size <= 1) return 0
+    val forward = ((index - selected) % size + size) % size
+    return if (forward > size / 2) forward - size else forward
+}

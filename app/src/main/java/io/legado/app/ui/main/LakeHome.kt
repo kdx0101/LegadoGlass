@@ -449,6 +449,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     var choosingLayout by remember { mutableStateOf(false) }
     var filteringFromToolbar by remember { mutableStateOf(false) }
     val listMode = mode == "list"
+    val physical = mode == "physical"
     val carousel = mode == "carousel" && books.isNotEmpty()
     val standard = !carousel && books.isNotEmpty()
     var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
@@ -524,7 +525,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val recent = recentBooks.firstOrNull()
     var expandedRow by remember(mode, groupId, filter, sort) { mutableStateOf<String?>(null) }
     LaunchedEffect(grid.isScrollInProgress) { if (grid.isScrollInProgress) expandedRow = null }
-    val count = if (listMode) 1 else 3 + style[ShelfOption.Columns]
+    val count = shelfLayoutColumns(mode, style[ShelfOption.Columns], style[ShelfOption.PhysicalColumns])
     val dark = isSystemInDarkTheme()
     var importing by remember { mutableStateOf(false) }
     if (importing) ShelfImport(
@@ -575,7 +576,8 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     val layouts = listOf(
         Triple("grid", R.drawable.ic_shelf_grid, "网格"),
         Triple("list", R.drawable.ic_shelf_list, "列表"),
-        Triple("carousel", R.drawable.ic_shelf_depth, "3D 轮播")
+        Triple("carousel", R.drawable.ic_shelf_depth, "3D 轮播"),
+        Triple("physical", R.drawable.ic_shelf_physical, "立体书架")
     )
     if (choosingLayout) InkSheet({ choosingLayout = false }) {
         Text("书架布局",Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
@@ -599,7 +601,7 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     focusUrl = displayed.getOrNull(anchor)?.book?.bookUrl
                     pickedForSwitch = null
                     if (layout != "carousel") {
-                        val columns = if (layout == "list") 1 else 3 + style[ShelfOption.Columns]
+                        val columns = shelfLayoutColumns(layout, style[ShelfOption.Columns], style[ShelfOption.PhysicalColumns])
                         if (anchor < 0 || (anchor == 0 && !compact)) grid.requestScrollToItem(0)
                         else grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + anchor / columns * columns, -toolbarHeightPx)
                     }
@@ -726,7 +728,9 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     Box(Modifier.fillMaxWidth()) {
                         if (standard) {
                             LakeArt(Modifier.matchParentSize(),grid = true)
-                            ShelfHeader(host,entries,recentBooks,filter,displayed.size,{ filter = it }, ::focusBook)
+                            if (physical) PhysicalShelfHeader(entries, recentBooks, filter, displayed.size,
+                                { filter = it }, { entry -> focusBook(entry.book.bookUrl); host.startActivityForBook(entry.book) })
+                            else ShelfHeader(host,entries,recentBooks,filter,displayed.size,{ filter = it }, ::focusBook)
                         } else {
                             LakeArt(Modifier.matchParentSize())
                             GlassPane(Modifier.padding(start = 18.dp,end = 18.dp,top = 76.dp,bottom = 20.dp)
@@ -788,7 +792,15 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                             ShelfListRow(entry, index == 0, index == displayed.lastIndex,
                                 recent?.book?.bookUrl == book.bookUrl, action)
                         }
-                    } else GridBook(entry, recent === entry && entry.read > 0, Modifier.fillMaxWidth().padding(horizontal = (12 - 3 * (count - 3)).dp,vertical = 4.dp).then(action))
+                    } else if (physical) PhysicalShelfCell(entry, index % count, count, action)
+                    else GridBook(entry, recent === entry && entry.read > 0, Modifier.fillMaxWidth().padding(horizontal = (12 - 3 * (count - 3)).dp,vertical = 4.dp).then(action))
+                }
+                // Complete the last glass ledge without adding fake books or changing book keys.
+                if (physical && displayed.isNotEmpty()) {
+                    val missing = physicalShelfFillers(displayed.size, count)
+                    items(missing, key = { "physical-empty:$it" }) { i ->
+                        PhysicalShelfCell(null, count - missing + i, count, Modifier)
+                    }
                 }
             }
         }

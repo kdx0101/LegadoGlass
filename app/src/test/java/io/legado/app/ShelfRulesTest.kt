@@ -121,6 +121,23 @@ class ShelfRulesTest {
         assertTrue(shelfToolbarCompact(null, 88, 24, true))
     }
 
+    @Test fun physicalShelfColumnsAndIncompleteRowsStayIndependent() {
+        assertEquals(3, shelfLayoutColumns("physical", 2, 0))
+        assertEquals(4, shelfLayoutColumns("physical", 0, 1))
+        assertEquals(5, shelfLayoutColumns("grid", 2, 0))
+        assertEquals(1, shelfLayoutColumns("list", 2, 1))
+        assertEquals(2, physicalShelfFillers(4, 3))
+        assertEquals(0, physicalShelfFillers(6, 3))
+        assertEquals(0, physicalShelfFillers(0, 3))
+        assertEquals(3, physicalShelfFillers(5, 4))
+        for (size in 1..5) for (selected in 0 until size) {
+            val offsets = (0 until size).map { recentVolumeOffset(it, selected, size) }
+            assertEquals(size, offsets.distinct().size)
+            assertEquals(0, offsets[selected])
+            assertTrue(offsets.all { it in -2..2 })
+        }
+    }
+
     @Test fun carouselCoverFitsMeasuredRemainingHeight() {
         assertEquals(195.84f, carouselCoverWidth(384f, 400f, 1), .01f)
         assertEquals(100f, carouselCoverWidth(384f, 140f, 2), .01f)
