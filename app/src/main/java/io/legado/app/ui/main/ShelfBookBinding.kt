@@ -115,14 +115,15 @@ internal fun PhysicalBookFrame(title: String, id: String, modifier: Modifier, st
         }
         if (binding != null && spineWidth >= 9.dp) {
             val labelSize = minOf(8.5f, (spineWidth.value * .68f) / LocalDensity.current.fontScale)
+            val titleHeight = (maxHeight - rise * 2 - base - 10.dp).coerceAtLeast(0.dp)
             if (labelSize >= 5.5f) Box(Modifier.align(Alignment.CenterStart)
-                .width(spineWidth).height((maxHeight - rise * 2 - base - 10.dp).coerceAtLeast(0.dp))
+                .width(spineWidth).height(titleHeight)
                 .clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
                 Text(remember(title) { verticalSpineTitle(title) },
                     color = if (eink) Color.Black else Color(0xfff3e8d4),
                     fontFamily = FontFamily.Serif, textAlign = TextAlign.Center,
                     fontSize = labelSize.sp, lineHeight = (labelSize * 1.25f).sp,
-                    maxLines = ((maxHeight - rise * 2 - base - 10.dp).value /
+                    maxLines = (titleHeight.value /
                         (labelSize * 1.25f * LocalDensity.current.fontScale)).toInt().coerceAtLeast(1),
                     overflow = TextOverflow.Ellipsis)
             }
