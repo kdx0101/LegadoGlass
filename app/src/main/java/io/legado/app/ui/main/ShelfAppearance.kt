@@ -37,7 +37,7 @@ internal enum class ShelfOption(val title: String, val initial: Int = 1, vararg 
     Labels("书籍标签"), Time("新章检测时间"), Source("书源名称",0),
     Angle("倾斜角度",1,"25°","42°","55°"), Size("封面大小",1,"小","标准","大"),
     Depth("景深效果"), Motion("滑动动画"), Card("底部信息卡"),
-    PhysicalColumns("每层书籍数量",0,"3 本","4 本"), PhysicalRecent("顶部最近阅读"), GroupedSpines("分组展示",0,"封面","书脊","书夹")
+    PhysicalColumns("每层书籍数量",0,"3 本","4 本"), PhysicalRecent("顶部最近阅读"), PhysicalMaterial("层板材质",0,"水墨玻璃","古木","极简"), GroupedSpines("分组展示",0,"封面","书脊","书夹")
 }
 
 internal class ShelfStyle(private val prefs: SharedPreferences) {
@@ -64,8 +64,8 @@ private enum class StyleSection(val title: String, val icon: Int, val detail: St
         ShelfOption.Density)),
     Carousel("3D 轮播",R.drawable.ic_shelf_depth,"角度、景深与动画",listOf(
         ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.Motion,ShelfOption.Card)),
-    Physical("立体书架",R.drawable.ic_shelf_physical,"立体书脊、玻璃层板与独立列数",listOf(
-        ShelfOption.PhysicalColumns,ShelfOption.PhysicalRecent)),
+    Physical("立体书架",R.drawable.ic_shelf_physical,"立体书脊、个性层板与独立列数",listOf(
+        ShelfOption.PhysicalColumns,ShelfOption.PhysicalRecent,ShelfOption.PhysicalMaterial)),
     Grouped("分组书架",R.drawable.ic_groups,"封面、书脊与书夹",emptyList())
 }
 
@@ -144,7 +144,9 @@ private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
                         }
                     }
                 }
-                PhysicalShelfLedge(Modifier.fillMaxWidth(), true, true)
+                PhysicalShelfLedge(Modifier.fillMaxWidth(), true, true,
+                    if (section == StyleSection.Physical) physicalShelfMaterial(style[ShelfOption.PhysicalMaterial])
+                    else PhysicalShelfMaterial.Glass)
             }
             StyleSection.Common -> Unit
         }

@@ -169,6 +169,14 @@ class ShelfRulesTest {
         assertTrue(groupedShelfFolderPreview(emptyList()).isEmpty())
     }
 
+    @Test fun physicalShelfMaterialPreferencePreservesDefault() {
+        assertEquals(PhysicalShelfMaterial.Glass, physicalShelfMaterial(0))
+        assertEquals(PhysicalShelfMaterial.Wood, physicalShelfMaterial(1))
+        assertEquals(PhysicalShelfMaterial.Minimal, physicalShelfMaterial(2))
+        assertEquals(PhysicalShelfMaterial.Glass, physicalShelfMaterial(-1))
+        assertEquals(PhysicalShelfMaterial.Glass, physicalShelfMaterial(3))
+    }
+
     @Test fun physicalShelfColumnsAndIncompleteRowsStayIndependent() {
         assertEquals(3, shelfLayoutColumns("physical", 2, 0))
         assertEquals(4, shelfLayoutColumns("physical", 0, 1))

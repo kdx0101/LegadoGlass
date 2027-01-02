@@ -178,6 +178,12 @@ internal fun groupedShelfSections(visible: List<ShelfEntry>, groups: List<BookGr
 internal fun groupedShelfColumns(spines: Boolean, screenWidthDp: Int): Int =
     if (!spines) GROUPED_SHELF_COLUMNS else (screenWidthDp / 52).coerceIn(5, 10)
 
+internal enum class PhysicalShelfMaterial { Glass, Wood, Minimal }
+
+/** Stable persisted indices; unknown values fall back to the original glass shelf. */
+internal fun physicalShelfMaterial(index: Int): PhysicalShelfMaterial =
+    PhysicalShelfMaterial.entries.getOrNull(index) ?: PhysicalShelfMaterial.Glass
+
 /** Only the all-group folder overview is two columns; opening a folder shows its books. */
 internal fun groupedShelfGridColumns(presentation: Int, overview: Boolean, screenWidthDp: Int): Int =
     if (presentation == 2 && overview) 2 else groupedShelfColumns(presentation == 1, screenWidthDp)

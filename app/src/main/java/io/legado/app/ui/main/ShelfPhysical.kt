@@ -30,7 +30,8 @@ import kotlin.math.abs
 
 /** A continuous ledge: adjacent lazy grid cells draw adjoining segments. */
 @Composable
-internal fun PhysicalShelfLedge(modifier: Modifier, first: Boolean, last: Boolean) {
+internal fun PhysicalShelfLedge(modifier: Modifier, first: Boolean, last: Boolean,
+    material: PhysicalShelfMaterial = PhysicalShelfMaterial.Glass) {
     val eink = AppConfig.isEInkMode
     val dark = isSystemInDarkTheme()
     val jade = Jade
@@ -42,6 +43,39 @@ internal fun PhysicalShelfLedge(modifier: Modifier, first: Boolean, last: Boolea
         val width = (end - start).coerceAtLeast(0f)
         if (width == 0f) return@Canvas
         val lip = size.height * .57f
+        // Keep the same measured shelf height for every material. E-ink uses crisp
+        // monochrome edges, with no gradients or shadows, regardless of selection.
+        if (!eink && material == PhysicalShelfMaterial.Wood) {
+            val top = if (dark) Color(0xff78543c) else Color(0xffd4b28a)
+            val grain = if (dark) Color(0xffa27b55) else Color(0xffaa7950)
+            val face = if (dark) Color(0xff4b3529) else Color(0xff9b6943)
+            val depth = size.height * .76f
+            drawRect(Brush.verticalGradient(listOf(top, grain, face), startY = 0f, endY = depth),
+                Offset(start, 0f), Size(width, depth))
+            // Fine horizontal wood grain stays continuous across adjacent book cells.
+            listOf(.17f, .34f, .51f).forEachIndexed { i, fraction ->
+                val y = depth * fraction
+                drawLine(if (i == 1) face.copy(.28f) else top.copy(.48f),
+                    Offset(start, y), Offset(end, y), .45.dp.toPx())
+            }
+            drawRect(Brush.verticalGradient(listOf(face.copy(.28f), Color.Transparent),
+                startY = depth, endY = size.height), Offset(start, depth), Size(width, size.height - depth))
+            drawLine(top.copy(.8f), Offset(start, .5.dp.toPx()), Offset(end, .5.dp.toPx()), .65.dp.toPx())
+            drawLine(face, Offset(start, depth), Offset(end, depth), .7.dp.toPx())
+            if (first) drawLine(face, Offset(start, 0f), Offset(start, depth), .65.dp.toPx())
+            if (last) drawLine(face, Offset(end, 0f), Offset(end, depth), .65.dp.toPx())
+            return@Canvas
+        }
+        if (!eink && material == PhysicalShelfMaterial.Minimal) {
+            val edge = ink.copy(if (dark) .28f else .16f)
+            val surface = paper.copy(.94f)
+            val depth = 2.dp.toPx()
+            drawRect(surface, Offset(start, 0f), Size(width, depth))
+            drawLine(edge, Offset(start, depth), Offset(end, depth), .7.dp.toPx())
+            if (first) drawLine(edge, Offset(start, 0f), Offset(start, depth), .6.dp.toPx())
+            if (last) drawLine(edge, Offset(end, 0f), Offset(end, depth), .6.dp.toPx())
+            return@Canvas
+        }
         if (!eink) {
             drawRect(Brush.verticalGradient(listOf(jade.copy(.16f), Color.Transparent),
                 startY = lip, endY = size.height), topLeft = Offset(start, lip),
@@ -150,14 +184,15 @@ private fun PhysicalVolume(entry: ShelfEntry, modifier: Modifier, badges: Boolea
 }
 
 @Composable
-internal fun PhysicalShelfCell(entry: ShelfEntry?, column: Int, columns: Int, action: Modifier) {
+internal fun PhysicalShelfCell(entry: ShelfEntry?, column: Int, columns: Int, action: Modifier,
+    material: PhysicalShelfMaterial = PhysicalShelfMaterial.Glass) {
     Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 3.dp)) {
         // Identical aspect ratio and margins for empty cells, so the final ledge never breaks.
         Box(Modifier.fillMaxWidth().padding(horizontal = if (columns == 4) 7.dp else 11.dp)) {
             if (entry == null) Spacer(Modifier.fillMaxWidth().aspectRatio(.73f))
             else PhysicalVolume(entry, Modifier.fillMaxWidth().then(action), badges = true, compact = columns == 4)
         }
-        PhysicalShelfLedge(Modifier.fillMaxWidth(), column == 0, column == columns - 1)
+        PhysicalShelfLedge(Modifier.fillMaxWidth(), column == 0, column == columns - 1, material)
     }
 }
 
@@ -176,7 +211,7 @@ private fun PhysicalShelfHeading(title: String, caption: Boolean = false) {
 }
 
 @Composable
-private fun PhysicalRecentShelf(recent: List<ShelfEntry>, open: (ShelfEntry) -> Unit) {
+private fun PhysicalRecentShelf(recent: List<ShelfEntry>, material: PhysicalShelfMaterial, open: (ShelfEntry) -> Unit) {
     val tools = LocalShelfTools.current
     val count = recent.size
     if (count == 0) return
@@ -220,7 +255,7 @@ private fun PhysicalRecentShelf(recent: List<ShelfEntry>, open: (ShelfEntry) -> 
                         }
                     }
                 }
-                PhysicalShelfLedge(Modifier.fillMaxWidth(), true, true)
+                PhysicalShelfLedge(Modifier.fillMaxWidth(), true, true, material)
             }
         }
     }
@@ -247,7 +282,7 @@ internal fun PhysicalShelfHeader(entries: List<ShelfEntry>, recent: List<ShelfEn
             ShelfFilterSummary(filter, visibleCount) { choose(0) }
         }
         if (filter == 0 && style.show(ShelfOption.PhysicalRecent) && recent.isNotEmpty())
-            PhysicalRecentShelf(recent, open)
+            PhysicalRecentShelf(recent, physicalShelfMaterial(style[ShelfOption.PhysicalMaterial]), open)
         if (visibleCount > 0) PhysicalShelfHeading(if (filter == 0) "全部书籍" else "筛选结果", caption = true)
     }
 }
