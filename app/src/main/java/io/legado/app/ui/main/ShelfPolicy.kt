@@ -144,6 +144,7 @@ internal fun primaryShelfRoutes(showDiscovery: Boolean): List<String> =
 /** The physical shelves have their own column preference; the other three modes are unchanged. */
 internal fun shelfLayoutColumns(mode: String?, gridColumns: Int, physicalColumns: Int): Int = when (mode) {
     "list" -> 1
+    "grouped" -> GROUPED_SHELF_COLUMNS
     "physical" -> 3 + physicalColumns.coerceIn(0, 1)
     else -> 3 + gridColumns.coerceIn(0, 2)
 }
@@ -159,3 +160,23 @@ internal fun recentVolumeOffset(index: Int, selected: Int, size: Int): Int {
     val forward = ((index - selected) % size + size) % size
     return if (forward > size / 2) forward - size else forward
 }
+
+internal const val GROUPED_SHELF_COLUMNS = 3
+
+internal data class GroupedShelfSection(val id: Long, val title: String, val books: List<ShelfEntry>)
+
+/** Only real user groups and ungrouped books. A book in two groups appears in both,
+ * but never twice within one group or in the ungrouped section. Smart groups remain filters. */
+internal fun groupedShelfSections(visible: List<ShelfEntry>, groups: List<BookGroup>, mask: Long): List<GroupedShelfSection> =
+    (groups.filter { it.groupId > 0 }.distinctBy { it.groupId }.map { it.groupId to it.groupName } +
+        (0L to "未分组")).mapNotNull { (id, name) ->
+        val matching = visible.filter { inShelfGroup(it.book.group, id, mask) }.distinctBy { it.book.bookUrl }
+        if (matching.isEmpty()) null else GroupedShelfSection(id, name, matching)
+    }
+
+internal fun groupedShelfPageCount(size: Int): Int =
+    if (size <= 0) 0 else 1 + (size - 1) / GROUPED_SHELF_COLUMNS
+
+internal fun groupedShelfPageIndex(index: Int): Int = index.coerceAtLeast(0) / GROUPED_SHELF_COLUMNS
+
+internal fun groupedShelfPageStart(page: Int): Int = page.coerceAtLeast(0) * GROUPED_SHELF_COLUMNS

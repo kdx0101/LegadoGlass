@@ -121,6 +121,28 @@ class ShelfRulesTest {
         assertTrue(shelfToolbarCompact(null, 88, 24, true))
     }
 
+    @Test fun groupedShelfUsesThreeBookPagesAndRealMembership() {
+        fun book(id: String, bits: Long) = ShelfEntry(Book(bookUrl = id, group = bits), false)
+        val first = book("shared", 3L)
+        val second = book("second", 2L)
+        val orphan = book("orphan", 8L)
+        val books = listOf(first, second, orphan)
+        val groups = listOf(BookGroup(groupId = 1L, groupName = "甲"),
+            BookGroup(groupId = 2L, groupName = "乙"), BookGroup(groupId = 4L, groupName = "空"))
+        val result = groupedShelfSections(books, groups, 7L)
+        assertEquals(listOf(1L, 2L, 0L), result.map { it.id })
+        assertEquals(listOf(first), result[0].books)
+        assertEquals(listOf(first, second), result[1].books)
+        assertEquals(listOf(orphan), result[2].books)
+        assertEquals(3, shelfLayoutColumns("grouped", 2, 1))
+        assertEquals(0, groupedShelfPageCount(0))
+        assertEquals(1, groupedShelfPageCount(3))
+        assertEquals(2, groupedShelfPageCount(4))
+        assertEquals(3, groupedShelfPageCount(7))
+        assertEquals(2, groupedShelfPageIndex(6))
+        assertEquals(6, groupedShelfPageStart(2))
+    }
+
     @Test fun physicalShelfColumnsAndIncompleteRowsStayIndependent() {
         assertEquals(3, shelfLayoutColumns("physical", 2, 0))
         assertEquals(4, shelfLayoutColumns("physical", 0, 1))

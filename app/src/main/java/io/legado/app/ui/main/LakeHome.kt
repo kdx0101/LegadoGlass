@@ -450,6 +450,8 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
     var filteringFromToolbar by remember { mutableStateOf(false) }
     val listMode = mode == "list"
     val physical = mode == "physical"
+    val grouped = mode == "grouped"
+    val groupedOverview = grouped && groupId == -1L
     val carousel = mode == "carousel" && books.isNotEmpty()
     val standard = !carousel && books.isNotEmpty()
     var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
@@ -521,6 +523,23 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         val arranged = if (positions.isEmpty()) ordered else ordered.sortedBy { positions[it.book.bookUrl] ?: Int.MAX_VALUE }
         arranged.sortedByDescending { it.pinned }
     }
+    val groupSections = remember(groupedOverview, groups, displayed, mask) {
+        if (groupedOverview && groups != null) groupedShelfSections(displayed, custom, mask) else emptyList()
+    }
+    var foldedGroups by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(longArrayOf()) }
+    val groupPageAnchors = remember { mutableMapOf<Long, String>() }
+    val groupToolbarOffset = with(LocalDensity.current) { (top + 64.dp).roundToPx() }
+    fun returnToGroupOverview() {
+        val previousGroup = groupId
+        val sections = if (groups != null) groupedShelfSections(allEntries.shelfFilter(filter), custom, mask) else emptyList()
+        val index = sections.indexOfFirst { it.id == previousGroup }
+        groupId = -1L
+        if (index > 0) grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + index, -groupToolbarOffset)
+        else grid.requestScrollToItem(0)
+    }
+    androidx.activity.compose.BackHandler(enabled = grouped && !groupedOverview && !searching && !picking && !appearance) {
+        returnToGroupOverview()
+    }
     val recentBooks = remember(entries,lastUrl) { entries.recentReading(lastUrl) }
     val recent = recentBooks.firstOrNull()
     var expandedRow by remember(mode, groupId, filter, sort) { mutableStateOf<String?>(null) }
@@ -577,7 +596,8 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
         Triple("grid", R.drawable.ic_shelf_grid, "网格"),
         Triple("list", R.drawable.ic_shelf_list, "列表"),
         Triple("carousel", R.drawable.ic_shelf_depth, "3D 轮播"),
-        Triple("physical", R.drawable.ic_shelf_physical, "立体书架")
+        Triple("physical", R.drawable.ic_shelf_physical, "立体书架"),
+        Triple("grouped", R.drawable.ic_groups, "分组书架")
     )
     if (choosingLayout) InkSheet({ choosingLayout = false }) {
         Text("书架布局",Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
@@ -596,11 +616,37 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     val keepCurrent = !grid.canScrollForward && previous >= 0 && visible.any {
                         it.key == "book:$focusUrl" && it.offset.y >= toolbarHeightPx
                     }
-                    val anchor = switchShelfAnchor(displayed.size, explicit, previous, lastRead,
+                    val anchor = if (groupedOverview) {
+                        val firstGroup = grid.layoutInfo.visibleItemsInfo.firstOrNull {
+                            it.key.toString().startsWith("grouped:") && it.offset.y + it.size.height > toolbarHeightPx
+                        }?.key?.toString()?.substringAfter("grouped:")?.toLongOrNull()
+                        val section = groupSections.firstOrNull { it.id == firstGroup }
+                        val visibleUrl = section?.let { groupPageAnchors[it.id] ?: it.books.firstOrNull()?.book?.bookUrl }
+                        when {
+                            explicit >= 0 -> explicit
+                            visibleUrl != null -> displayed.indexOfFirst { it.book.bookUrl == visibleUrl }
+                                .takeIf { it >= 0 } ?: lastRead.coerceAtLeast(0)
+                            else -> lastRead.coerceAtLeast(0)
+                        }
+                    } else switchShelfAnchor(displayed.size, explicit, previous, lastRead,
                         first?.let { it.index - SHELF_HEADER_ITEM_COUNT }, count, carousel, keepCurrent)
                     focusUrl = displayed.getOrNull(anchor)?.book?.bookUrl
                     pickedForSwitch = null
-                    if (layout != "carousel") {
+                    if (layout == "grouped") {
+                        // Enter the all-group overview; keep the selected book in its real group.
+                        val sections = if (groups != null) groupedShelfSections(allEntries.shelfFilter(filter), custom, mask) else emptyList()
+                        val preferred = sections.indexOfFirst { it.id == groupId && it.books.any { e -> e.book.bookUrl == focusUrl } }
+                        val sectionIndex = if (preferred >= 0) preferred else sections.indexOfFirst { it.books.any { e -> e.book.bookUrl == focusUrl } }
+                        val section = sections.getOrNull(sectionIndex)
+                        if (section != null) {
+                            focusUrl?.let { groupPageAnchors[section.id] = it }
+                            foldedGroups = foldedGroups.filter { it != section.id }.toLongArray()
+                        }
+                        groupId = -1L
+                        if (sectionIndex > 0 || (sectionIndex == 0 && compact))
+                            grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + sectionIndex, -toolbarHeightPx)
+                        else grid.requestScrollToItem(0)
+                    } else if (layout != "carousel") {
                         val columns = shelfLayoutColumns(layout, style[ShelfOption.Columns], style[ShelfOption.PhysicalColumns])
                         if (anchor < 0 || (anchor == 0 && !compact)) grid.requestScrollToItem(0)
                         else grid.requestScrollToItem(SHELF_HEADER_ITEM_COUNT + anchor / columns * columns, -toolbarHeightPx)
@@ -728,7 +774,9 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                     Box(Modifier.fillMaxWidth()) {
                         if (standard) {
                             LakeArt(Modifier.matchParentSize(),grid = true)
-                            if (physical) PhysicalShelfHeader(entries, recentBooks, filter, displayed.size,
+                            if (grouped) GroupedShelfHeader(entries, filter, displayed.size, groupSections.size,
+                                groupedOverview, { filter = it }, ::returnToGroupOverview)
+                            else if (physical) PhysicalShelfHeader(entries, recentBooks, filter, displayed.size,
                                 { filter = it }, { entry -> focusBook(entry.book.bookUrl); host.startActivityForBook(entry.book) })
                             else ShelfHeader(host,entries,recentBooks,filter,displayed.size,{ filter = it }, ::focusBook)
                         } else {
@@ -781,6 +829,26 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                         }
                     }
                 }
+                if (groupedOverview) {
+                    if (groups == null && displayed.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text("正在加载分组…", Modifier.padding(18.dp), color = Ink.copy(.65f), fontSize = 14.sp)
+                    }
+                    items(groupSections, key = { "grouped:" + it.id }, span = { GridItemSpan(maxLineSpan) }) { section ->
+                        GroupedShelfRow(section, section.id in foldedGroups, groupPageAnchors[section.id],
+                            toggle = {
+                                foldedGroups = if (section.id in foldedGroups)
+                                    foldedGroups.filter { it != section.id }.toLongArray()
+                                else foldedGroups + section.id
+                            },
+                            viewAll = {
+                                groupId = section.id
+                                grid.requestScrollToItem(0)
+                            },
+                            pageAnchor = { groupPageAnchors[section.id] = it },
+                            open = { entry -> focusBook(entry.book.bookUrl); host.startActivityForBook(entry.book) }
+                        )
+                    }
+                } else {
                 itemsIndexed(displayed,key = { _, entry -> "book:" + entry.book.bookUrl }) { index,entry ->
                     val book = entry.book
                     val action = Modifier.combinedClickable(
@@ -792,15 +860,16 @@ private fun Shelf(host: MainActivity, library: Library, grid: LazyGridState, sea
                             ShelfListRow(entry, index == 0, index == displayed.lastIndex,
                                 recent?.book?.bookUrl == book.bookUrl, action)
                         }
-                    } else if (physical) PhysicalShelfCell(entry, index % count, count, action)
+                    } else if (physical || grouped) PhysicalShelfCell(entry, index % count, count, action)
                     else GridBook(entry, recent === entry && entry.read > 0, Modifier.fillMaxWidth().padding(horizontal = (12 - 3 * (count - 3)).dp,vertical = 4.dp).then(action))
                 }
                 // Complete the last glass ledge without adding fake books or changing book keys.
-                if (physical && displayed.isNotEmpty()) {
+                if ((physical || grouped) && displayed.isNotEmpty()) {
                     val missing = physicalShelfFillers(displayed.size, count)
                     items(missing, key = { "physical-empty:$it" }) { i ->
                         PhysicalShelfCell(null, count - missing + i, count, Modifier)
                     }
+                }
                 }
             }
         }

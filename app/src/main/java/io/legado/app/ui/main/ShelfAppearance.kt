@@ -65,7 +65,8 @@ private enum class StyleSection(val title: String, val icon: Int, val detail: St
     Carousel("3D 轮播",R.drawable.ic_shelf_depth,"角度、景深与动画",listOf(
         ShelfOption.Angle,ShelfOption.Size,ShelfOption.Depth,ShelfOption.Motion,ShelfOption.Card)),
     Physical("立体书架",R.drawable.ic_shelf_physical,"立体书脊、玻璃层板与独立列数",listOf(
-        ShelfOption.PhysicalColumns,ShelfOption.PhysicalRecent))
+        ShelfOption.PhysicalColumns,ShelfOption.PhysicalRecent)),
+    Grouped("分组书架",R.drawable.ic_groups,"每层三本，按分组排列",emptyList())
 }
 
 @Composable
@@ -133,10 +134,10 @@ private fun ShelfSample(section: StyleSection, style: ShelfStyle) {
                     alpha = if (i != 0 && style.show(ShelfOption.Depth)) .62f else 1f
                 })
             }
-            StyleSection.Physical -> Column(Modifier.fillMaxWidth()) {
+            StyleSection.Physical, StyleSection.Grouped -> Column(Modifier.fillMaxWidth()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.Bottom) {
-                    repeat(3 + style[ShelfOption.PhysicalColumns]) {
+                    repeat(if (section == StyleSection.Grouped) GROUPED_SHELF_COLUMNS else 3 + style[ShelfOption.PhysicalColumns]) {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.BottomCenter) {
                             cover(Modifier.widthIn(max = 60.dp).fillMaxWidth()
                                 .border(1.dp, Jade.copy(.3f), RoundedCornerShape(radius)))
@@ -171,6 +172,9 @@ internal fun ShelfAppearance(style: ShelfStyle, close: () -> Unit) {
                     StyleSection.values().forEach { item ->
                         ShelfCardRow(item.title,item.icon,item.detail) { section = item }
                     }
+                } else if (current == StyleSection.Grouped) {
+                    Text("每层固定 3 本，左右翻页。共用封面圆角、阴影与书籍标识设置。",
+                        Modifier.padding(10.dp), color = Ink.copy(.75f), fontSize = 14.sp)
                 } else current.options.forEach { option ->
                     val toggle = option.choices.isEmpty()
                     val selected = style[option]
